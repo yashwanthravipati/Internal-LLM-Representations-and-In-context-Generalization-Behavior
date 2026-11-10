@@ -114,3 +114,32 @@ def test_val_test_items_disjoint():
     items = lambda recs: {d["item"] for r in recs for d in r["demos"]} | {  # noqa: E731
         r["query_item"] for r in recs}
     assert not items(val) & items(test)
+
+
+def test_knowledge_filter_drops_items_without_moving_splits(monkeypatch):
+    from icl_geometry.tasks import prompts
+
+    domains = load_domains()
+    words = pd.read_csv(prompts.REPO_ROOT / domains["exp2"]["words"]["items"], dtype={"item": str})
+    failed = set(words.item[::5])
+    table = pd.DataFrame([{"bank": "words", "item": it, "attribute": a,
+                           "pass_strict": not (it in failed and a == "category")}
+                          for it in words.item for a in ("category", "first_letter")])
+    monkeypatch.setattr(prompts, "knowledge_table", lambda model: table)
+    off = PromptConfig(name="k", experiment="exp2", split="val", m=[2], n_demo_sets=2, n_orders=1,
+                       domains=["words", "numbers"])
+    on = PromptConfig(**{**off.__dict__, "knowledge": "fake-model"})
+    full, kept = prompts.exp2_items(off, domains, "words"), prompts.exp2_items(on, domains, "words")
+    assert set(kept.item) == set(full.item) - failed  # failing one attribute drops the item
+    split = full.set_index("item").split
+    assert (kept.set_index("item").split == split[kept.item]).all()  # no item changes split
+    used = {d["item"] for r in generate(on) for d in r["demos"]} | {
+        r["query_item"] for r in generate(on)}
+    assert not used & failed
+    # numbers has no rows in the table: the knowledge-free control is not filtered
+    assert len(prompts.exp2_items(on, domains, "numbers")) == len(
+        prompts.exp2_items(off, domains, "numbers"))
+    # a stale table (an item of the bank is missing from it) is an error, not a silent keep
+    monkeypatch.setattr(prompts, "knowledge_table", lambda model: table.iloc[2:])
+    with pytest.raises(ValueError, match="rerun scripts/run_knowledge.py"):
+        prompts.exp2_items(on, domains, "words")

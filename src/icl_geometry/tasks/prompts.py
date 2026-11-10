@@ -79,6 +79,8 @@ class PromptConfig:
     # exp2
     domains: list[str] | None = None
     min_confidence_by_domain: dict[str, str] = field(default_factory=dict)
+    # zero-shot knowledge filter (T-013): short model name, e.g. "qwen3.5-2b-base"; None = off
+    knowledge: str | None = None
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> PromptConfig:
@@ -92,6 +94,30 @@ def load_domains() -> dict[str, Any]:
 def _filter_conf(df: pd.DataFrame, min_conf: str) -> pd.DataFrame:
     keep = df.confidence.map(CONFIDENCE_RANK) >= CONFIDENCE_RANK[min_conf]
     return df[keep]
+
+
+def knowledge_table(model_short: str) -> pd.DataFrame:
+    """Validity table written by scripts/run_knowledge.py (T-013)."""
+    return pd.read_parquet(REPO_ROOT / "data" / "items" / f"knowledge_{model_short}.parquet")
+
+
+def _filter_knowledge(df: pd.DataFrame, cfg: PromptConfig, bank: str) -> pd.DataFrame:
+    """Keep items the model `cfg.knowledge` classifies correctly zero-shot on every attribute of
+    this bank (strict pass). Call it after `assign_splits`, so the filter can remove items but
+    never move one between val and test. Banks without rows in the table (numbers, the
+    knowledge-free control) are left as they are."""
+    if cfg.knowledge is None:
+        return df
+    table = knowledge_table(cfg.knowledge)
+    table = table[table.bank == bank]
+    if table.empty:
+        return df
+    ok = table.groupby("item").pass_strict.all()
+    missing = sorted(set(df.item) - set(ok.index))
+    if missing:
+        raise ValueError(f"knowledge table for {cfg.knowledge} lacks {len(missing)} {bank} "
+                         f"items (e.g. {missing[:3]}); rerun scripts/run_knowledge.py")
+    return df[df.item.map(ok).to_numpy()]
 
 
 # ---------------------------------------------------------------------------
@@ -134,7 +160,7 @@ def exp1_items(cfg: PromptConfig, domains: dict) -> pd.DataFrame:
     df = pd.read_csv(REPO_ROOT / domains["exp1"]["items"], dtype={"item": str})
     df = _filter_conf(df, cfg.min_confidence).copy()
     df["split"] = assign_splits(df, ["category"], cfg.val_frac)
-    return df
+    return _filter_knowledge(df, cfg, "categories")
 
 
 def generate_exp1(cfg: PromptConfig, domains: dict) -> list[dict]:
@@ -209,7 +235,7 @@ def exp2_items(cfg: PromptConfig, domains: dict, domain: str) -> pd.DataFrame:
         df[a] = df[a].astype(str)
     df = _filter_conf(df, cfg.min_confidence_by_domain.get(domain, cfg.min_confidence)).copy()
     df["split"] = assign_splits(df, attrs, cfg.val_frac)
-    return df
+    return _filter_knowledge(df, cfg, domain)
 
 
 def _random_label_demos(demos, attrs, rng, max_tries: int = 200):
