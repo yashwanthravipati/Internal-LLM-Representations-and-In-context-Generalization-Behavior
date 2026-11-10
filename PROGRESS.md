@@ -22,20 +22,23 @@ Everything below is Qwen3.5-2B-Base on Modal (A10G, float32, clean commits recor
 | Theory vs simulation | Eq. 1 matches a simulated prototype learner on 2B-Base geometry, MAE 0.032 | `results/20261110-1806_t023_qwen3.5-2b-base_theory-vs-mc` |
 | Exp 1, preliminary | Theory error vs LLM soft error within m: ρ = 0.25 [0.13, 0.36], ceiling 0.67, null 95th percentile 0.04 | `results/20261110-1836_exp1_qwen3.5-2b-base_prelim-soft` |
 | Exp 2, preliminary | Cue-specific geometry appears at the decision position (layers 15–19), not at the query item in the middle layers | `results/20261110-1828_exp2h2_qwen3.5-2b-base_h2` |
+| Exp 1, prompt level (T-025) | The LLM's margin tracks a prototype learner run on the prompt's own demos: ρ = 0.13 [0.10, 0.16] within m, 0.09 within task; the whole-category centroid adds nothing beyond it | `results/20261110-2003_exp1prompt_qwen3.5-2b-base_prompt-level` |
+| J-lens readout (H4, T-041) | A stated rule is readable at the decision position (+0.11); an inferred rule is not (+0.0005 vs +0.0019 random-label control) | `results/20261110-1958_exp3readout_qwen3.5-2b-base_jlens` |
 
 **What the two preliminary results say, and their limits:**
 - **Exp 1.** Geometry does predict which category pairs are harder, well above chance, at every layer from 5 up. But centroid distance alone does as well as the full theory (ρ = 0.28), the theory adds almost nothing over relatedness and frequency (R² gain 0.009 [−0.003, 0.023]), and the model makes far more errors than the theory predicts (0.39 vs 0.10 at m = 2). The model is not behaving like a prototype learner on its own representations at small m.
 - **Exp 2.** The model follows the demonstrated grouping (0.65 vs 0.48 control). Relative to the random-label control, the query item's representation does not change in the middle layers (ΔSNR 0.000 [−0.002, 0.002]), while at the decision position the cued attribute gains more than the uncued one (cued − uncued ΔSNR +0.016 [0.005, 0.030], layers 15–19). That favours selection at the readout (H2b) over a representational shift (H2a), with the caveat that upper-layer decision states are close to the output.
 
-## Next steps (planned 2026-11-10, most valuable first)
+## Next steps (updated 2026-11-10, most valuable first)
 
-1. **Prompt-level test of H1 (T-025, new).** Run the prototype learner on each prompt's actual demos and query, and predict the per-prompt margin. This tests the mechanism where the behavior is measured and avoids the task-level noise ceiling. It needs no new model runs.
-2. **J-lens readout on the Exp 2 val run (T-041).** The activations are already cached and the lens is pre-fitted. The question is whether the cued attribute's words rise at the decision position in the layers where selection shows up (15–19). This is the most novel figure the project can produce.
-3. **Exp 2 on the test split, then H3 (T-030, T-033).** The pre-specified tests, with layer windows fixed now from val (decision 15–19, query item 5–14).
-4. **Explain the Exp 1 gap.** Why is the model so much worse than a prototype learner at m = 2? First checks: condition on label mass (0.68 at m = 2), and compare in-context with neutral geometry.
-5. **Causal check (T-044, stretch).** Add the cued axis at the decision position in layers 15–19 and see whether answers flip. This would turn the Exp 2 correlation into a causal claim.
-6. **Second model size (T-051, stretch).** Repeat the Exp 1 preliminary on 0.8B to see whether the geometry–behavior link grows with model size.
-7. **Yours:** confirm D-010 (final task parameters), and the item spot-check (T-017) before the test-split runs.
+Done today from the earlier list: the prompt-level test (T-025) and the J-lens readout on the val run (T-041). In progress: the Exp 2 statistics with fixed layer windows (D-021), running on Modal.
+
+1. **Exp 2 on the test split, then H3 (T-030, T-033).** The pre-specified tests, with the layer windows fixed from val (D-021, yours to confirm).
+2. **Explain the Exp 1 gap.** A prototype learner on neutral reps is 96–98% correct on the same prompts; the model is 61–86%. Next check: demo and query reps *in context* instead of neutral (needs demo-position activations, T-020).
+3. **H4 controls.** CIs for the readout, and a stated-rule control that names the attribute but not its values, to rule out copying.
+4. **J-space geometry vs matched baselines (H5, T-042/T-043).** The last part of the lens extension.
+5. **Causal check (T-044, stretch)** and **second model size (T-051, stretch).**
+6. **Yours:** confirm D-010 and D-021 before the test-split runs; the item spot-check (T-017).
 
 ## Decisions and cleanup (2026-11-09)
 
