@@ -1,14 +1,14 @@
 ---
 id: T-013
 title: Zero-shot knowledge verification
-status: in-progress
+status: review
 phase: 1
 priority: P0
 depends_on: [T-012, T-015]
 owner: claude
 estimate: M
 tags: [tasks, behavior, controls]
-updated: 2026-11-09
+updated: 2026-11-10
 ---
 
 # T-013 — Zero-shot knowledge verification

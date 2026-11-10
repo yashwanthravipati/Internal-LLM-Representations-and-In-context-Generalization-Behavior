@@ -1,14 +1,14 @@
 ---
 id: T-016
 title: Pilot behavioral sweep & difficulty tuning
-status: todo
+status: in-progress
 phase: 1
 priority: P0
 depends_on: [T-013, T-015]
-owner: unassigned
+owner: claude
 estimate: M
 tags: [behavior, pilot, milestone]
-updated: 2026-10-25
+updated: 2026-11-10
 ---
 
 # T-016 — Pilot behavioral sweep & difficulty tuning
