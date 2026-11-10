@@ -15,11 +15,13 @@ data/hf_home/
 *.npy
 *.safetensors
 
-# Run outputs: keep only the human-readable summaries
-results/*
+# Run outputs: keep only the human-readable summaries (markdown reports). `results/**` is
+# needed here: `results/*` only ignores top-level entries, so files inside run dirs showed up
+# as untracked.
+results/**
 !results/.gitkeep
 !results/**/
-!results/**/REPORT.md
+!results/**/*.md
 
 # Generated prompt sets (deterministic from configs/prompts/*.yaml via scripts/make_prompts.py)
 data/prompts/

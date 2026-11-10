@@ -76,3 +76,34 @@ def test_run_config_yaml_roundtrip(tmp_path):
     path.write_text(__import__("yaml").safe_dump(cfg.to_dict()))
     back = io.RunConfig.from_yaml(path)
     assert back == cfg  # `extra` is merged, not nested under extra["extra"]
+
+
+def test_git_state_from_launcher_env(monkeypatch):
+    # Remote containers have no .git; scripts/modal_app.py passes the local state instead.
+    monkeypatch.setenv("ICL_GIT_COMMIT", "abc123")
+    monkeypatch.setenv("ICL_GIT_DIRTY", "1")
+    assert io.git_state() == {"commit": "abc123", "dirty": True}
+    monkeypatch.setenv("ICL_GIT_COMMIT", "")
+    monkeypatch.setenv("ICL_GIT_DIRTY", "")
+    assert io.git_state() == {"commit": None, "dirty": None}
+
+
+def test_git_state_dirty_ignores_run_outputs(tmp_path, monkeypatch):
+    import subprocess
+
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                       cwd=tmp_path, check=True, capture_output=True)
+
+    monkeypatch.delenv("ICL_GIT_COMMIT", raising=False)
+    monkeypatch.setattr(io, "REPO_ROOT", tmp_path)
+    (tmp_path / "code.py").write_text("x = 1\n")
+    git("init", "-q")
+    git("add", "code.py")
+    git("commit", "-q", "-m", "init")
+    assert io.git_state()["dirty"] is False
+    (tmp_path / "results" / "run").mkdir(parents=True)
+    (tmp_path / "results" / "run" / "REPORT.md").write_text("report\n")
+    assert io.git_state()["dirty"] is False  # a new run report is not a code change
+    (tmp_path / "code.py").write_text("x = 2\n")
+    assert io.git_state()["dirty"] is True

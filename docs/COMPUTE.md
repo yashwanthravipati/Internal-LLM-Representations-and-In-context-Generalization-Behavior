@@ -12,6 +12,7 @@ _Measured 2026-10-26 (T-003) with `scripts/smoke_test.py`._
 | Disk | ~340 GB free |
 | Software | Python 3.12.15 (uv venv), torch 2.14.1, transformers 5.20.2, jlens @ 581d398 |
 | Course compute | Unknown until T-001 (the plan assumes one 16 GB GPU) |
+| Remote GPU | **Modal** (D-017, T-008): model stages run there, not on this laptop. See below and RUNBOOK §0b. |
 
 ## Models (CPU, float32, 5 threads)
 
@@ -48,6 +49,33 @@ Prompts in this project are short (roughly 20–80 tokens), so these are conserv
 | 15k prompts, forward pass + activation caching | ~1 h | ~2 h |
 
 Using MPS outside the sandbox should be several times faster; measure with `uv run python scripts/smoke_test.py --model <id> --device mps --dtype bfloat16`.
+
+## Remote GPU (Modal)
+
+`scripts/modal_app.py` runs any pipeline script in a Modal container. The image is built from
+`uv.lock` on Python 3.12 + CUDA torch 2.14.1. Volumes hold `results/` (`neuro240-results`),
+`data/cache/` (`neuro240-cache`) and `HF_HOME` (`neuro240-hf`), so model weights download
+once. The default GPU is an L4 (24 GB), which is ample for 2B-Base in float32 (about
+12 GB peak). Change it with `NEURO240_GPU`.
+
+Measured 2026-11-06 with `scripts/smoke_test.py` (T-008), Qwen3.5-2B-Base on one L4,
+~100-token prompts:
+
+| dtype | Throughput (prompts/s, bs 1 / 16 / 32) | Peak memory | Right-pad max abs diff | p(" foo") on 4-shot toy prompt |
+|---|---|---|---|---|
+| bfloat16 | 12 / 60 / 56 | 6.1 GB | 0.25 | 0.702 |
+| float32 | 11 / 19 / 18 | 12.2 GB | 2.0e-5 | 0.688 |
+| (CPU float32, above) | — / ~2.3 / — | 13.1 GB | ~1e-5 | 0.69 |
+
+The bf16 padding difference is rounding on large-magnitude residual dimensions. At values in the
+hundreds, one bf16 step is already about 0.25–0.5. fp32 on the GPU is padding-invariant and
+matches the CPU runs, at about a third of bf16's speed. Every prompt set currently in
+`data/prompts/` (~83k prompts) is about 75 min of L4 time in fp32. See D-017 for the dtype choice.
+
+Transformers prints a warning that the Qwen3.5 linear-attention "fast path" is unavailable
+(`flash-linear-attention` / `causal-conv1d` aren't installed). The torch reference path is exact,
+just slower. Add those packages only if GPU throughput turns out to be the bottleneck, and log
+that in D-017, because their kernels change numerics slightly.
 
 ## Jacobian-lens fitting
 

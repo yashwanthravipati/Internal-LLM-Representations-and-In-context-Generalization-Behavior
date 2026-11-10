@@ -1,0 +1,46 @@
+"""scripts/modal_app.py helpers: which files a remote run changed, where pulled files land, and
+command parsing (no Modal account or network needed)."""
+
+import importlib.util
+
+import pytest
+
+from icl_geometry import io
+
+pytest.importorskip("modal")  # `uv sync --group remote`
+spec = importlib.util.spec_from_file_location("modal_app",
+                                              io.REPO_ROOT / "scripts" / "modal_app.py")
+ma = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ma)
+
+
+def test_changed_files_skip_volume_dirs(tmp_path):
+    for rel in ["data/items/a.csv", "results/r/x.json", "data/cache/m/s.npy", "src/p.py"]:
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("0")
+    skip = ("results", "data/cache")
+    before = ma.snapshot(tmp_path, skip)
+    assert set(before) == {"data/items/a.csv", "src/p.py"}
+    (tmp_path / "data/items/knowledge.parquet").write_text("new")
+    (tmp_path / "data/items/a.csv").write_text("edited")
+    (tmp_path / "results/r/y.json").write_text("on the volume already")
+    (tmp_path / "src/__pycache__").mkdir()
+    (tmp_path / "src/__pycache__/p.pyc").write_text("")
+    assert ma.changed(before, ma.snapshot(tmp_path, skip)) == [
+        "data/items/a.csv", "data/items/knowledge.parquet"]
+
+
+def test_local_path():
+    assert ma.local_path("20261106-1200_exp1_x/summary.json") == (
+        ma.REPO / "results" / "20261106-1200_exp1_x" / "summary.json")
+    assert ma.local_path(f"{ma.TREE}/data/items/k.parquet") == ma.REPO / "data/items/k.parquet"
+
+
+def test_parse_cmd_accepts_runbook_lines():
+    want = ["scripts/run_behavior.py", "--config", "configs/runs/example.yaml"]
+    for cmd in ["scripts/run_behavior.py --config configs/runs/example.yaml",
+                "python scripts/run_behavior.py --config configs/runs/example.yaml",
+                "uv run python scripts/run_behavior.py --config configs/runs/example.yaml"]:
+        assert ma.parse_cmd(cmd) == want
+    with pytest.raises(SystemExit):
+        ma.parse_cmd("scripts/no_such_script.py")

@@ -5,7 +5,7 @@ prompt_set: data/prompts/exp2_main_val.jsonl
 desc: main-val
 positions: [query_item, decision]
 batch_size: 16
-dtype: auto        # float32 on CPU, bfloat16 on MPS/CUDA
+dtype: float32     # D-017
 device: auto
 seed: 0
 calibrate: true

@@ -33,8 +33,8 @@ def resolve_device(device: str = "auto") -> torch.device:
 
 
 def resolve_dtype(dtype: str, device: torch.device) -> torch.dtype:
-    if dtype == "auto":
-        return torch.float32 if device.type == "cpu" else torch.bfloat16
+    if dtype == "auto":  # float32 on every device (D-017: bf16 isn't padding-invariant)
+        return torch.float32
     return getattr(torch, dtype)
 
 

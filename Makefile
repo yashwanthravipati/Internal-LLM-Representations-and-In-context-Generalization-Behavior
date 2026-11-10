@@ -1,12 +1,17 @@
 # Shortcuts for docs/RUNBOOK.md. Stages that need a model say so; everything else runs on
 # cached artifacts. Override MODEL / runs on the command line, e.g.
 #   make exp1 VAL=results/<exp1 val run> TEST=results/<exp1 test run>
+# Model stages run on Modal instead of this laptop (T-008, D-017), e.g.
+#   make remote CMD="scripts/run_neutral.py --model Qwen/Qwen3.5-2B-Base"
+#   make remote DETACH=1 CMD="..."   # keeps running if the laptop disconnects; then remote-pull
 
 MODEL ?= Qwen/Qwen3.5-2B-Base
 PY := uv run python
+REMOTE = uv run --group remote modal run $(if $(DETACH),--detach) scripts/modal_app.py
 
 .PHONY: help setup test test-all lint check figures figures-smoke theory-synthetic \
-        theory-neutral neutral exp1 exp2-h2 exp2-h3 exp2-robustness exp3-readout exp3-jspace
+        theory-neutral neutral exp1 exp2-h2 exp2-h3 exp2-robustness exp3-readout exp3-jspace \
+        remote remote-cpu remote-pull
 
 help:  ## list targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -61,3 +66,12 @@ exp3-readout:  ## T-041: H4 J-lens + logit-lens readout (RUN=...; MODEL RUN)
 
 exp3-jspace:  ## T-042/T-043: H5 (VAL=..., TEST=...; MODEL RUN)
 	$(PY) scripts/run_exp3_jspace.py --val-run $(VAL) --test-run $(TEST)
+
+remote:  ## run CMD="scripts/<x>.py ..." on a Modal GPU (NEURO240_GPU=L4 default)
+	$(REMOTE)::main --cmd "$(CMD)"
+
+remote-cpu:  ## run CMD on a Modal CPU container (analysis on remote activation caches)
+	$(REMOTE)::main --cpu --cmd "$(CMD)"
+
+remote-pull:  ## download new outputs from Modal (after DETACH=1 runs)
+	$(REMOTE)::pull

@@ -6,7 +6,7 @@ desc: pilot
 positions: [query_item, decision]
 layers: all          # or a list of block indices
 batch_size: 16
-dtype: float32       # float32 on CPU; bfloat16 on GPU/MPS
+dtype: float32       # D-017: float32 everywhere
 device: auto         # auto | cpu | mps | cuda
 seed: 0
 output_dir: null     # default: results/<run_id>/

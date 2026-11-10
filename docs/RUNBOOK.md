@@ -14,15 +14,58 @@ uv run pytest                # all tests, incl. model/lens tests (downloads ~2 G
 ```
 
 **Device.** Run outside the Claude Code sandbox to use the Apple GPU (`device: auto` picks MPS,
-with `dtype: auto` = bfloat16). Check speed first:
+`dtype: auto` = float32 everywhere, D-017). Check speed first:
 
 ```bash
-uv run python scripts/smoke_test.py --model Qwen/Qwen3.5-2B-Base --device mps --dtype bfloat16
+uv run python scripts/smoke_test.py --model Qwen/Qwen3.5-2B-Base --device mps
 ```
 
 On CPU, Qwen3.5 forward passes rely on the exact conv patch in
 `src/icl_geometry/models/fast_kernels.py` (applied automatically). Expected CPU throughput is
 ~2 prompts/s for 2B-Base (`docs/COMPUTE.md`).
+
+## 0b. Running on Modal (the default for model stages; T-008, D-017)
+
+Model stages run on a Modal cloud GPU, not the laptop. The laptop only launches the job and
+receives its outputs.
+
+**One-time setup** (in your own terminal, not the agent sandbox; it opens a browser):
+
+```bash
+uv sync --group remote
+uv run --group remote modal token new
+```
+
+**Run a stage.** Use the same script and arguments as below, prefixed with `make remote`:
+
+```bash
+make remote CMD="scripts/smoke_test.py --model Qwen/Qwen3.5-2B-Base --device cuda"
+make remote CMD="scripts/run_behavior.py --config configs/runs/exp1_main_val_2b-base.yaml"
+make remote-cpu CMD="scripts/run_exp2_h2.py --run results/<exp2 test run>"   # cache analysis
+make remote DETACH=1 CMD="..."   # long runs: survives closing the laptop; then `make remote-pull`
+```
+
+| Stage | Where |
+|---|---|
+| `make_prompts.py`, `make_figures.py`, `validate_theory_synthetic.py`, tests | local (seconds, no model) |
+| `check_tokenization.py` | `remote-cpu` (tokenizer only) |
+| `run_knowledge.py`, `run_behavior.py`, `run_neutral.py`, `smoke_test.py`, `jlens_sanity.py`, `run_exp3_readout.py`, `run_exp3_jspace.py` | `remote` (GPU) |
+| `neutral_sanity.py`, `validate_theory_neutral.py`, `analyze_pilot.py`, `check_integrity.py`, `run_exp1_analysis.py`, `run_exp2_*.py` | `remote-cpu` (they read caches or runs on the volumes) |
+
+- **What gets uploaded:** each launch uploads `src/`, `scripts/`, `configs/`, `data/items/` and
+  `data/prompts/` from your working tree. Make prompt sets locally first.
+- **What comes back:** after the run, new files in `results/` are pulled back. So are files the
+  run wrote elsewhere, such as `data/items/knowledge_<model>.parquet`. Activation caches
+  (`data/cache/`) stay on the `neuro240-cache` volume; fetch one with
+  `uv run --group remote modal volume get neuro240-cache <path> data/cache/`.
+- **Runs on the volume:** runs made only on the laptop aren't on the volume, so remote analysis
+  can't see them.
+- **GPU and cost:** the GPU is an L4 by default; set `NEURO240_GPU=A100` to change it. Billing is
+  per second while a container runs, and the timeout is 6 h per launch.
+- **Traceability:** `metadata.json` records the GPU and your checkout's git commit and dirty flag.
+  Commit before main runs, so the recorded commit is the code that ran.
+- **Don't mix devices:** keep all runs that feed one analysis on the same device and dtype
+  (D-017). Everything runs in float32.
 
 ## 1. Items, tokenization, knowledge filter (Phase 1)
 

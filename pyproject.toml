@@ -20,6 +20,7 @@ dependencies = [
     "pyyaml",
     "jlens",
     "tabulate>=0.10.0",
+    "wordfreq>=3.1.1",
 ]
 
 [dependency-groups]
@@ -27,6 +28,9 @@ dev = [
     "pytest",
     "ruff",
     "ipykernel",
+]
+remote = [
+    "modal[api-proxy-support]>=1.6.3",
 ]
 
 [build-system]

@@ -21,6 +21,9 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RESULTS_DIR = REPO_ROOT / "results"
+# `git status` pathspec for the dirty flag: everything except run outputs, so a report pulled
+# from an earlier run doesn't mark the code of the next run as dirty.
+CODE_PATHSPEC = (".", ":(exclude)results")
 CACHE_DIR = REPO_ROOT / "data" / "cache"
 
 
@@ -86,8 +89,12 @@ def _git(*args: str) -> str | None:
 
 
 def git_state() -> dict[str, Any]:
+    if "ICL_GIT_COMMIT" in os.environ:  # remote runs (scripts/modal_app.py) have no .git
+        dirty = os.environ.get("ICL_GIT_DIRTY", "")
+        return {"commit": os.environ["ICL_GIT_COMMIT"] or None,
+                "dirty": bool(int(dirty)) if dirty else None}
     commit = _git("rev-parse", "HEAD")
-    status = _git("status", "--porcelain")
+    status = _git("status", "--porcelain", "--", *CODE_PATHSPEC)
     return {"commit": commit, "dirty": bool(status) if status is not None else None}
 
 
