@@ -159,6 +159,13 @@ Format:
 - Not yet done: `exp1_main_{val,test}.yaml` still have m ∈ {1, 2, 4, 8} and 8 prompts per task. If this is accepted, they change to the `exp1_prelim_val` design, and the existing prelim run becomes the val run.
 - Timing: these parameters were chosen after seeing val-split behavior only. No test-split data exists.
 
+## D-021 — H2 layer windows fixed from the val run
+- Date: 2026-11-10 · Status: **proposed** (the student confirms with D-010, before the test-split run) · Ticket: T-032
+- Decision: The H2 statistics are computed over two fixed windows of states (0 = embeddings, 24 = last block): `query_item` states 5–14 and `decision` states 15–19 (`run_exp2_h2.py --windows`, the default). For each window: mean over its layers and over groups of ΔSNR_cued and of ΔSNR_cued − ΔSNR_uncued against the random-label control, with a 95% bootstrap CI over query items and a one-sided permutation test (main / random-label labels shuffled within groups).
+- Why these windows: `query_item` 5–14 is the middle band, where categories are best decodable from neutral reps and where the primary predictive claims are supposed to rest (PLAN §5); it was not chosen for an effect (the val effect there is zero). `decision` 15–19 is where the val run shows the largest cued gain, so it **was** chosen after seeing val data: on val its numbers are exploratory, and the test run is the confirmation.
+- Circularity: upper-layer `decision` states are close to the output (PLAN §5). A `decision` effect supports readout selection (H2b) only together with the absence of a `query_item` effect, and is reported with that caveat.
+- Alternatives considered: one statistic per layer with a multiple-comparison correction (25 × 2 tests, low power); the single best layer chosen on val (noisier than a window).
+
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)
 D-011 neutral-template aggregation (T-021) · D-012 outlier-dimension handling (T-021) -->

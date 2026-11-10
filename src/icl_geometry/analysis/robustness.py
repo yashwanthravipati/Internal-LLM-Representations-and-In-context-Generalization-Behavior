@@ -36,6 +36,7 @@ from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
+from joblib import Parallel, delayed
 from sklearn.metrics import roc_auc_score
 
 from icl_geometry.analysis.exp2 import attr_values, shift_feature_from
@@ -130,6 +131,64 @@ def h2_bootstrap(X: np.ndarray, meta: pd.DataFrame, n_boot: int = 200, seed: int
             if np.isfinite(b[k]):
                 boots[k].append(b[k])
     return _ci_frame(point, boots, n=len(meta))
+
+
+H2_CLAIMS = ("h2_delta_snr_cued", "h2_selectivity")
+
+
+def _claims_over_layers(Xs: list[np.ndarray], meta: pd.DataFrame, idx: np.ndarray | None,
+                        condition: np.ndarray | None, group_cols) -> dict[str, float]:
+    """H2 claims averaged over the layers in Xs, on the rows `idx` (a bootstrap resample) or
+    with the condition column replaced (a permutation)."""
+    if idx is not None:
+        meta = meta.iloc[idx].reset_index(drop=True)
+    if condition is not None:
+        meta = meta.assign(condition=condition)
+    per = [h2_claims(X if idx is None else X[idx], meta, group_cols) for X in Xs]
+    return {k: float(np.mean([p[k] for p in per])) for k in H2_CLAIMS}
+
+
+def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_perm: int = 200,
+              seed: int = 0, group_cols=("domain", "cued_attr", "m"),
+              n_jobs: int = -1) -> pd.DataFrame:
+    """H2 claims for a window of layers at one position. Xs holds one [n_prompts, d] array per
+    layer, rows aligned with `meta`. The statistic is the mean over the window's layers of the
+    mean over groups of ΔSNR_cued, and of ΔSNR_cued - ΔSNR_uncued, both against the
+    random-label control.
+
+    * 95% CI: bootstrap over query items (the same resample at every layer).
+    * Permutation null: main / random_label labels shuffled within each group (the same
+      shuffle at every layer); `perm_p` is one-sided, P(null >= estimate)."""
+    meta = meta.reset_index(drop=True)
+    keep = meta.condition.isin(["main", "random_label"]).to_numpy()
+    Xs = [np.ascontiguousarray(X[keep]) for X in Xs]
+    meta = meta[keep].reset_index(drop=True)
+    point = _claims_over_layers(Xs, meta, None, None, group_cols)
+    rng = np.random.default_rng(seed)
+    groups = [g.index.to_numpy() for _, g in meta.groupby(list(group_cols))]
+    cond = meta.condition.to_numpy()
+    perms = []
+    for _ in range(n_perm):
+        c = cond.copy()
+        for idx in groups:
+            c[idx] = rng.permutation(cond[idx])
+        perms.append(c)
+    with Parallel(n_jobs=n_jobs) as pool:
+        boots = pool(delayed(_claims_over_layers)(Xs, meta, idx, None, group_cols)
+                     for idx in _group_bootstrap(meta.query_item.to_numpy(), n_boot, seed))
+        nulls = pool(delayed(_claims_over_layers)(Xs, meta, None, c, group_cols)
+                     for c in perms)
+    rows = []
+    for k in H2_CLAIMS:
+        b = np.array([x[k] for x in boots if np.isfinite(x[k])])
+        n = np.array([x[k] for x in nulls if np.isfinite(x[k])])
+        lo, hi = np.percentile(b, [2.5, 97.5]) if len(b) >= 20 else (np.nan, np.nan)
+        rows.append({"claim": k, "estimate": point[k], "ci_low": float(lo),
+                     "ci_high": float(hi),
+                     "null_95": float(np.percentile(n, 95)) if len(n) else np.nan,
+                     "perm_p": float((np.sum(n >= point[k]) + 1) / (len(n) + 1)),
+                     "n_boot": len(b), "n_perm": len(n), "n_layers": len(Xs)})
+    return pd.DataFrame(rows)
 
 
 # ---------------------------------------------------------------------------

@@ -84,6 +84,10 @@ def runs(tmp_path_factory):
                        for p in ("query_item", "decision") for l_ in (0, 8, 16, 24)
                        for c in ("class", "habitat")])
     h2.to_parquet(d / "h2_metrics.parquet")
+    pd.DataFrame([{"domain": "animals", "cued_attr": c, "m": 4, "condition": cond,
+                   "congruent": cg, "accuracy": rng.uniform(0.4, 0.9), "n": 64}
+                  for c in ("class", "habitat") for cond in ("main", "random_label")
+                  for cg in (False, True)]).to_csv(d / "behavior_by_group.csv", index=False)
     out["h2"] = d
 
     d = _run(root, "prompt")
@@ -134,6 +138,7 @@ RUN_KEYS = {"exp1_rho_by_layer": ["exp1"], "exp1_scatter": ["exp1"],
             "exp1_learning_curves": ["exp1"], "theory_vs_prototype_synthetic": ["t022"],
             "exp1_prompt_level": ["prompt"],
             "theory_vs_prototype_neutral": ["t023"], "h2_profile": ["h2"],
+            "h2_by_cue": ["h2"],
             "h3_auroc": ["h3"], "h4_readout": ["jlens", "logit"], "h5_auroc": ["h5"]}
 
 

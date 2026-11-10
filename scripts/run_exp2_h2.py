@@ -4,6 +4,12 @@ random-label control.
     uv run python scripts/run_exp2_h2.py --run results/<exp2 run with cached activations>
 
 Writes a new results/<run_id>/ with h2_metrics.parquet, H2_REPORT.md and the key figure.
+
+`--windows` gives the layer windows (state indices, inclusive) for the H2 statistics: the
+mean ΔSNR_cued and ΔSNR_cued - ΔSNR_uncued over the window, with a bootstrap CI over query
+items and a permutation test (main / random-label labels shuffled within groups). The default
+windows were fixed from the 2B-Base val run on 2026-11-10 (D-021); on val they are therefore
+exploratory, and they must not be changed for the test run.
 """
 
 from __future__ import annotations
@@ -16,6 +22,7 @@ import pandas as pd
 
 from icl_geometry import io
 from icl_geometry.analysis.exp2 import layer_profile
+from icl_geometry.analysis.robustness import h2_window
 from icl_geometry.plotting import INK_MUTED, SERIES, apply_style, plt, save
 
 
@@ -24,7 +31,16 @@ def main() -> None:
     ap.add_argument("--run", required=True, help="run dir with behavior + activation cache")
     ap.add_argument("--layer-step", type=int, default=1)
     ap.add_argument("--group-by", default="domain,cued_attr,m")
+    ap.add_argument("--windows", default="query_item:5-14,decision:15-19",
+                    help="position:first-last state index (inclusive), comma-separated (D-021)")
+    ap.add_argument("--n-boot", type=int, default=200)
+    ap.add_argument("--n-perm", type=int, default=200)
     args = ap.parse_args()
+    windows = {}
+    for w in filter(None, args.windows.split(",")):
+        position, span = w.split(":")
+        first, last = (int(v) for v in span.split("-"))
+        windows[position] = list(range(first, last + 1))
     src = io.REPO_ROOT / args.run
     meta_run = json.loads((src / "metadata.json").read_text())
     cfg = io.RunConfig.from_yaml(src / "config.yaml")
@@ -34,9 +50,11 @@ def main() -> None:
     group_cols = tuple(args.group_by.split(","))
 
     out_cfg = io.RunConfig(exp="exp2h2", model=cfg.model, prompt_set=cfg.prompt_set,
-                           desc="h2", extra={"source_run": args.run, "group_by": group_cols})
+                           desc="h2", extra={"source_run": args.run, "group_by": group_cols,
+                                             "windows": windows, "n_boot": args.n_boot,
+                                             "n_perm": args.n_perm})
     with io.Run(out_cfg) as run:
-        frames = []
+        frames, wstats = [], []
         for position in ("query_item", "decision"):
             acts, index = io.load_activations(cache, position)
             meta = index.merge(prompts, on="prompt_id").merge(beh, on="prompt_id")
@@ -46,6 +64,19 @@ def main() -> None:
             prof = layer_profile(acts, meta, layers, group_cols)
             prof["position"] = position
             frames.append(prof)
+            if position in windows:
+                Xs = [np.asarray(acts[:, layer], dtype=np.float64) for layer in windows[position]]
+                w = h2_window(Xs, meta, args.n_boot, args.n_perm, group_cols=group_cols)
+                w.insert(0, "layers", f"{windows[position][0]}-{windows[position][-1]}")
+                w.insert(0, "position", position)
+                wstats.append(w)
+                print(w.round(4).to_string(index=False), flush=True)
+        wstats = pd.concat(wstats, ignore_index=True) if wstats else pd.DataFrame()
+        wstats.to_csv(run.path("h2_windows.csv"), index=False)
+        beh_groups = (meta.assign(congruent=meta.congruent.astype(bool))
+                      .groupby([*group_cols, "condition", "congruent"]).correct
+                      .agg(accuracy="mean", n="size").reset_index())
+        beh_groups.to_csv(run.path("behavior_by_group.csv"), index=False)
         df = pd.concat(frames, ignore_index=True)
         n_states = acts.shape[1]
         df["depth"] = 100 * df.layer / (n_states - 1)
@@ -83,8 +114,18 @@ def main() -> None:
             .mean().round(3))
         lines = [f"# Experiment 2, H2: {cfg.model}", "",
                  f"Source run `{args.run}`; grouped by {', '.join(group_cols)}.", "",
-                 "![H2 profile](h2_profile.png)", "", "## Mean over groups", "",
-                 summ.to_markdown(), ""]
+                 "![H2 profile](h2_profile.png)", ""]
+        if len(wstats):
+            lines += [
+                "## Layer windows (D-021)", "",
+                "`h2_delta_snr_cued`: ΔSNR_cued vs the random-label control, mean over the "
+                "window's layers and over groups. `h2_selectivity`: ΔSNR_cued - ΔSNR_uncued. "
+                f"95% CI: bootstrap over query items ({args.n_boot} draws). `perm_p`: "
+                f"one-sided, main / random-label labels shuffled within groups ({args.n_perm} "
+                "shuffles); `null_95` is the null's 95th percentile. The windows were fixed "
+                "from the 2B-Base val run, so on val these numbers are exploratory.", "",
+                wstats.round(4).to_markdown(index=False), ""]
+        lines += ["## Mean over groups", "", summ.to_markdown(), ""]
         for dom, g in df.groupby("domain"):
             lines += [f"## {dom}", "", g.groupby(["position", "cued_attr", "layer"])[
                 ["delta_snr_cued", "delta_snr_uncued", "delta_acc_cued", "delta_acc_uncued"]]

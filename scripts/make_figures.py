@@ -263,6 +263,41 @@ def h2_profile(runs):
     return fig
 
 
+def h2_by_cue(runs):
+    """One panel per (domain, cued attribute), ordered by behavioral accuracy: ΔSNR at the
+    decision position for the cued and uncued attribute, mean over m."""
+    run = runs["h2"]
+    df = pd.read_parquet(run / "h2_metrics.parquet")
+    df = df[df.position == "decision"]
+    beh = pd.read_csv(run / "behavior_by_group.csv")
+    beh = beh[(beh.condition == "main") & ~beh.congruent]
+    acc = beh.groupby(["domain", "cued_attr"]).accuracy.mean().sort_values(ascending=False)
+    n = _n_states(run)
+    ncols = min(4, len(acc))
+    nrows = int(np.ceil(len(acc) / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(2.6 * ncols, 2.3 * nrows), sharex=True,
+                             sharey=True, squeeze=False)
+    for ax, ((domain, cue), a) in zip(axes.flat, acc.items(), strict=False):
+        g = df[(df.domain == domain) & (df.cued_attr == cue)].groupby("layer")
+        for col, color, label in (("delta_snr_cued", ROLE_COLORS["cued"], "cued"),
+                                  ("delta_snr_uncued", ROLE_COLORS["uncued"], "uncued")):
+            mean = g[col].mean()
+            ax.plot(depth(mean.index, n), mean.values, color=color, label=label)
+        ax.axhline(0, color=INK_MUTED, lw=0.8)
+        ax.set_title(f"{domain}: {cue}\nincongruent accuracy {a:.2f}", fontsize=8)
+    for ax in axes.flat[len(acc):]:
+        ax.axis("off")
+    for ax in axes[-1]:
+        ax.set_xlabel("Normalized depth")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("ΔSNR vs control")
+    axes[0, 0].legend(fontsize=7)
+    fig.suptitle("Exp 2 (H2), decision position, by cued attribute (ordered by how well the "
+                 "model learns it)", x=0.01, ha="left")
+    fig.tight_layout()
+    return fig
+
+
 def h3_auroc(runs):
     run = runs["h3"]
     res = pd.read_csv(run / "h3_results.csv")
@@ -366,7 +401,7 @@ def h5_auroc(runs):
 FIGURES = {f.__name__: f for f in (
     exp1_rho_by_layer, exp1_scatter, exp1_learning_curves, exp1_prompt_level,
     theory_vs_prototype_synthetic,
-    theory_vs_prototype_neutral, h2_profile, h3_auroc, h4_readout, h5_auroc)}
+    theory_vs_prototype_neutral, h2_profile, h2_by_cue, h3_auroc, h4_readout, h5_auroc)}
 
 
 # ---------------------------------------------------------------------------

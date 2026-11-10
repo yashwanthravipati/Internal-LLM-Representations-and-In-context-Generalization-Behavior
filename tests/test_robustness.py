@@ -65,6 +65,23 @@ def test_h2_permutation_null_vs_planted():
     assert obs > np.percentile(null, 95)
 
 
+def test_h2_window_planted_effect_and_null():
+    df, X, _ = synthetic_exp2()
+    # two "layers": the planted shift, and the same states with extra noise
+    Xs = [X, X + 0.1 * np.random.default_rng(1).standard_normal(X.shape)]
+    t = rb.h2_window(Xs, df, n_boot=40, n_perm=40, n_jobs=1).set_index("claim")
+    for claim in rb.H2_CLAIMS:  # cued attribute shifts, uncued does not
+        r = t.loc[claim]
+        assert r.ci_low > 0 and r.estimate > r.null_95 and r.perm_p < 0.05
+    assert np.isclose(t.loc["h2_delta_snr_cued", "estimate"],
+                      np.mean([rb.h2_claims(x, df)["h2_delta_snr_cued"] for x in Xs]))
+    # no effect: main and control drawn alike
+    df0, X0, _ = synthetic_exp2(gain=0.0)
+    t0 = rb.h2_window([X0], df0, n_boot=40, n_perm=40, n_jobs=1).set_index("claim")
+    assert t0.loc["h2_delta_snr_cued", "ci_low"] < 0 < t0.loc["h2_delta_snr_cued", "ci_high"]
+    assert t0.loc["h2_delta_snr_cued", "perm_p"] > 0.05
+
+
 def test_robustness_table_planted_label_map_effect():
     df, X, Xn = synthetic_exp2()
     fit, ev = (df.split == "val").to_numpy(), (df.split == "test").to_numpy()
