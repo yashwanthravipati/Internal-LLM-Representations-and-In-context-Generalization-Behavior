@@ -101,6 +101,9 @@ def main() -> None:
     ap.add_argument("--geometry-items", default="all", choices=["split", "all"],
                     help="estimate manifolds from all items (default: neutral reps involve no "
                     "behavior, so this does not leak) or only the prompt split's items")
+    ap.add_argument("--knowledge", default=None, help="short model name: estimate manifolds "
+                    "only from items that pass its knowledge check (D-020); use it when the "
+                    "prompt sets were generated with the same filter")
     ap.add_argument("--desc", default=None, help="run-id suffix (default: analysis or "
                     "exploratory); use 'smoke' for plumbing checks")
     args = ap.parse_args()
@@ -111,7 +114,8 @@ def main() -> None:
     prompts = prompts[prompts.experiment == "exp1"]
     states, row_of, cache = neutral_reps(args.model)
     domains = load_domains()
-    items = exp1_items(PromptConfig(name="x", experiment="exp1", split="val"), domains)
+    items = exp1_items(PromptConfig(name="x", experiment="exp1", split="val",
+                                    knowledge=args.knowledge), domains)
     features = item_features(args.model)
 
     cfg = io.RunConfig(exp="exp1", model=args.model, prompt_set=",".join(args.behavior),

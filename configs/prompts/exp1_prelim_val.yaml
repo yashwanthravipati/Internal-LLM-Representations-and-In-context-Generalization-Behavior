@@ -1,0 +1,20 @@
+# Preliminary Exp 1 for the midterm report: validation split only, all 31 categories,
+# knowledge-filtered. The pilot (4 prompts per task) had a task-level noise ceiling of
+# rho ~ 0.24; this set has 16 prompts per task direction and only the shot counts with
+# dynamic range (m = 1 is at chance, m = 8 at ceiling on 2B-Base). Exploratory: the layer is
+# selected and evaluated on the same split. The test split is not touched.
+name: exp1_prelim_val
+experiment: exp1
+split: val
+template: arrow
+seed: 2
+min_confidence: high
+knowledge: qwen3.5-2b-base   # D-020 filter
+val_frac: 0.4
+m: [2, 4]
+label_sets: [foo_bar]
+label_maps: [0, 1]
+n_demo_sets: 8      # 16 prompts per task direction
+n_orders: 1
+n_queries_per_class: 1
+conditions: [main]

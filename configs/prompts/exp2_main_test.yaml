@@ -5,6 +5,7 @@ split: test
 template: arrow
 seed: 1
 min_confidence: high
+knowledge: qwen3.5-2b-base   # D-020 filter
 min_confidence_by_domain: {animals: medium}
 val_frac: 0.4
 m: [2, 4, 8]

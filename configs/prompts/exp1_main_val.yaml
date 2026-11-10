@@ -6,6 +6,7 @@ split: val
 template: arrow
 seed: 1
 min_confidence: high
+knowledge: qwen3.5-2b-base   # D-020 filter
 val_frac: 0.4
 m: [1, 2, 4, 8]
 label_sets: [foo_bar]
