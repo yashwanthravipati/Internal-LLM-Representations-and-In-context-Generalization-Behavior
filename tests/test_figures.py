@@ -38,20 +38,29 @@ def runs(tmp_path_factory):
 
     d = _run(root, "exp1", {"eval_split": "test", "select_split": "val"})
     layers = np.arange(N_STATES)
-    pd.DataFrame([{"layer": int(l_), "split": s, "rho_theory": rng.uniform(),
-                   "rho_signal_only": rng.uniform(), "rho_proto": rng.uniform(),
-                   "rho_theory_vs_proto": rng.uniform()}
+    pd.DataFrame([{"layer": int(l_), "split": s, "rho_within_m": rng.uniform(),
+                   "rho_pooled": rng.uniform(), "rho_signal_within_m": rng.uniform(),
+                   "rho_proto_within_m": rng.uniform() if s == "test" else np.nan,
+                   "rho_theory_vs_proto_within_m": rng.uniform() if s == "test" else np.nan}
                   for s in ("val", "test") for l_ in layers]).to_csv(d / "layer_profile.csv",
                                                                        index=False)
     tasks = pd.DataFrame([{"a": f"c{i}", "b": f"c{j}", "m": m, "layer": int(l_), "split": s,
-                           "theory_error": rng.uniform(0, 0.5), "error": rng.uniform(0, 0.5),
-                           "proto_error": rng.uniform(0, 0.5), "signal": rng.uniform()}
+                           "theory_error": rng.uniform(0, 0.5), "soft_error": rng.uniform(0, 0.5),
+                           "error": rng.uniform(0, 0.5), "proto_error": rng.uniform(0, 0.5),
+                           "signal": rng.uniform()}
                           for i in range(4) for j in range(4) if i != j for m in (1, 2, 4, 8)
                           for l_ in (3, 4) for s in ("val", "test")])
     tasks.to_parquet(d / "tasks.parquet")
+    pd.DataFrame([{"m": m, "measure": c, "mean": rng.uniform(0, 0.5), "ci_low": 0.0,
+                   "ci_high": 0.5, "n_tasks": 12}
+                  for m in (1, 2, 4, 8) for c in ("error", "soft_error", "theory_error",
+                                                  "theory_error_gain", "proto_error")]
+                 ).to_csv(d / "learning_curves.csv", index=False)
     (d / "summary.json").write_text(json.dumps({
         "selected_layer": 4, "n_layers_states": N_STATES, "rho": 0.4, "ci95": [0.1, 0.6],
-        "null_95pct": 0.2, "error_measure": "error"}))
+        "null_95pct": 0.2, "rho_by_m": {"1": 0.1, "2": 0.3, "4": 0.4, "8": 0.5},
+        "noise_ceiling": {"rho_ceiling": 0.7}, "absolute_agreement": {"snr_gain_alpha": 1.5},
+        "error_measure": "soft_error", "calib_error_measure": "error"}))
     out["exp1"] = d
 
     d = _run(root, "t022")

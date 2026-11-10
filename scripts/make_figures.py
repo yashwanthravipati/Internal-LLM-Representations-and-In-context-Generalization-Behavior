@@ -75,16 +75,20 @@ def exp1_rho_by_layer(runs):
         if pr.empty:
             continue
         alpha = 1.0 if split == eval_split else 0.45  # the selection split is drawn faded
-        ax.plot(depth(pr.layer, n), pr.rho_theory, color=ROLE_COLORS["theory"],
+        ax.plot(depth(pr.layer, n), pr.rho_within_m, color=ROLE_COLORS["theory"],
                 alpha=alpha, label=f"Theory ({split})")
-        ax.plot(depth(pr.layer, n), pr.rho_signal_only, color=INK_MUTED, ls="--",
+        ax.plot(depth(pr.layer, n), pr.rho_signal_within_m, color=INK_MUTED, ls="--",
                 alpha=alpha, label=f"Centroid distance only ({split})")
-        if pr.rho_proto.notna().any():
-            ax.plot(depth(pr.layer, n), pr.rho_proto, color=ROLE_COLORS["prototype"],
+        if pr.rho_proto_within_m.notna().any():
+            ax.plot(depth(pr.layer, n), pr.rho_proto_within_m, color=ROLE_COLORS["prototype"],
                     alpha=alpha, label=f"Prototype simulation ({split})")
     ax.axhline(summ["null_95pct"], color=INK_MUTED, lw=1, ls=":", label="Permutation null 95%")
+    ceiling = summ["noise_ceiling"]["rho_ceiling"]
+    if np.isfinite(ceiling):
+        ax.axhline(ceiling, color=ROLE_COLORS["llm"], lw=1, ls="-.",
+                   label=f"Noise ceiling ({eval_split})")
     ax.axvline(depth(summ["selected_layer"], n), color=INK_MUTED, lw=1)
-    ax.set(xlabel="Normalized depth (0 = embeddings)", ylabel="Spearman ρ with LLM error",
+    ax.set(xlabel="Normalized depth (0 = embeddings)", ylabel="Spearman ρ within m",
            title="Exp 1: geometry predicts few-shot error, by layer")
     ax.legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.01, 1))
     return fig
@@ -95,42 +99,53 @@ def _exp1_eval(run: Path) -> tuple[pd.DataFrame, dict]:
     cfg = io.RunConfig.from_yaml(run / "config.yaml")
     tasks = pd.read_parquet(run / "tasks.parquet")
     ev = tasks[(tasks.split == cfg.extra["eval_split"]) & (tasks.layer == summ["selected_layer"])]
-    return ev, summ | {"eval_split": cfg.extra["eval_split"], "error_col": summ["error_measure"]}
+    return ev, summ | {"eval_split": cfg.extra["eval_split"]}
 
 
 def exp1_scatter(runs):
+    """One panel per m: the primary statistic is the rho within m (D-016)."""
     ev, summ = _exp1_eval(runs["exp1"])
-    err = summ["error_col"]
-    fig, ax = plt.subplots(figsize=(4.5, 4))
+    err = summ["error_measure"]
     ms = sorted(ev.m.unique())
-    for color, m in zip(SERIES, ms, strict=False):
-        sub = ev[ev.m == m]
-        ax.scatter(sub.theory_error, sub[err], s=14, color=color, alpha=0.8,
-                   edgecolors="white", linewidths=0.5, label=f"m = {m}")
+    fig, axes = plt.subplots(1, len(ms), figsize=(2.6 * len(ms), 2.9), sharex=True,
+                             sharey=True, squeeze=False)
     hi = float(np.nanmax([ev.theory_error.max(), ev[err].max(), 0.5]))
-    ax.plot([0, hi], [0, hi], color=INK_MUTED, lw=1, ls="--", zorder=0)
+    for ax, m in zip(axes[0], ms, strict=True):
+        sub = ev[ev.m == m]
+        ax.scatter(sub.theory_error, sub[err], s=10, color=ROLE_COLORS["theory"], alpha=0.6,
+                   edgecolors="white", linewidths=0.4)
+        ax.plot([0, hi], [0, hi], color=INK_MUTED, lw=1, ls="--", zorder=0)
+        r = summ["rho_by_m"].get(str(m), float("nan"))
+        ax.set(title=f"m = {m}: ρ = {r:.2f}", xlabel="Theory error")
+    axes[0][0].set_ylabel(f"LLM {err.replace('_', ' ')}")
     lo_ci, hi_ci = summ["ci95"]
-    ax.set(xlabel=f"Theory error (layer {summ['selected_layer']})", ylabel="LLM error",
-           title=f"Exp 1 ({summ['eval_split']}): ρ = {summ['rho']:.2f} "
-                 f"[{lo_ci:.2f}, {hi_ci:.2f}]")
-    ax.legend(fontsize=7, title="Demos per category", title_fontsize=7)
+    fig.suptitle(f"Exp 1 ({summ['eval_split']}, layer {summ['selected_layer']}): ρ within m = "
+                 f"{summ['rho']:.2f} [{lo_ci:.2f}, {hi_ci:.2f}]", fontsize=10)
+    fig.tight_layout()
     return fig
 
 
 def exp1_learning_curves(runs):
-    ev, summ = _exp1_eval(runs["exp1"])
-    err = summ["error_col"]
-    cols = [err, "theory_error"] + (["proto_error"] if "proto_error" in ev else [])
-    lc = ev.groupby("m")[cols].mean()
+    run = runs["exp1"]
+    summ = json.loads((run / "summary.json").read_text())
+    lc = pd.read_csv(run / "learning_curves.csv")
+    cerr = summ["calib_error_measure"]
+    alpha = summ["absolute_agreement"]["snr_gain_alpha"]
+    series = [(cerr, ROLE_COLORS["llm"], "-", f"LLM ({cerr.replace('_', ' ')})"),
+              ("theory_error", ROLE_COLORS["theory"], "-", "Theory"),
+              ("theory_error_gain", ROLE_COLORS["theory"], "--", f"Theory, SNR × {alpha:.2f}"),
+              ("proto_error", ROLE_COLORS["prototype"], "-", "Prototype simulation")]
     fig, ax = plt.subplots(figsize=(4.5, 3.3))
-    ax.plot(lc.index, lc[err], marker="o", color=ROLE_COLORS["llm"], label="LLM")
-    ax.plot(lc.index, lc.theory_error, marker="o", color=ROLE_COLORS["theory"], label="Theory")
-    if "proto_error" in lc:
-        ax.plot(lc.index, lc.proto_error, marker="o", color=ROLE_COLORS["prototype"],
-                label="Prototype simulation")
-    ax.set(xscale="log", xticks=list(lc.index), xticklabels=[str(m) for m in lc.index],
+    for measure, color, ls, label in series:
+        d = lc[lc.measure == measure].sort_values("m")
+        if d.empty:
+            continue
+        ax.plot(d.m, d["mean"], marker="o", ms=4, color=color, ls=ls, label=label)
+        ax.fill_between(d.m, d.ci_low, d.ci_high, color=color, alpha=0.15, lw=0)
+    ms = sorted(lc.m.unique())
+    ax.set(xscale="log", xticks=ms, xticklabels=[str(m) for m in ms],
            xlabel="m (demos per category)", ylabel="Mean error",
-           title="Learning curves (mean over tasks)")
+           title="Learning curves (mean over tasks, 95% CI)")
     ax.minorticks_off()
     ax.legend(fontsize=7)
     return fig

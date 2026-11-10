@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from icl_geometry import io
-from icl_geometry.analysis.exp1 import llm_task_errors
+from icl_geometry.analysis.exp1 import llm_task_errors, split_half_reliability
 from icl_geometry.plotting import INK_MUTED, SERIES, apply_style, plt, save
 
 OUT = io.REPO_ROOT / "results" / "pilot"
@@ -60,6 +60,7 @@ def main() -> None:
 
     # ---------------- Exp 2 ----------------
     e2 = df[df.experiment == "exp2"].copy()
+    e2["congruent"] = e2.congruent.astype(bool)  # object dtype once exp1 rows (None) are mixed in
     e2["query_type"] = np.where(e2.congruent, "congruent", "incongruent")
     lines += ["## Experiment 2", "",
               "### Accuracy by model, template, condition, query type", "",
@@ -120,7 +121,7 @@ def main() -> None:
                   acc_table(e1, ["model_short", "template_id", "m", "related"]).to_markdown(),
                   ""]
         fig, axes = plt.subplots(1, 2, figsize=(9, 3.2))
-        spread = []
+        spread, noise = [], []
         for color, model in zip(SERIES, models, strict=False):
             for ls, tmpl in (("-", "arrow"), ("--", "io")):
                 sub = e1[(e1.model_short == model) & (e1.template_id == tmpl)]
@@ -129,14 +130,23 @@ def main() -> None:
                 g = sub.groupby("m").correct.mean()
                 axes[0].plot(g.index, g.values, ls=ls, color=color, marker="o", ms=4,
                              label=f"{model}, {tmpl}")
-                tasks = llm_task_errors(
-                    sub[["prompt_id", "category_pair", "query_attrs", "m", "related"]],
-                    sub[["prompt_id", "correct", "margin", "label_mass"]
-                        + (["correct_calibrated"] if "correct_calibrated" in sub else [])])
+                pcols = ["prompt_id", "category_pair", "query_attrs", "m", "related", "demo_set"]
+                bcols = [c for c in ("prompt_id", "correct", "margin", "label_mass",
+                                     "correct_calibrated", "margin_calibrated") if c in sub]
+                tasks = llm_task_errors(sub[pcols], sub[bcols])
+                # Noise ceiling of the Exp 1 primary statistic (D-016), by error measure.
+                for meas in ("error", "soft_error"):
+                    rel = split_half_reliability(sub[pcols], sub[bcols], meas)
+                    noise.append({"model": model, "template": tmpl, "measure": meas,
+                                  "prompts_per_task": rel["prompts_per_task"],
+                                  "reliability": rel["reliability"],
+                                  "rho_ceiling": rel["rho_ceiling"],
+                                  "reliability_2x_prompts": rel["reliability_2x_prompts"]})
                 for m, gm in tasks.groupby("m"):
                     spread.append({"model": model, "template": tmpl, "m": m,
                                    "task_error_mean": gm.error.mean(),
                                    "task_error_sd": gm.error.std(),
+                                   "task_soft_error_sd": gm.soft_error.std(),
                                    "frac_tasks_at_0": (gm.error == 0).mean(),
                                    "frac_tasks_ge_0.5": (gm.error >= 0.5).mean(),
                                    "n_tasks": len(gm)})
@@ -154,7 +164,12 @@ def main() -> None:
         save(fig, OUT / "exp1_learning_curves.png")
         lines += ["![Exp 1](exp1_learning_curves.png)", "",
                   "### Dynamic range across tasks (pair x direction)", "",
-                  pd.DataFrame(spread).round(3).to_markdown(index=False), ""]
+                  pd.DataFrame(spread).round(3).to_markdown(index=False), "",
+                  "### Noise ceiling of task-level error (D-016)", "",
+                  "Split-half reliability within m (even vs odd demo sets), Spearman-Brown "
+                  "corrected. No predictor can exceed rho_ceiling = sqrt(reliability); "
+                  "`reliability_2x_prompts` projects doubling the prompts per task.", "",
+                  pd.DataFrame(noise).round(3).to_markdown(index=False), ""]
 
     lines += ["## Label mass (format following)", "",
               df.groupby(["model_short", "template_id", "experiment"]).label_mass
