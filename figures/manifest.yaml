@@ -10,7 +10,7 @@ figures:
   - name: theory_vs_prototype_neutral
     ticket: T-023
     caption: Eq. 1 vs Monte Carlo prototype learning on neutral item representations of the main model.
-    runs: {t023: results/<t023 run, main model>}
+    runs: {t023: results/20261110-1806_t023_qwen3.5-2b-base_theory-vs-mc}
     status: final
   - name: exp1_rho_by_layer
     ticket: T-024

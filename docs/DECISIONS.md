@@ -90,7 +90,7 @@ Format:
 - Evidence (0.8B): carriers agree well (mean pairwise cosine 0.81 at the embeddings, 0.87–0.93 at layers 3–24).
 
 ## D-012 — Outlier-dimension handling
-- Date: 2026-10-26 · Status: **accepted** (user, 2026-11-09); the top-dimension variance share is still to be re-checked on 2B-Base · Ticket: T-021
+- Date: 2026-10-26 · Status: **accepted** (user, 2026-11-09); re-checked on 2B-Base 2026-11-10: top-1 dimension ≤ 3.4% of variance at every layer (`results/neutral_reps/qwen3.5-2b-base/REPORT.md`) · Ticket: T-021
 - Decision: **Primary: raw residual states (no standardization or whitening)**, because the theory's quantities are defined in the raw Euclidean space. Sensitivity analysis: drop the top-5 dimensions by mean |activation|, and per-dimension standardization.
 - Why: At the item positions used here, no dimension dominates: the top-1 dimension holds ≤ 4% of the variance at every layer on 0.8B (`results/neutral_reps/qwen3.5-0.8b/`). Massive activations are a first-token / delimiter phenomenon and don't show up at item tokens. Re-check on 2B-Base before locking.
 
@@ -147,6 +147,17 @@ Format:
   - **Exp 2:** one question template is broken. "Does {item} have a sea coast, or is it landlocked?" is biased 6.2 nats toward " landlocked" (accuracy 0.30), so **0 of 59 coastal countries** pass strict. "Is {item} a food or an animal?" is biased 1.9 nats toward " food" (5 of 39 animal words pass). Subtracting each template's answer bias (the mean signed margin, balanced over the two true values) gives sensible cells: countries 14/29, 9/10, 21/30, 9/15; words 16/19, 15/20, 15/19, 17/20.
 - Options: (a) keep strict as coded (countries and half of words become unusable; Exp 1 loses 18 categories below 20 items); (b) Exp 1: ≥ 10 of 12 correct; Exp 2: answer-bias-corrected margins, correct in both phrasings, and the coast question rewritten and rerun; (c) mean bias-corrected margin > 0 (most lenient: 99% of Exp 1 items pass, so it filters almost nothing).
 - Timing: this choice is being made after seeing the knowledge-check data on the main model, but before any main-model few-shot behavior or geometry exists. The filter only decides which items enter the task bank.
+
+## D-010 — Final task parameters (template, m grid, label sets, prompts per task)
+- Date: 2026-11-10 · Status: **proposed** (the student confirms before the test-split runs) · Ticket: T-016
+- Recommendation, from the 2B-Base pilot and the preliminary val runs:
+  - **Template:** `arrow`. Exp 2 incongruent accuracy 0.68 vs 0.61 for `io`; Exp 1 about equal.
+  - **Main model:** Qwen3.5-2B-Base (D-003). 0.8B is the dev model and a possible scaling comparison (T-051).
+  - **Exp 1:** m ∈ {2, 4} and 16 prompts per task direction (as in `exp1_prelim_val`). At m = 1 the model is at chance and does not follow the format (label mass 0.26); at m = 8, 86% of pilot tasks have zero errors. 16 prompts raise the split-half reliability of the task-level soft error from 0.06 to 0.45 (noise ceiling ρ 0.24 → 0.67). Adding m = 3 or 6 is optional.
+  - **Exp 2:** m ∈ {2, 4, 8}, label sets foo/bar and zip/zap, conditions main / random-label / explicit-rule, as in `exp2_main_*`.
+  - **GPU:** A10G for every run (L4 capacity was unavailable); float32 (D-017).
+- Not yet done: `exp1_main_{val,test}.yaml` still have m ∈ {1, 2, 4, 8} and 8 prompts per task. If this is accepted, they change to the `exp1_prelim_val` design, and the existing prelim run becomes the val run.
+- Timing: these parameters were chosen after seeing val-split behavior only. No test-split data exists.
 
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)

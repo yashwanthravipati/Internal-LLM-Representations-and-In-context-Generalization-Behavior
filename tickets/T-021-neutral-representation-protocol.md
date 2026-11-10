@@ -1,14 +1,14 @@
 ---
 id: T-021
 title: Neutral representation protocol & representation sanity checks
-status: in-progress
+status: done
 phase: 2
 priority: P0
 depends_on: [T-020, T-011]
 owner: claude
 estimate: S
 tags: [geometry, design, science]
-updated: 2026-10-26
+updated: 2026-11-10
 ---
 
 # T-021 — Neutral representation protocol & representation sanity checks
@@ -28,9 +28,9 @@ Exp 1 applies the Sorscher theory to **context-free** item representations: what
 - [ ] Decide the outlier-dimension handling, **D-012**. Options: none; mean-centering; removing the top-k outlier dimensions; per-dimension standardization. **Note that whitening changes the theory's quantities.** Pick a primary handling in advance and keep the others as sensitivity analyses.
 
 ## Acceptance criteria
-- [ ] Neutral reps cached for all items and main models.
-- [ ] Sanity plots in `results/neutral_reps/REPORT.md`.
-- [ ] D-011 and D-012 logged. Status → `review` (the student signs off on the protocol choices).
+- [x] Neutral reps cached for all items and main models.
+- [x] Sanity plots in `results/neutral_reps/REPORT.md`.
+- [x] D-011 and D-012 logged. Status → `review` (the student signs off on the protocol choices).
 
 ## Outputs
 - `src/icl_geometry/models/neutral.py` (or `tasks/neutral_templates.py`), cache files, the report, DECISIONS entries.
@@ -47,3 +47,4 @@ Exp 1 applies the Sorscher theory to **context-free** item representations: what
   - Findings (0.8B, 905 high-confidence Exp 1 items, 31 categories; chance 0.03): category decodability (5-fold CV, 128-PC logistic) 0.53 at the embeddings → 0.94 at layer 4 → ~0.90 through layer 24; nearest-centroid 0.51 → 0.90 (layer 4–6), with a dip to 0.77 around layers 12–15. RSA with category structure peaks at layer 5 (ρ = 0.25). Mean participation ratio of category manifolds is 14–22 and falls with depth to layer 14. D vs P at the middle layer shows the expected small-sample bias (see `D_vs_P.csv`). Outlier dims: top-1 variance share ≤ 0.04 at every layer, so no massive-activation problem at item tokens.
   - D-011 and D-012 written (proposed). 2B-Base neutral reps still to run (queued after the pilot).
 - 2026-11-09 (claude): D-011 and D-012 accepted by the student. Still open: neutral reps and the top-dimension variance re-check on 2B-Base.
+- 2026-11-10 (claude): Neutral reps cached for 2B-Base on the Modal cache volume: `data/cache/qwen3.5-2b-base/neutral_bafed9d107e9`, 1,194 items × 4 carriers × 25 states × 2,048 dims. Sanity report: `results/neutral_reps/qwen3.5-2b-base/REPORT.md`. 31-way category decoding from the carrier-mean rep is 0.94 (probe) / 0.85–0.93 (nearest centroid) from layer 3 on, against 0.52 at the embeddings; carriers agree (cosine 0.81–0.88). **D-012 re-check:** the top-1 dimension holds at most 3.4% of the variance at any layer, so raw states stay primary. Caveat from the D-vs-P table: the participation ratio D grows with the number of items (D ≈ 0.7 P), so D is limited by sample size at these bank sizes. Status → `done`.

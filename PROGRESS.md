@@ -10,21 +10,32 @@ smoke-tested end to end on the 0.8B development model. **No real experiment has 
 main model (Qwen3.5-2B-Base), and there are no results yet.** Every number below comes from a
 smoke test or a math check on the dev model, never from a hypothesis test.
 
-## First main-model runs (2026-11-10)
+## Main-model results so far (2026-11-10)
 
-Both ran on Qwen3.5-2B-Base on Modal (A10G, float32, clean commits recorded). The pilot is on the val split and exists to fix task parameters; it is not a hypothesis test.
+Everything below is Qwen3.5-2B-Base on Modal (A10G, float32, clean commits recorded), **validation split only**. The Exp 1 and Exp 2 numbers are **preliminary and exploratory**: layers were chosen and evaluated on the same split, and the test split has not been run.
 
-**Knowledge check (T-013, `results/knowledge_check/REPORT_qwen3.5-2b-base.md`).** Question accuracy is 0.91 for Exp 1 categories, but the coded strict rule (every question right) passes only 61% of items and breaks two Exp 2 domains: 0 of 59 coastal countries pass, because one question is biased 6.2 nats toward " landlocked". The rule needs your decision (**D-020**, proposed). Nothing is filtered yet.
+| What | Result | Source |
+|---|---|---|
+| Knowledge filter (D-020) | 85% of Exp 1 items pass (≥ 10 of 12 questions); Exp 2 cells keep 9–27 items | `results/knowledge_check/REPORT_qwen3.5-2b-base.md` |
+| Pilot behavior | Exp 2 incongruent accuracy 0.68 vs 0.53 random-label control; Exp 1 accuracy 0.50 / 0.61 / 0.89 / 0.96 at m = 1 / 2 / 4 / 8 | `results/pilot/REPORT.md` |
+| Neutral representations | 31 categories decodable at 0.94 from layer 3 on; top dimension ≤ 3.4% of variance | `results/neutral_reps/qwen3.5-2b-base/REPORT.md` |
+| Theory vs simulation | Eq. 1 matches a simulated prototype learner on 2B-Base geometry, MAE 0.032 | `results/20261110-1806_t023_qwen3.5-2b-base_theory-vs-mc` |
+| Exp 1, preliminary | Theory error vs LLM soft error within m: ρ = 0.25 [0.13, 0.36], ceiling 0.67, null 95th percentile 0.04 | `results/20261110-1836_exp1_qwen3.5-2b-base_prelim-soft` |
+| Exp 2, preliminary | Cue-specific geometry appears at the decision position (layers 15–19), not at the query item in the middle layers | `results/20261110-1828_exp2h2_qwen3.5-2b-base_h2` |
 
-**Pilot (T-016, `results/pilot/REPORT.md`).**
-- **Exp 2 works:** incongruent accuracy 0.68 in the main condition against 0.53 for the random-label control and 0.82 with an explicit rule. Most cues rise from chance at m = 2 to about 0.9 at m = 8. Parity is not learned.
-- **Exp 1 has range across m** (0.50, 0.61, 0.89, 0.96 at m = 1, 2, 4, 8; arrow template) **but not yet across tasks:** with 4 prompts per task the task-level soft error has split-half reliability 0.06, a noise ceiling of ρ ≈ 0.24 for the primary statistic. The calibrated soft error reaches 0.24 (ceiling ≈ 0.48).
+**What the two preliminary results say, and their limits:**
+- **Exp 1.** Geometry does predict which category pairs are harder, well above chance, at every layer from 5 up. But centroid distance alone does as well as the full theory (ρ = 0.28), the theory adds almost nothing over relatedness and frequency (R² gain 0.009 [−0.003, 0.023]), and the model makes far more errors than the theory predicts (0.39 vs 0.10 at m = 2). The model is not behaving like a prototype learner on its own representations at small m.
+- **Exp 2.** The model follows the demonstrated grouping (0.65 vs 0.48 control). Relative to the random-label control, the query item's representation does not change in the middle layers (ΔSNR 0.000 [−0.002, 0.002]), while at the decision position the cued attribute gains more than the uncued one (cued − uncued ΔSNR +0.016 [0.005, 0.030], layers 15–19). That favours selection at the readout (H2b) over a representational shift (H2a), with the caveat that upper-layer decision states are close to the output.
 
-What stands between here and real results, in order:
+## Next steps (planned 2026-11-10, most valuable first)
 
-1. **D-020:** the knowledge-filter pass rule.
-2. **D-010:** template, m grid, label sets and prompts per task, given the pilot. The Exp 1 noise ceiling is the main issue.
-3. **Neutral representations** (T-021), then **Experiment 1** (T-024), in `docs/RUNBOOK.md` order.
+1. **Prompt-level test of H1 (T-025, new).** Run the prototype learner on each prompt's actual demos and query, and predict the per-prompt margin. This tests the mechanism where the behavior is measured and avoids the task-level noise ceiling. It needs no new model runs.
+2. **J-lens readout on the Exp 2 val run (T-041).** The activations are already cached and the lens is pre-fitted. The question is whether the cued attribute's words rise at the decision position in the layers where selection shows up (15–19). This is the most novel figure the project can produce.
+3. **Exp 2 on the test split, then H3 (T-030, T-033).** The pre-specified tests, with layer windows fixed now from val (decision 15–19, query item 5–14).
+4. **Explain the Exp 1 gap.** Why is the model so much worse than a prototype learner at m = 2? First checks: condition on label mass (0.68 at m = 2), and compare in-context with neutral geometry.
+5. **Causal check (T-044, stretch).** Add the cued axis at the decision position in layers 15–19 and see whether answers flip. This would turn the Exp 2 correlation into a causal claim.
+6. **Second model size (T-051, stretch).** Repeat the Exp 1 preliminary on 0.8B to see whether the geometry–behavior link grows with model size.
+7. **Yours:** confirm D-010 (final task parameters), and the item spot-check (T-017) before the test-split runs.
 
 ## Decisions and cleanup (2026-11-09)
 

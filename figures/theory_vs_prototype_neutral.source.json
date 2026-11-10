@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "theory_vs_prototype_neutral",
+    "ticket": "T-023",
+    "caption": "Eq. 1 vs Monte Carlo prototype learning on neutral item representations of the main model.",
+    "runs": {
+      "t023": "results/20261110-1806_t023_qwen3.5-2b-base_theory-vs-mc"
+    },
+    "status": "final"
+  },
+  "sources": {
+    "t023": {
+      "run_dir": "results/20261110-1806_t023_qwen3.5-2b-base_theory-vs-mc",
+      "run_id": "20261110-1806_t023_qwen3.5-2b-base_theory-vs-mc",
+      "git_commit": "a4e98b275a47c9d56e1c4c4e8129b87c3b0c60cb",
+      "status": "ok"
+    }
+  }
+}

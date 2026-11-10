@@ -78,6 +78,12 @@ caching. At that rate the current main prompt sets (Exp 1: 56,400; Exp 2: 17,664
 an hour of forward time, plus activation writing. L4 capacity was unavailable that day (a job
 queued for 25+ minutes without starting); `NEURO240_GPU=A10G` started immediately.
 
+**Activation caching (T-020), measured on the Exp 2 val run of 2026-11-10** (2B-Base, A10G,
+float32 forward, fp16 cache, positions `query_item` + `decision`, 25 states each): 8,448 prompts
+took 288 s of forward time including the calibration passes (34 s per 1k prompts) and 1.73 GB on
+the cache volume (205 MB per 1k prompts), matching the storage estimate above. The Exp 1
+preliminary run (27,872 prompts, no activation cache) took 625 s of forward time.
+
 Transformers prints a warning that the Qwen3.5 linear-attention "fast path" is unavailable
 (`flash-linear-attention` / `causal-conv1d` aren't installed). The torch reference path is exact,
 just slower. Add those packages only if GPU throughput turns out to be the bottleneck, and log

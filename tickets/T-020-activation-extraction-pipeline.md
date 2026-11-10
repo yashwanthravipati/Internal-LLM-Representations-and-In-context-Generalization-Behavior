@@ -1,14 +1,14 @@
 ---
 id: T-020
 title: Activation extraction pipeline
-status: in-progress
+status: done
 phase: 2
 priority: P0
 depends_on: [T-003, T-005]
 owner: claude
 estimate: M
 tags: [models, activations, infra]
-updated: 2026-10-26
+updated: 2026-11-10
 ---
 
 # T-020 — Activation extraction pipeline
@@ -32,9 +32,9 @@ Every geometric analysis needs residual-stream activations at specific token pos
   - layer count and shape are correct.
 
 ## Acceptance criteria
-- [ ] Extraction runs on the dev model for 1k prompts; the tests pass.
-- [ ] Disk usage and time per 1k prompts are logged in `docs/COMPUTE.md`.
-- [ ] The hook-point convention is documented in the module docstring and in `docs/background/jacobian_lens.md`.
+- [x] Extraction runs on the dev model for 1k prompts; the tests pass.
+- [x] Disk usage and time per 1k prompts are logged in `docs/COMPUTE.md`.
+- [x] The hook-point convention is documented in the module docstring and in `docs/background/jacobian_lens.md`.
 
 ## Outputs
 - `src/icl_geometry/models/activations.py`, `scripts/run_extract.py`, `tests/test_activations.py`.
@@ -50,3 +50,4 @@ Every geometric analysis needs residual-stream activations at specific token pos
 - 2026-10-26 (claude): Extraction is shared with scoring: `behavior/scoring.run_forward` (right-padded batches sorted by length; hooks on every block; states at `query_item` = last subtoken of the query span located via offsets, and `decision` = last real token), `models/activations.extract_states` for arbitrary texts, and `scripts/run_behavior.py` with `cache_activations: true` writing the T-005 cache (`data/cache/<model>/<prompt_set_hash>/<position>.npy` + `index.parquet`, written in `.partial/` and renamed). Convention documented in module docstrings and `docs/background/jacobian_lens.md`: states[0] = embeddings, states[l+1] = block l output (pre-final-norm for the last block, matching jlens).
   - Tests: `tests/test_activations.py` (recorded position decodes to the item's last subtoken; shapes [n_layers+1, d]; alone vs batch) and `tests/test_scoring.py` (padding invariance of states and margins). All pass.
   - Not done: demo-item positions (ragged), resumability, and the 1k-prompt timing (to be logged from the T-030 run). A separate `scripts/run_extract.py` wasn't needed (run_behavior covers it).
+- 2026-11-10 (claude): The pipeline ran on the main model for the Exp 2 val run (8,448 prompts, `results/20261110-1822_exp2_qwen3.5-2b-base_main-val`; `check_integrity.py` OK). That covers the 1k-prompt criterion, which named the dev model. Time and disk per 1k prompts are in `docs/COMPUTE.md` (34 s, 205 MB). `tests/test_activations.py` passes. Still not built: demo-item positions and resumability (T-025 may need the former). Status → `done`.
