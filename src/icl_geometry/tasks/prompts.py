@@ -103,16 +103,16 @@ def knowledge_table(model_short: str) -> pd.DataFrame:
 
 def _filter_knowledge(df: pd.DataFrame, cfg: PromptConfig, bank: str) -> pd.DataFrame:
     """Keep items the model `cfg.knowledge` classifies correctly zero-shot on every attribute of
-    this bank (strict pass). Call it after `assign_splits`, so the filter can remove items but
-    never move one between val and test. Banks without rows in the table (numbers, the
-    knowledge-free control) are left as they are."""
+    this bank (the D-020 rule, column `pass`). Call it after `assign_splits`, so the filter can
+    remove items but never move one between val and test. Banks without rows in the table
+    (numbers, the knowledge-free control) are left as they are."""
     if cfg.knowledge is None:
         return df
     table = knowledge_table(cfg.knowledge)
     table = table[table.bank == bank]
     if table.empty:
         return df
-    ok = table.groupby("item").pass_strict.all()
+    ok = table.groupby("item")["pass"].all()
     missing = sorted(set(df.item) - set(ok.index))
     if missing:
         raise ValueError(f"knowledge table for {cfg.knowledge} lacks {len(missing)} {bank} "

@@ -123,7 +123,7 @@ def test_knowledge_filter_drops_items_without_moving_splits(monkeypatch):
     words = pd.read_csv(prompts.REPO_ROOT / domains["exp2"]["words"]["items"], dtype={"item": str})
     failed = set(words.item[::5])
     table = pd.DataFrame([{"bank": "words", "item": it, "attribute": a,
-                           "pass_strict": not (it in failed and a == "category")}
+                           "pass": not (it in failed and a == "category")}
                           for it in words.item for a in ("category", "first_letter")])
     monkeypatch.setattr(prompts, "knowledge_table", lambda model: table)
     off = PromptConfig(name="k", experiment="exp2", split="val", m=[2], n_demo_sets=2, n_orders=1,

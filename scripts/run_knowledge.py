@@ -20,6 +20,7 @@ from icl_geometry.tasks.knowledge import (
     exp1_questions,
     exp2_questions,
     score_questions,
+    template_bias,
     validity_table,
 )
 from icl_geometry.tasks.prompts import load_domains
@@ -59,18 +60,26 @@ def main() -> None:
         io.write_parquet(valid, io.REPO_ROOT / "data" / "items" / f"knowledge_{short}.parquet")
 
         lines = [f"# Knowledge check: {args.model}", "",
-                 f"Run: `{run.dir.relative_to(io.REPO_ROOT)}`. Pass rule: strict (correct in "
-                 "every phrasing/order/foil).", "",
-                 "| Bank | Attribute | Items | Pass (strict) | Question accuracy |",
-                 "|---|---|---|---|---|"]
+                 f"Run: `{run.dir.relative_to(io.REPO_ROOT)}`. Pass rule (D-020): Exp 1, at "
+                 "least 10 of 12 questions correct; Exp 2, correct in both phrasings after "
+                 "removing each question template's answer bias. Strict = every raw question "
+                 "correct, for reference.", "",
+                 "| Bank | Attribute | Items | Pass | Pass (strict) | Question accuracy |",
+                 "|---|---|---|---|---|---|"]
         for (bank, attr), g in valid.groupby(["bank", "attribute"]):
             q = scored[(scored.bank == bank) & (scored.attribute == attr)]
-            lines.append(f"| {bank} | {attr} | {len(g)} | {g.pass_strict.mean():.2f} | "
-                         f"{q.correct.mean():.2f} |")
+            lines.append(f"| {bank} | {attr} | {len(g)} | {g['pass'].mean():.2f} | "
+                         f"{g.pass_strict.mean():.2f} | {q.correct.mean():.2f} |")
+        bias = template_bias(scored)
+        if len(bias):
+            lines += ["", "## Exp 2: answer bias per question template", "",
+                      "Bias in nats toward the value in `toward`, balanced over the two true "
+                      "values; it is subtracted before the pass rule.", "",
+                      bias.round(2).to_markdown(index=False)]
         # per category / cell pass counts
         cats = pd.read_csv(io.REPO_ROOT / domains["exp1"]["items"], dtype={"item": str})
         v1 = valid[valid.bank == "categories"].merge(cats[["item", "category"]], on="item")
-        per_cat = v1.groupby("category").pass_strict.agg(["sum", "size"])
+        per_cat = v1.groupby("category")["pass"].agg(["sum", "size"])
         lines += ["", "## Exp 1: items passing per category", "",
                   "| Category | Pass | Items |", "|---|---|---|"]
         lines += [f"| {c} | {int(r['sum'])} | {int(r['size'])} |" for c, r in per_cat.iterrows()]
@@ -80,8 +89,8 @@ def main() -> None:
                 continue
             attrs = list(spec["attributes"])
             items = pd.read_csv(io.REPO_ROOT / spec["items"], dtype={"item": str})
-            ok = valid[valid.bank == name].groupby("item").pass_strict.all()
-            items["pass"] = items.item.map(ok).fillna(False)
+            ok = valid[valid.bank == name].groupby("item")["pass"].all().to_dict()
+            items["pass"] = [bool(ok.get(i, False)) for i in items.item]
             cell = items.groupby(attrs)["pass"].agg(["sum", "size"])
             lines += [f"**{name}:** " + ", ".join(
                 f"{a}/{b}: {int(r['sum'])}/{int(r['size'])}" for (a, b), r in cell.iterrows()),

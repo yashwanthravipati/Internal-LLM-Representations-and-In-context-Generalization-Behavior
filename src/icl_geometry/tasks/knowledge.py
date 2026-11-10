@@ -9,10 +9,15 @@ Exp 2: per item x attribute, the domain's two phrasings (`questions` in configs/
 they list the options in opposite orders). Exp 1: per item, the true category vs `n_foils`
 randomly drawn other categories, two phrasings x both option orders.
 
-Pass rule: `pass_strict` = the true answer wins in every phrasing and order. Whether strict is
-the rule used for filtering is open (D-020): on 2B-Base it also fails items because of answer
-priors and one biased question template. Margins and `frac_correct` are stored so another
-rule can be applied without rerunning the model.
+Pass rule (D-020), column `pass` of the validity table:
+
+* Exp 1 (12 questions per item): at least `EXP1_MIN_FRAC` = 10/12 answered correctly.
+* Exp 2 (2 phrasings per item x attribute): correct in both phrasings after removing each
+  question template's answer bias (`debias`). The prompt generator keeps an item only if it
+  passes on both attributes.
+
+`pass_strict` (the true answer wins every raw question) is kept for reference: on 2B-Base it
+also fails items through answer priors and biased templates.
 """
 
 from __future__ import annotations
@@ -25,6 +30,8 @@ from tqdm import tqdm
 from icl_geometry.models.loading import LoadedModel
 
 ANSWER_PREFIX = "\nAnswer:"
+EXP1_BANK = "categories"
+EXP1_MIN_FRAC = 10 / 12
 
 
 def article(word: str) -> str:
@@ -126,12 +133,52 @@ def score_questions(lm: LoadedModel, rows: list[dict], batch_size: int = 32,
     return df
 
 
+def template_bias(scored: pd.DataFrame) -> pd.DataFrame:
+    """Answer bias of each Exp 2 question template (bank, attribute, phrasing), in nats toward
+    the alphabetically first value: the mean margin toward that value, averaged over the two
+    true values with equal weight. A template that favours one answer string regardless of the
+    item has a large bias; an unbiased one has 0. NaN if only one true value was asked."""
+    rows = []
+    e2 = scored[scored.bank != EXP1_BANK]
+    for (bank, attr, ph), g in e2.groupby(["bank", "attribute", "phrasing"], sort=False):
+        vals = sorted(g.true.unique())
+        toward = np.where(g.true == vals[0], g.margin, -g.margin)
+        bias = np.nan if len(vals) < 2 else 0.5 * (
+            toward[(g.true == vals[0]).to_numpy()].mean()
+            + toward[(g.true == vals[1]).to_numpy()].mean())
+        rows.append({"bank": bank, "attribute": attr, "phrasing": ph, "toward": vals[0],
+                     "bias": bias, "accuracy": g.correct.mean()})
+    return pd.DataFrame(rows, columns=["bank", "attribute", "phrasing", "toward", "bias",
+                                       "accuracy"])
+
+
+def debias(scored: pd.DataFrame) -> pd.DataFrame:
+    """Add `margin_cal` and `correct_cal`: the margin with the template's answer bias removed
+    (Exp 2 banks). Exp 1 questions pair each category with random foils in both orders, so
+    they have no fixed answer pair to calibrate, and keep their raw margin."""
+    out = scored.copy()
+    out["margin_cal"] = out.margin
+    bias = template_bias(scored)
+    if len(bias):
+        key = ["bank", "attribute", "phrasing"]
+        m = out[key].merge(bias, on=key, how="left")
+        sign = np.where(out.true.to_numpy() == m.toward.to_numpy(), 1.0, -1.0)
+        out["margin_cal"] = out.margin - sign * m.bias.fillna(0.0).to_numpy()
+    out["correct_cal"] = out.margin_cal > 0
+    return out
+
+
 def validity_table(scored: pd.DataFrame) -> pd.DataFrame:
-    """One row per (bank, item, attribute): strict pass, mean/min margin, n questions."""
-    return (
-        scored.groupby(["bank", "item", "attribute"], sort=False)
+    """One row per (bank, item, attribute): `pass` (D-020, see the module docstring), strict
+    pass, fractions correct (raw and bias-corrected), mean/min margin, n questions."""
+    t = (
+        debias(scored).groupby(["bank", "item", "attribute"], sort=False)
         .agg(pass_strict=("correct", "all"), frac_correct=("correct", "mean"),
+             frac_correct_cal=("correct_cal", "mean"),
              mean_margin=("margin", "mean"), min_margin=("margin", "min"),
              n_questions=("correct", "size"))
         .reset_index()
     )
+    t["pass"] = np.where(t.bank == EXP1_BANK, t.frac_correct >= EXP1_MIN_FRAC - 1e-9,
+                         t.frac_correct_cal == 1.0)
+    return t

@@ -47,7 +47,9 @@ exp2:
         values: [coastal, landlocked]
         words: {coastal: [coast, coastal, sea, ocean], landlocked: [inland, land]}  # " landlocked" is 2 tokens
         meaningful_labels: [" coastal", " inland"]
-        questions: ["Does {item} have a sea coast, or is it landlocked?", "Question: Is {item} landlocked or coastal?"]
+        # The first phrasing was "Does {item} have a sea coast, or is it landlocked?" until
+        # 2026-11-10: " coastal" doesn't answer that question, which biased it 6 nats (D-020).
+        questions: ["Is {item} a coastal country or a landlocked country?", "Question: Is {item} landlocked or coastal?"]
         answers: {coastal: " coastal", landlocked: " landlocked"}
     notes: >
       Objective ground truth. Transcontinental countries excluded (Kazakhstan kept, medium).
