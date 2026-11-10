@@ -1,11 +1,11 @@
 ---
 id: T-025
 title: Prompt-level test of H1: prototype learner on each prompt's own demos
-status: todo
+status: in-progress
 phase: 2
 priority: P1
 depends_on: [T-021]
-owner: unassigned
+owner: claude
 estimate: M
 tags: [analysis, exp1]
 updated: 2026-11-10

@@ -156,6 +156,34 @@ def exp1_learning_curves(runs):
 # ---------------------------------------------------------------------------
 
 
+def exp1_prompt_level(runs):
+    """T-025: rho between each learner's margin and the LLM margin, by depth."""
+    run = runs["prompt"]
+    prof = pd.read_csv(run / "layer_profile.csv")
+    summ = json.loads((run / "summary.json").read_text())
+    n = summ["n_layers_states"]
+    series = (("proto_margin", "Prototype of the shown demos", SERIES[0]),
+              ("exemplar_margin", "Nearest shown exemplar", SERIES[2]),
+              ("centroid_margin", "Whole-category centroid", SERIES[1]))
+    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.4), sharey=True)
+    for ax, kind, title in ((axes[0], "m", "Within m (all prompts)"),
+                            (axes[1], "task", "Within task (same pair and m)")):
+        for col, label, color in series:
+            ax.plot(depth(prof.layer, n), prof[f"rho_within_{kind}_{col}"], color=color,
+                    label=label)
+        ax.axhline(summ[f"null_95pct_within_{kind}"], color=INK_MUTED, lw=1, ls=":",
+                   label="Permutation null 95%")
+        ax.axhline(0, color=INK_MUTED, lw=0.6)
+        ax.axvline(depth(summ["selected_layer"], n), color=INK_MUTED, lw=1)
+        ax.set(xlabel="Normalized depth (0 = embeddings)", title=title)
+    axes[0].set_ylabel("Spearman ρ with the LLM margin")
+    axes[1].legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.01, 1))
+    fig.suptitle("Exp 1, prompt level: which learner on neutral reps tracks the LLM?",
+                 x=0.01, ha="left")
+    fig.tight_layout()
+    return fig
+
+
 def theory_vs_prototype_synthetic(runs):
     df = pd.read_parquet(runs["t022"] / "theory_vs_mc.parquet")
     ms = sorted(df.m.unique())
@@ -336,7 +364,8 @@ def h5_auroc(runs):
 
 
 FIGURES = {f.__name__: f for f in (
-    exp1_rho_by_layer, exp1_scatter, exp1_learning_curves, theory_vs_prototype_synthetic,
+    exp1_rho_by_layer, exp1_scatter, exp1_learning_curves, exp1_prompt_level,
+    theory_vs_prototype_synthetic,
     theory_vs_prototype_neutral, h2_profile, h3_auroc, h4_readout, h5_auroc)}
 
 
