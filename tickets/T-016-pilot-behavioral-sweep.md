@@ -1,7 +1,7 @@
 ---
 id: T-016
 title: Pilot behavioral sweep & difficulty tuning
-status: in-progress
+status: review
 phase: 1
 priority: P0
 depends_on: [T-013, T-015]
@@ -45,3 +45,9 @@ Geometry can only predict behavior if behavior **varies**. If every task is at c
 
 ## Work log
 - 2026-10-26 (claude): Infrastructure only, per the student (experiments to be run later): configs `configs/prompts/exp{1,2}_pilot_{arrow,io}.yaml`, `configs/runs/pilot_*`, analysis `scripts/analyze_pilot.py`. A partial run (0.8B only, all 4 sets) was started by mistake and stopped. Its outputs in `results/20261026-01{25,36,43,50}_pilot_qwen3.5-0.8b_*` can serve as smoke tests of the harness but are **not** the official pilot. Nothing was run on 2B-Base.
+- 2026-11-10 (claude): Ran the four pilot prompt sets on **Qwen3.5-2B-Base** on Modal (A10G, float32, commit c9ee74d, `dirty: false`; L4 capacity was unavailable). Same prompt files as the 0.8B pilot (hashes unchanged), val split only, **no knowledge filter** (D-020 is open). Runs: `results/20261110-0520_pilot_qwen3.5-2b-base_exp2_pilot_arrow`, `…-0523_…_exp2_pilot_io`, `…-0525_…_exp1_pilot_arrow`, `…-0527_…_exp1_pilot_io`. `scripts/analyze_pilot.py` (local) → `results/pilot/REPORT.md` and figures, now covering both models. 8,448 prompts took 434 s of forward time (~20 prompts/s with calibration passes).
+  - **Exp 2 (arrow, incongruent queries):** main 0.68, random-label control 0.53, explicit rule 0.82 (n = 528 each). By m (n = 24 per cell, so ±0.1): most cues go from near chance at m = 2 to 0.83–0.92 at m = 8 (animals class and domestication 0.92, words category 0.92, first letter 0.83, magnitude 0.88). **Parity is not learned** (0.67, 0.46, 0.38). Countries has no m = 8 on val (cell too small) and reaches 0.67–0.75 at m = 4. `io` is lower (main incongruent 0.61).
+  - **Exp 1:** accuracy by m = 1, 2, 4, 8 (arrow, unrelated / related pairs): 0.50/0.50, 0.63/0.57, 0.91/0.82, 0.98/0.92. At m = 1 the model is at chance and label mass is 0.26 (it does not follow the format). At m = 8, 86% of tasks have zero errors. Related pairs are harder, as intended.
+  - **Problem for Exp 1 (the MVP):** with 4 prompts per task, the task-level error carries almost no reliable signal. Split-half reliability of the soft error is 0.06 (arrow) and 0.03 (io), i.e. a noise ceiling of ρ ≈ 0.24 and 0.18; for the 0/1 error it is ≤ 0. At m = 2 and m = 4 the variance of task means (0.007–0.008) equals what prompt noise alone predicts (0.008). The calibrated soft error is better: reliability 0.24 / 0.21 (ceiling ≈ 0.48). On 0.8B the uncalibrated figure was 0.29. The main sets have 8 prompts per task, which only projects to about 0.11 (uncalibrated).
+  - Not done: D-010 (template, m grid, label sets, prompts per task) is the student's decision; `docs/COMPUTE.md` sweep estimate updated. Status → `review`.
+

@@ -72,6 +72,12 @@ hundreds, one bf16 step is already about 0.25–0.5. fp32 on the GPU is padding-
 matches the CPU runs, at about a third of bf16's speed. Every prompt set currently in
 `data/prompts/` (~83k prompts) is about 75 min of L4 time in fp32. See D-017 for the dtype choice.
 
+Measured 2026-11-10 on an **A10G** (24 GB), float32, during the pilot (T-016): 8,448 prompts with
+content-free calibration passes in 434 s of forward time, about 20 prompts/s, without activation
+caching. At that rate the current main prompt sets (Exp 1: 56,400; Exp 2: 17,664) need roughly
+an hour of forward time, plus activation writing. L4 capacity was unavailable that day (a job
+queued for 25+ minutes without starting); `NEURO240_GPU=A10G` started immediately.
+
 Transformers prints a warning that the Qwen3.5 linear-attention "fast path" is unavailable
 (`flash-linear-attention` / `causal-conv1d` aren't installed). The torch reference path is exact,
 just slower. Add those packages only if GPU throughput turns out to be the bottleneck, and log

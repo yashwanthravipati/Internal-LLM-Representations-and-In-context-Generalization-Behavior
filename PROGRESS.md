@@ -1,6 +1,6 @@
 # Progress report
 
-_Last updated 2026-11-09. The tickets (`tickets/`, `python3 scripts/tickets.py list`) and
+_Last updated 2026-11-10. The tickets (`tickets/`, `python3 scripts/tickets.py list`) and
 `docs/DECISIONS.md` hold the full detail; this page is the overview._
 
 ## Where things stand
@@ -10,10 +10,20 @@ smoke-tested end to end on the 0.8B development model. **No real experiment has 
 main model (Qwen3.5-2B-Base), and there are no results yet.** Every number below comes from a
 smoke test or a math check on the dev model, never from a hypothesis test.
 
+## First main-model runs (2026-11-10)
+
+Both ran on Qwen3.5-2B-Base on Modal (A10G, float32, clean commits recorded). The pilot is on the val split and exists to fix task parameters; it is not a hypothesis test.
+
+**Knowledge check (T-013, `results/knowledge_check/REPORT_qwen3.5-2b-base.md`).** Question accuracy is 0.91 for Exp 1 categories, but the coded strict rule (every question right) passes only 61% of items and breaks two Exp 2 domains: 0 of 59 coastal countries pass, because one question is biased 6.2 nats toward " landlocked". The rule needs your decision (**D-020**, proposed). Nothing is filtered yet.
+
+**Pilot (T-016, `results/pilot/REPORT.md`).**
+- **Exp 2 works:** incongruent accuracy 0.68 in the main condition against 0.53 for the random-label control and 0.82 with an explicit rule. Most cues rise from chance at m = 2 to about 0.9 at m = 8. Parity is not learned.
+- **Exp 1 has range across m** (0.50, 0.6, 0.87, 0.96 at m = 1, 2, 4, 8) **but not yet across tasks:** with 4 prompts per task the task-level soft error has split-half reliability 0.06, a noise ceiling of ρ ≈ 0.24 for the primary statistic. The calibrated soft error reaches 0.24 (ceiling ≈ 0.48).
+
 What stands between here and real results, in order:
 
-1. **Knowledge filter on 2B-Base** (T-013): ready to launch on Modal.
-2. **The 2B-Base pilot** (T-016), then **D-010** (template, m grid, label sets): your decision.
+1. **D-020:** the knowledge-filter pass rule.
+2. **D-010:** template, m grid, label sets and prompts per task, given the pilot. The Exp 1 noise ceiling is the main issue.
 3. **Neutral representations** (T-021), then **Experiment 1** (T-024), in `docs/RUNBOOK.md` order.
 
 ## Decisions and cleanup (2026-11-09)
