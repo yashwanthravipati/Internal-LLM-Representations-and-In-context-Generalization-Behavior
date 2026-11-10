@@ -22,7 +22,7 @@ lens_ℓ(h) = softmax( W_U · norm( J_ℓ h ) )
 
 ## Concept vectors, J-space, interventions
 
-- **Concept (J-lens) vector** for vocabulary token t at layer ℓ: v_t = J_ℓᵀ W_U[t], one row of W_U J_ℓ. The probe score is ⟨v_t, h⟩, or the cosine similarity.
+- **Concept (J-lens) vector** for vocabulary token t at layer ℓ: v_t = J_ℓᵀ (g ⊙ W_U[t]), one row of (W_U ⊙ g) J_ℓ, where g is the per-dimension gain of the final RMSNorm (`lens/jlens_wrapper.py::norm_gain`). Dropping g changes the token ranking under the lens. The probe score is ⟨v_t, h⟩, or the cosine similarity.
   - Because of the norm(·) in the readout, ⟨v_t, h⟩ is a linear approximation. That's fine for ranking concepts at one position; be careful when comparing raw scores across positions or layers.
 - **J-space:** the set of points expressible as a **sparse non-negative combination** of J-lens vectors, with sparsity k ≤ 25 (about the number of vectors meaningfully active at once). Geometrically it is a union of k-dimensional cones. It is decomposed by **gradient pursuit**. The J-space component explains a small share of activation variance (≤ ~10%), yet it carries the "workspace" content.
 - **Interventions** described in the paper:

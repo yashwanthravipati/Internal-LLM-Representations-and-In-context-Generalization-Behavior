@@ -46,3 +46,4 @@ Before putting Exp 2 claims in the report, check that they don't hinge on incide
   - `tests/test_robustness.py`: planted label_map-only effect is classified holds vs weakens; permutation null rejects it; deterministic.
   - Smoke check: `results/20261027-1510_exp2robust_qwen3.5-0.8b_smoke/` (plumbing only; tiny set, nearly all cells weakens).
   - **Remaining:** run on the real val/test Exp 2 runs; second model size (needs model runs); student sign-off on D-015.
+- 2026-11-09 (claude): D-015 (robustness classification rules) accepted by the student.

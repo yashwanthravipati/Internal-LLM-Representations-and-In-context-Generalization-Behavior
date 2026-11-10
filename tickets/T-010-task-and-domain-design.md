@@ -1,14 +1,14 @@
 ---
 id: T-010
 title: Task & domain design (category pairs + crossed 2×2 domains)
-status: review
+status: done
 phase: 1
 priority: P0
 depends_on: []
 owner: claude
 estimate: M
 tags: [tasks, design, science]
-updated: 2026-10-26
+updated: 2026-11-09
 ---
 
 # T-010 — Task & domain design (category pairs + crossed 2×2 domains)
@@ -37,9 +37,9 @@ There are two kinds of tasks (PLAN §4.2–4.3):
 - [ ] Log the domain choices and rationale as **D-007** in DECISIONS.
 
 ## Acceptance criteria
-- [ ] Schema files exist with ≥ 5 example rows per domain/category.
-- [ ] D-007 written: domains, attributes, why each is objective and roughly independent of the other attribute.
-- [ ] Status → `review`: the student signs off on the domains (a scientific choice).
+- [x] Schema files exist with ≥ 5 example rows per domain/category.
+- [x] D-007 written: domains, attributes, why each is objective and roughly independent of the other attribute.
+- [x] Status → `review`: the student signs off on the domains (a scientific choice). Signed off 2026-11-09 (D-007 accepted).
 
 ## Outputs
 - `configs/domains.yaml`, `data/items/*.csv` (seeded), DECISIONS D-007.
@@ -56,3 +56,4 @@ There are two kinds of tasks (PLAN §4.2–4.3):
 ## Work log
 - 2026-10-26 (claude): Drafted the design: `configs/domains.yaml` (Exp 1 settings; 4 Exp 2 domains with attributes, values and single-token attribute-word candidates; 3 arbitrary label sets plus meaningful labels) and seeded `data/items/*.csv` via `scripts/build_item_banks.py` (see T-011). D-007 written. Main changes from the plan: **foods (fruit/vegetable × red/green) dropped** because colour isn't objective; Exp 1 categories curated rather than taken from THINGS. Relatedness measure = shared superordinate (an embedding-distance measure can be added once neutral reps exist, T-021).
   - **Needs the student's sign-off** (status `review`): the domain list, especially animals × domestication (only 6 unambiguous domestic birds), and whether curated Exp 1 categories are acceptable vs THINGS.
+- 2026-11-09 (claude): The student accepted D-007 (all four Exp 2 domains; thin cells kept as a stated limitation, results reported per domain). Checked the other criteria: `configs/domains.yaml` and the five `data/items/*.csv` banks exist with far more than 5 rows each, and D-007 is written. Status → `done`.

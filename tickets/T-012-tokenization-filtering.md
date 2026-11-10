@@ -1,14 +1,14 @@
 ---
 id: T-012
 title: Tokenization filtering (items, labels, attribute words)
-status: review
+status: done
 phase: 1
 priority: P0
 depends_on: [T-011, T-003]
 owner: claude
 estimate: S
 tags: [tasks, data, tokenization]
-updated: 2026-10-26
+updated: 2026-11-09
 ---
 
 # T-012 — Tokenization filtering (items, labels, attribute words)
@@ -28,9 +28,9 @@ Three tokenization constraints:
 - [ ] Report counts per category/cell after filtering under each policy.
 
 ## Acceptance criteria
-- [ ] Per-model token tables exist for all candidate models.
-- [ ] D-008 logged; the label sets and attribute words are confirmed single-token for every model used.
-- [ ] Post-filter counts reported; cells below the minimum are flagged back to T-011.
+- [x] Per-model token tables exist for all candidate models.
+- [x] D-008 logged; the label sets and attribute words are confirmed single-token for every model used.
+- [x] Post-filter counts reported; cells below the minimum are flagged back to T-011.
 
 ## Outputs
 - `src/icl_geometry/tasks/tokenization.py`, `data/items/token_info_<model>.parquet`, DECISIONS D-008.
@@ -48,3 +48,4 @@ Three tokenization constraints:
   - Fixed label/attribute words: `dax/wug` → `dax/mip`; " mammal" and " landlocked" aren't single tokens (replaced, see D-008). All label sets, meaningful labels and attribute words are now confirmed single-token.
   - Post-filter counts: under the D-008 policy (multi-token allowed), no items are removed, so counts equal T-011's. Under a strict single-token policy many cells fall below minimum (e.g. `arrow` animals 22/96), which is why D-008 allows multi-token items.
 - 2026-10-26 (claude): Work complete and verified; status held at `review` only because a dependency (T-002 git init, or T-011 item spot-check) is still open. Flip to `done` once that closes.
+- 2026-11-09 (claude): D-008 accepted by the student. The token tables for both models exist and `tests/test_tokenization.py` passes. Closing as `done`: the T-011 spot-check is still open, but it doesn't change this ticket's work, because `check_tokenization.py` regenerates the tables if the item bank changes.

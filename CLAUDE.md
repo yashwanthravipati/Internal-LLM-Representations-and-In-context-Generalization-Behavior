@@ -11,14 +11,15 @@ LLMs can learn a categorization from a few examples in the prompt (`dog → foo,
 1. **Context-dependent regrouping:** items that can be grouped two ways (mammal/bird vs domestic/wild), with the demonstrations deciding which grouping applies. Do the representations shift toward the demonstrated grouping, at which layers, and does the shift predict accuracy on unseen items? This pits two neuroscience accounts against each other: selection in the readout (Mante 2013) vs compression of the irrelevant dimension (Flesch 2022).
 2. **Anthropic's Jacobian lens** (Gurnee et al. 2026): read out which concepts the model is poised to verbalize (does "mammal" light up?), and test whether geometry in the lens's J-space predicts generalization better than full hidden states, against dimension-matched baselines.
 
-The deliverable is a research report (and probably a presentation). Format and deadlines are TBD in ticket T-001. **The scientific output is the point: clean experiments, honest results, and a clear link between neuroscience and AI.**
+The deliverable is a research report (and probably a presentation). Format and deadlines aren't tracked in this repo (T-001 closed by the user, 2026-11-09). **The scientific output is the point: clean experiments, honest results, and a clear link between neuroscience and AI.**
 
 ## The class: why it shapes the work
 
 - **Theme: AI and neuroscience.** Every analysis should connect to a neuroscience idea, and the write-up must make that link explicit. See `docs/background/neuro_connections.md`.
 - **Project 5 is pre-approved** (listed difficulty 5/10; our extensions take it to roughly 7). Course rules: the project can't duplicate another class's project or a lab project. Details and the verbatim brief: `docs/course/COURSE_CONTEXT.md`; the original list is `docs/course/Projects_List_2026.pdf`.
-- **Compute:** plan for about **one 16 GB GPU** (the course's guidance for similar projects) until T-001 confirms otherwise.
-- **Deadlines:** TBD (T-001). Until they're known, protect the MVP: **Experiment 1 must land before the extensions get serious effort.**
+- **Compute:** plan for about **one 16 GB GPU** (the course's guidance for similar projects).
+  Model stages run on **Modal**, not the student's laptop: `make remote CMD="scripts/<x>.py ..."` (`scripts/modal_app.py`, RUNBOOK §0b, D-017). Agents can launch from the sandbox: the token is in `~/.modal.toml`, and `modal[api-proxy-support]` (the `remote` group) routes the client through the sandbox proxy. Ask before launching anything beyond a smoke test.
+- **Deadlines:** not tracked here (the user closed T-001). Protect the MVP regardless: **Experiment 1 must land before the extensions get serious effort.**
 
 ## Hypotheses and experiments (short form; full version in PLAN §2 and §4)
 
@@ -79,7 +80,7 @@ The deliverable is a research report (and probably a presentation). Format and d
 ## Key technical facts (verified 2026-10-25; details in `docs/background/`)
 
 - **Sorscher Eq. 1:** `SNR_a = ½[‖Δx₀‖² + (R_b²/R_a² − 1)/m] / √(D_a⁻¹/m + ‖Δx₀·U_b‖²/m + ‖Δx₀·U_a‖²)`, with error `ε_a = H(SNR_a)` (Gaussian tail). Official code: github.com/bsorsch/geometry-fewshot-learning. Normalization conventions are subtle: port them from the official code and validate with Monte Carlo.
-- **Jacobian lens:** `J_ℓ = E[∂h_final/∂h_ℓ]`; readout `softmax(W_U · norm(J_ℓ h))`; concept vector `v_t = J_ℓᵀ W_U[t]`. The J-space is a sparse non-negative combination of ≤ 25 lens vectors, coherent only in middle layers, and explains ≤ ~10% of variance. Package: `jlens` from github.com/anthropics/jacobian-lens (unmaintained, so pin the commit). Concepts must be single tokens.
+- **Jacobian lens:** `J_ℓ = E[∂h_final/∂h_ℓ]`; readout `softmax(W_U · norm(J_ℓ h))`; concept vector `v_t = J_ℓᵀ (g ⊙ W_U[t])`, with `g` the final RMSNorm gain. The J-space is a sparse non-negative combination of ≤ 25 lens vectors, coherent only in middle layers, and explains ≤ ~10% of variance. Package: `jlens` from github.com/anthropics/jacobian-lens (unmaintained, so pin the commit). Concepts must be single tokens.
 - **Pre-fitted lenses:** HF `neuronpedia/jacobian-lens` has plain J-lens fits (`*/jlens/`) as well as **J++** variants. We use the plain fits: `qwen3.5-2b-pt/jlens` (= Qwen/Qwen3.5-2B-Base, main) and `qwen3.5-0.8b/jlens` (dev); see D-003 and T-004. A lens is valid only for the exact checkpoint it was fitted on.
 
 ## Glossary

@@ -165,7 +165,7 @@ SNR_a = ½ [ ‖Δx₀‖² + (R_b²/R_a² − 1)/m ]  /  √( D_a⁻¹/m + ‖�
 ε_a   = H(SNR_a),   H(x) = ∫ₓ^∞ e^(−t²/2)/√(2π) dt   (Gaussian tail function)
 ```
 
-The terms are signal ‖Δx₀‖² = ‖x₀ᵃ − x₀ᵇ‖²/R_a²; bias (R_b²/R_a² − 1)/m; dimension D_a (participation ratio); and signal–noise overlaps, with U_a = [u₁R₁, …, u_N R_N]/R_a². Estimation details are in `docs/background/sorscher_theory.md`. Validate against the official code (github.com/bsorsch/geometry-fewshot-learning) and against Monte Carlo prototype learning.
+The terms are signal ‖Δx₀‖² = ‖x₀ᵃ − x₀ᵇ‖²/R_a², with R_a² = tr(C_a) as in the official code (D-013); bias (R_b²/R_a² − 1)/m; dimension D_a (participation ratio); and signal–noise overlaps, with U_a = [u₁R₁, …, u_N R_N]/R_a². Estimation details are in `docs/background/sorscher_theory.md`. Validate against the official code (github.com/bsorsch/geometry-fewshot-learning) and against Monte Carlo prototype learning.
 
 Also implement Eq. 2, the random-projection prediction SNR(M) = SNR∞ / (1 + D∞/M). Exp 3 needs it for its dimension-matched baselines.
 
@@ -198,7 +198,7 @@ Monte Carlo m-shot nearest-prototype classification on the same representations 
 
 ### 6.7 Jacobian-lens analyses
 
-- **Lens:** J_ℓ = E[∂h_final/∂h_ℓ]; readout lens(h) = softmax(W_U · norm(J_ℓ h)); concept vector v_t = J_ℓᵀ W_U[t].
+- **Lens:** J_ℓ = E[∂h_final/∂h_ℓ]; readout lens(h) = softmax(W_U · norm(J_ℓ h)); concept vector v_t = J_ℓᵀ (g ⊙ W_U[t]), with g the final RMSNorm gain (as implemented in `lens/jlens_wrapper.py`; without g the token ranking under the lens is wrong).
 - **Rule-readout score** = mean lens score(cued words) − mean lens score(uncued words). Positive control: explicit-question prompts. Negative control: random-label prompts.
 - **J-space representations:** a sparse non-negative decomposition (k ≤ 25) onto lens vectors, and the span of the attribute-word vectors.
 - **Dimension-matched baselines:** random subspaces (compare with Eq. 2), PCA, supervised probe directions (as an upper reference), logit lens (J = I), and optionally the tuned lens.
@@ -206,14 +206,14 @@ Monte Carlo m-shot nearest-prototype classification on the same representations 
 
 ### 6.8 Statistics & held-out discipline
 
-- **Splits:** items (and, for Exp 1, categories) are split into train/validation/test **before analysis** (D-009). Layer selection and hyperparameters (probe regularization, k) are chosen on validation data; headline numbers come from test data.
+- **Splits:** items are split into validation (40%) / test (60%) **before analysis** (D-009; there is no train split, and Exp 1 categories are shared across splits). Layer selection and hyperparameters (probe regularization, k) are chosen on validation data; headline numbers come from test data.
 - **Non-independence:** prompts share items, so use item-level cross-validation, cluster bootstrap over items, and mixed-effects models.
 - Report **full layer profiles**, not just the best layer.
 - Fix and log all seeds. Every reported number must trace back to a `results/<run_id>/` directory.
 
-### 6.9 Primary metrics (lightweight pre-registration; lock before T-024 runs)
+### 6.9 Primary metrics (lightweight pre-registration; **locked 2026-11-09**, D-005)
 
-1. **Exp 1:** held-out Spearman ρ between theory-predicted error (neutral reps, layer selected on validation) and LLM error across tasks (pair × direction × m).
+1. **Exp 1:** held-out Spearman ρ between theory-predicted error (neutral reps, layer selected on validation) and LLM soft error across tasks (pair × direction), computed *within* each m and averaged over m, reported next to its split-half noise ceiling (amended by D-016, 2026-11-09; the pooled ρ over m is a reference only).
 2. **Exp 2:** ΔSNR_cued at `query_item` vs the random-label control, by layer (H2); held-out AUROC of the per-prompt shift score for incongruent correctness (H3).
 3. **Exp 3:** held-out AUROC/R² of J-space predictors vs full hidden states vs dimension-matched random subspaces (H5); rule-readout AUROC (H4).
 

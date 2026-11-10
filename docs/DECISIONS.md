@@ -42,7 +42,7 @@ Format:
 - Why: It guarantees a complete, on-brief result even if the extensions fail. The extensions roughly raise the difficulty from 5 to 7.
 
 ## D-005 — Primary metrics locked before analysis (lightweight pre-registration)
-- Date: 2026-10-25 · Status: **proposed**; lock before T-024 runs · Ticket: T-024
+- Date: 2026-10-25 · Status: **accepted** (user, 2026-11-09): **locked**, with the Exp 1 statistic as amended by D-016 · Ticket: T-024
 - Decision: The primary metrics are those in PLAN §6.9. Anything else is exploratory.
 - Why: Many layers × metrics × models create a big garden of forking paths.
 
@@ -52,19 +52,19 @@ Format:
 - Why: `query_item` tests whether the item's representation shifts (H2a); `decision` tests readout selection (H2b). Hook conventions must match `jlens` (T-004).
 
 ## D-009 — Held-out splits fixed before analysis
-- Date: 2026-10-25, procedure specified 2026-10-26 · Status: **proposed** (confirm) · Ticket: T-014
+- Date: 2026-10-25, procedure specified 2026-10-26 · Status: **accepted** (user, 2026-11-06) · Ticket: T-014
 - Decision: Items are split into **val (40%) / test (60%)** once, stratified by category (Exp 1) or crossed cell (Exp 2), by sorting each stratum's items on a salted SHA-256 hash of the item string (`icl_geometry.tasks.prompts.assign_splits`, salt `icl-geometry-split-v1`). The split is stable across machines and runs, and doesn't depend on row order. Every prompt set draws demos and queries from one split only, so val and test prompts share no items. Layer and hyperparameter selection use val; headline numbers use test. Pilot prompt sets use val only.
 - Why: Avoids double dipping when choosing the "best layer", and keeps item identity from leaking across the split.
 - Caveat: Exp 1 shares *categories* across splits (only items differ). If a category-level split is needed for task-level claims, it can be layered on top (pairs whose categories are both in a held-out category set).
 
 ## D-013 — Primary theory variant: full SNR expression
-- Date: 2026-10-26 · Status: **proposed** (lock with D-005 before T-024) · Ticket: T-022
+- Date: 2026-10-26 · Status: **accepted** (user, 2026-11-09) · Ticket: T-022
 - Decision: The primary theory prediction uses Eq. 1 with the official code's normalization (signal / tr(C_a)), the subspace–subspace overlap term, and the SI 1/m² terms (`snr(..., full=True)`). The dominant-terms version is reported as a sensitivity check.
 - Why: On synthetic manifolds the full version is closer to Monte Carlo at small m (high-D MAE 0.005 vs 0.016 at m = 1); the two converge for m ≥ 5. Our m grid starts at 1.
 - Alternatives: dominant terms only (as in the paper's figures).
 
 ## D-007 — Task domains
-- Date: 2026-10-26 · Status: **proposed** (needs the student's sign-off: T-010 is in `review`) · Ticket: T-010
+- Date: 2026-10-26 · Status: **accepted** (user, 2026-11-09): all four Exp 2 domains kept; thin cells are a stated limitation and results are reported per domain · Ticket: T-010
 - Decision:
   - **Exp 1:** 31 curated categories under 7 superordinates (animal, plant, food, artifact, body, person, nature); 970 items; 465 category pairs (95 within-superordinate = "hard" pairs, 370 across). Relatedness = shared superordinate. Items are lowercase singular common nouns, each in one category; polysemous or debatable items are marked `medium`/`low` and left out of main analyses.
   - **Exp 2 (4 domains):** **animals** (mammal/bird × domestic/wild), **countries** (Europe/Asia × coastal/landlocked), **numbers** (even/odd × < 50 / > 50, two-digit, knowledge-free control), **words** (animal/food × first letter b/p; surface vs semantic).
@@ -75,7 +75,7 @@ Format:
 - Alternatives considered: THINGS categories (licence/download from OSF not attempted from the sandbox); foods by colour (rejected above); animals by habitat (water/land) or diet (both fuzzier than domestication).
 
 ## D-008 — Tokenization policy
-- Date: 2026-10-26 · Status: **proposed** · Ticket: T-012
+- Date: 2026-10-26 · Status: **accepted** (user, 2026-11-09) · Ticket: T-012
 - Decision:
   - Multi-token items are allowed and represented by their **last subtoken** at the `query_item` position; `n_tokens` is stored per item and template and used as a covariate. A sensitivity analysis is rerun on the single-token subset.
   - Labels and J-lens attribute words must be single tokens with a leading space. Replacements: `dax/wug` → `dax/mip` (" wug" is 2 tokens); attribute words " mammal" and " landlocked" (2 tokens each) dropped in favour of " mammals"/" fur" and " inland"/" land"; meaningful labels per attribute are in `configs/domains.yaml`.
@@ -85,12 +85,12 @@ Format:
 - Facts: Qwen3.5-0.8B and Qwen3.5-2B-Base share an identical vocabulary, so one token table serves both (tables are still written per model). No item changes the separator's tokenization.
 
 ## D-011 — Neutral-representation protocol
-- Date: 2026-10-26 · Status: **proposed** (student sign-off; T-021 in review) · Ticket: T-021
+- Date: 2026-10-26 · Status: **accepted** (user, 2026-11-09) · Ticket: T-021
 - Decision: Neutral representation = state at the item's last subtoken, averaged over 4 carriers (`icl_geometry.models.neutral.CARRIERS`): "The word is {item}", "Here is one example: {item}", "Item: {item}", "Next line:\n{item} ->". The item is never at position 0 (Qwen has no BOS; position 0 is an attention sink). The carriers mix the leading-space and line-initial tokenizations. Per-carrier states are cached for the sensitivity analysis (carriers as extra manifold samples).
 - Evidence (0.8B): carriers agree well (mean pairwise cosine 0.81 at the embeddings, 0.87–0.93 at layers 3–24).
 
 ## D-012 — Outlier-dimension handling
-- Date: 2026-10-26 · Status: **proposed** · Ticket: T-021
+- Date: 2026-10-26 · Status: **accepted** (user, 2026-11-09); the top-dimension variance share is still to be re-checked on 2B-Base · Ticket: T-021
 - Decision: **Primary: raw residual states (no standardization or whitening)**, because the theory's quantities are defined in the raw Euclidean space. Sensitivity analysis: drop the top-5 dimensions by mean |activation|, and per-dimension standardization.
 - Why: At the item positions used here, no dimension dominates: the top-1 dimension holds ≤ 4% of the variance at every layer on 0.8B (`results/neutral_reps/qwen3.5-0.8b/`). Massive activations are a first-token / delimiter phenomenon and don't show up at item tokens. Re-check on 2B-Base before locking.
 
@@ -100,9 +100,28 @@ Format:
 - Why: CLAUDE.md traceability and "placeholder figures never reach the report" guardrails, enforced by construction rather than by care.
 
 ## D-015 — Exp 2 robustness classification rules
-- Date: 2026-10-27 · Status: **proposed** (student sign-off) · Ticket: T-034
+- Date: 2026-10-27 · Status: **accepted** (user, 2026-11-09) · Ticket: T-034
 - Decision: In `results/<run>/ROBUSTNESS.md` (`scripts/run_exp2_robustness.py`), each claim × variation cell is classified from a 95% bootstrap CI over query items: **holds** = CI excludes the null on the reference side; **fails** = CI excludes the null on the opposite side (a significant reversal); **weakens** = CI includes the null; **n/a** = fewer than 16 prompts, fewer than 20 valid bootstrap draws, or a non-finite estimate. Reference side = sign of the full-data estimate if its CI excludes the null, else the hypothesized direction. Claims: H2 ΔSNR_cued (null 0), H2 selectivity ΔSNR_cued − ΔSNR_uncued (null 0), H3 raw shift-score AUROC (null 0.5). Prompt-subset variations (label set, label map, order, template, m) restrict test rows only; analysis variations (D-011 single carriers, D-012 drop-top-5 / standardize) recompute representations and refit axes on val.
 - Why: An earlier draft that called any opposite-sign point estimate "fails" turned near-zero noise into reversals. Layers are selected on val (H2: max ΔSNR_cued at `query_item`; H3: max val AUROC, as in `run_exp2_h3.py`) unless passed explicitly.
+
+## D-016 — Exp 1 primary statistic: Spearman ρ within m, on soft error, with a noise ceiling
+- Date: 2026-10-28 (implemented), logged and accepted 2026-11-09 (user) · Status: **accepted** · Ticket: T-024
+- Decision: This amends PLAN §6.9 item 1.
+  - **Primary statistic:** Spearman ρ between theory error and LLM error across tasks (category pair × direction) *within* each m, averaged over m with weights = tasks per m (`analysis.exp1.spearman_within`). The layer is selected on val and the number is reported on test.
+  - **LLM error for the rank statistic:** soft error = p(wrong label) / (p(correct) + p(wrong)), averaged over a task's prompts. The 0/1 error is reported alongside it and is used for absolute agreement (MAE, SNR gain α).
+  - **Uncertainty:** 95% CI from a bootstrap over categories (tasks share categories); the null permutes LLM errors across tasks within m.
+  - **Noise ceiling:** split-half reliability of the task-level LLM error (even vs odd demo sets, Spearman–Brown corrected). The report gives ρ next to ρ_ceiling = √reliability.
+  - **Prompts per task direction:** 8 instead of 4 (`n_demo_sets: 4` in `configs/prompts/exp1_main_{val,test}.yaml`).
+  - The pooled ρ over all m is still reported, next to the ρ of m alone, as a reference only.
+- Why: Theory error and LLM error both fall with m, so a ρ pooled over m mostly measures m. On the 0.8B pilot the pooled ρ was 0.67 while m alone gave 0.73. With 4 prompts per task the 0/1 error had split-half reliability 0.15 (ceiling ρ ≈ 0.39) and the soft error 0.29 (ceiling ≈ 0.54); doubling the prompts projects the soft-error reliability to about 0.45.
+- **Timing (for the pre-registration record):** the change was made after seeing 0.8B dev-model pilot data on the val split (`results/pilot/REPORT.md`, `results/20261028-1528_exp1_qwen3.5-0.8b_smoke/`), and before any main-model (2B-Base) behavior or test-split data existed. The entry was written on 2026-11-09, twelve days after the code; until then the code cited a D-016 that wasn't in this log.
+- Alternatives considered: pooled ρ as primary (PLAN §6.9 as first written; confounded by m); within-m ρ on the 0/1 error (closer to the theory's error, but about half the reliability); partial correlation controlling for m (equivalent in spirit, harder to bootstrap over categories).
+
+## D-017 — Remote compute on Modal
+- Date: 2026-11-06 · Status: **accepted** (user: Modal, float32) · Ticket: T-008
+- Decision: Model stages run on Modal through `scripts/modal_app.py`, not on the student's laptop. The default GPU is an L4 (24 GB). **All model runs use float32**: `dtype: auto` now resolves to float32 on every device, and the main run configs say `float32` explicitly. The image is built from `uv.lock`, so it has the same package versions as local. `results/`, `data/cache/` and the HF cache live on Modal volumes, and results are pulled back after each run. Analyses that read activation caches run on Modal CPU containers next to the caches. **Consistency rule:** every run feeding one analysis shares the model checkpoint and dtype. `metadata.json` records the GPU and the launching checkout's commit and dirty flag.
+- **Why float32:** in the T-008 smoke test on an L4, bf16 changed real-token states by up to 0.25 under right padding, while fp32 changed them by 2e-5. fp32 matches the CPU runs (p(" foo") 0.688 vs 0.69) and still runs at ~19 prompts/s (~75 min of L4 time for every current prompt set), so fp32 GPU runs and the earlier fp32 CPU runs are directly comparable.
+- Why: The student doesn't want experiments on the laptop. The agent sandbox can't use MPS or SSH, and course compute is still unknown (T-001). Modal bills per second with no idle cost, has an HTTPS API, and builds from the lockfile. bf16 and fp32 give slightly different states and probabilities, which is fine within one analysis but adds noise across analyses.
 
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)

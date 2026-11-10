@@ -1,14 +1,14 @@
 ---
 id: T-001
 title: Confirm course logistics, deadlines & deliverable format
-status: todo
+status: wontfix
 phase: 0
 priority: P0
 depends_on: []
 owner: yashwanth
 estimate: S
 tags: [course, human]
-updated: 2026-10-25
+updated: 2026-11-09
 ---
 
 # T-001 — Confirm course logistics, deadlines & deliverable format
@@ -40,3 +40,4 @@ The project-list PDF (`docs/course/Projects_List_2026.pdf`) says which projects 
 - `docs/course/COURSE_CONTEXT.md`, PLAN §9
 
 ## Work log
+- 2026-11-09 (claude): Closed as `wontfix` at the student's request ("doesn't matter, close this"). Deadlines, deliverable format and course compute are not tracked in this repo; the student handles them outside it. No task above was done and the COURSE_CONTEXT logistics table stays TBD. Compute is settled independently by D-017 (Modal). `CLAUDE.md` and `COURSE_CONTEXT.md` updated to say so.

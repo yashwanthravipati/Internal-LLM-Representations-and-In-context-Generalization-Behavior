@@ -1,0 +1,41 @@
+---
+id: T-035
+title: Extend the H3 baseline with neutral geometry, word frequency and layer-0 geometry
+status: todo
+phase: 3
+priority: P1
+depends_on: [T-022]
+owner: unassigned
+estimate: S
+tags: [analysis, exp2]
+updated: 2026-11-09
+---
+
+# T-035 — Extend the H3 baseline with neutral geometry, word frequency and layer-0 geometry
+
+## Context
+H3 says the in-context shift predicts held-out accuracy *beyond neutral geometry* (PLAN §2, §6.6). `scripts/run_exp2_h3.py` compared the shift score only with label bias + m, so the claim as phrased was untestable: a shift score could win simply because it carries the neutral separability of the items or their word frequency. Found in the 2026-10-27 report review; the student chose to extend the baseline (2026-11-09), before any Exp 2 test data exists.
+
+## Tasks
+- [ ] Per-prompt baseline features that use no in-context activations: the query item's neutral projection on a neutral cued axis at the selected layer (axis fit on val items only), the same at layer 0 (embedding geometry), the Zipf frequency of the query item, and its token count.
+- [ ] `run_exp2_h3.py`: report the old baseline (label bias + m), the full baseline, and the incremental AUROC of the shift score over **each**. The headline H3 number is the gain over the full baseline.
+- [ ] Tests on synthetic data with a known answer.
+- [ ] Update the H3 wording in the report skeleton and the robustness script if they name the baseline.
+
+## Acceptance criteria
+- [ ] The H3 report shows the shift score's incremental AUROC over the full baseline, with a CI, on test.
+- [ ] No baseline feature uses test items when fitting axes.
+- [ ] Fast tests and lint pass; the script runs end to end on the 0.8B smoke runs.
+
+## Outputs
+- `scripts/run_exp2_h3.py`, `src/icl_geometry/analysis/exp2.py`, tests.
+
+## Notes & pitfalls
+- The neutral projection must use the *neutral* axis, not the in-context axis; otherwise it leaks the thing being tested.
+- Task-level neutral SNR is constant within (domain, cued attribute), so at the prompt level it only helps as a between-task predictor; the per-item neutral projection is the prompt-level counterpart.
+
+## References
+- PLAN §6.6, §6.9 item 2; T-033; PROGRESS.md (PLAN vs code, item 5)
+
+## Work log
+<!-- Append dated entries: YYYY-MM-DD (who): what was done, decisions made (link docs/DECISIONS.md), where results live. -->

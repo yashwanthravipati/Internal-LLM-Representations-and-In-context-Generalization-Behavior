@@ -49,3 +49,4 @@ This is the core of Project 5: implement the theory exactly, and validate it, be
   - Recommendation: use `full=True` as the primary theory prediction (lower error at small m); report the dominant-terms version as a sensitivity check. Logged as D-013 (proposed).
 - 2026-10-26 (claude): Work complete and verified; status held at `review` only because a dependency (T-002 git init, or T-011 item spot-check) is still open. Flip to `done` once that closes.
 - 2026-10-26 (claude): Dependency closed; status → done.
+- 2026-11-09 (claude): D-013 (full SNR expression as the primary theory variant) accepted by the student.

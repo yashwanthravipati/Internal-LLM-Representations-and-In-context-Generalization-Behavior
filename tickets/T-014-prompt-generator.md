@@ -1,14 +1,14 @@
 ---
 id: T-014
 title: Prompt generator (all conditions, counterbalanced, deterministic)
-status: review
+status: done
 phase: 1
 priority: P0
 depends_on: [T-010, T-012]
 owner: claude
 estimate: M
 tags: [tasks, prompts]
-updated: 2026-10-26
+updated: 2026-11-09
 ---
 
 # T-014 — Prompt generator (all conditions, counterbalanced, deterministic)
@@ -40,10 +40,10 @@ All experiments run on prompt sets produced here. The generator must cover every
 - [ ] Unit tests: demos balanced on the uncued attribute; query never among the demos; label mapping and correct-label logic right; congruency logic right; identical output for the same config and seed.
 
 ## Acceptance criteria
-- [ ] Generator and tests pass.
-- [ ] Sample prompt sets (≥ 200 prompts each) exist for Exp 1 and Exp 2, with all conditions represented.
-- [ ] D-009 status → accepted, with the split procedure described.
-- [ ] Example prompts shown in the ticket Work log.
+- [x] Generator and tests pass.
+- [x] Sample prompt sets (≥ 200 prompts each) exist for Exp 1 and Exp 2, with all conditions represented.
+- [x] D-009 status → accepted, with the split procedure described.
+- [x] Example prompts shown in the ticket Work log.
 
 ## Outputs
 - `src/icl_geometry/tasks/prompts.py`, `scripts/make_prompts.py`, `configs/prompts/*.yaml`, `tests/test_prompts.py`.
@@ -69,3 +69,4 @@ All experiments run on prompt sets produced here. The generator must cover every
     ```
     Explicit-rule adds `Rule: label by class. mammal -> foo, bird -> bar.` before the demos.
   - D-009 (splits) described below; status stays `proposed` until the student confirms the 40/60 val/test split.
+- 2026-11-09 (claude): D-009 was accepted on 2026-11-06. `tests/test_prompts.py` passes and all 10 prompt sets exist in `data/prompts/` (83,280 prompts). Status → `done`. Note: the Exp 1 main sets were regenerated with `n_demo_sets: 4` (D-016).

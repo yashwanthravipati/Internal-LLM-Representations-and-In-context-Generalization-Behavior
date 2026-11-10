@@ -54,7 +54,9 @@ These are useful for methods and framing. We are not doing them.
 
 Other LLM projects on the list specify "one 16 GB GPU; restrict to models of ≤3B parameters (or load larger ones in 8-bit)" and mention storing checkpoints in `/scratch`. This suggests a course cluster with scratch storage. **Confirm what applies to us in T-001.**
 
-## Logistics (fill in via T-001)
+## Logistics
+
+_Not tracked in this repo: the student closed T-001 on 2026-11-09 and handles course logistics outside it. The rows stay TBD on purpose._
 
 | Item | Value |
 |---|---|
