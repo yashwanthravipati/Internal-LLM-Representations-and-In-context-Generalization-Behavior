@@ -130,6 +130,15 @@ Format:
 - Timing: decided and implemented before any main-model Exp 2 data existed. The only run so far is a 64-prompt plumbing check on 0.8B (`results/20261109-2335_exp2h3_qwen3.5-0.8b_h3/`, not a result).
 - Alternatives considered: softening the H3 wording to "beyond label bias and m" (weaker claim); adding task-level neutral SNR as a prompt-level feature (constant within domain × cued attribute, so it carries no within-task information).
 
+## D-019 — PLAN aligned with the implemented analyses (decoder, H5 representations, mixed effects, Exp 2 m grid)
+- Date: 2026-11-09 · Status: **accepted** (user: update PLAN to the code) · Ticket: T-031, T-033, T-043
+- Decision: Four PLAN passages now describe what is implemented. No code changed and no pre-specified primary metric (PLAN §6.9) is affected.
+  1. **Selection-index decoder:** nearest class mean with item-held-out cross-validation is the default; the logistic probe stays as a sensitivity option. Why: at 10–30 items per cell in ~2,000 dimensions a logistic probe overfits item identity, and the prototype readout is the theory's own learning rule.
+  2. **H5 representations:** full states, J-space component, attribute-word span, logit-lens span, PCA and random subspaces. The sparse codes, supervised probe directions and the tuned lens are dropped. Why: the matched-dimension comparison H5 needs is covered by random, PCA and logit-lens baselines; a tuned lens would have to be trained, and probe directions are an upper reference, not a baseline.
+  3. **Mixed effects:** `prediction.mixed_effects` exists but no reported analysis uses it; non-independence is handled by item-level (Exp 1: category-level) cluster bootstraps. Why: one consistent uncertainty method across all analyses.
+  4. **Exp 2 m grid:** {2, 4, 8}. Why: m must be even so the demos balance on the uncued attribute (T-014); the old size estimate assumed 4 values.
+- Timing: before any main-model data. If a dropped item is added back later, it is exploratory.
+
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)
 D-011 neutral-template aggregation (T-021) · D-012 outlier-dimension handling (T-021) -->

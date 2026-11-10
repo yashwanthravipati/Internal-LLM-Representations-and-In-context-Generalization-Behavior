@@ -110,14 +110,7 @@ hand-made or built in a notebook.
 - the item spot-check (T-017);
 - D-012's variance re-check on 2B-Base, once the neutral cache exists.
 
-**Places where PLAN and the code still disagree.** Each is a design call.
-
-1. **Decoder:** PLAN §6.4 says "cross-validated linear probe". The code defaults to a nearest-class-mean decoder, because logistic probes overfit item identity; logistic is still available.
-2. **H5 representations:** PLAN lists sparse codes, supervised probe directions and the tuned lens. The H5 script covers full, J-space, the attribute span, the logit-lens span, PCA and random subspaces.
-3. **Mixed effects:** `prediction.mixed_effects` exists, but no script calls it.
-4. **Exp 2 size:** PLAN §4.6 assumes 4 values of m for Exp 2, but the m grid is {2, 4, 8}.
-
-Resolved on 2026-11-09: the split wording, the signal normalization and the concept-vector formula (PLAN updated to match the code); the H3 baseline (T-035); the missing git commit in run metadata.
+**PLAN vs code:** no known disagreements remain. Resolved on 2026-11-09: the split wording, the signal normalization and the concept-vector formula; the decoder, the H5 representation list, mixed effects and the Exp 2 m grid (PLAN updated to the code, D-019); the H3 baseline (T-035, D-018); the missing git commit in run metadata.
 
 **Other notes:**
 - The robustness script's H2 layer is selected on val as the maximum ΔSNR_cued at `query_item`, and on smoke data that was the last state. It isn't circular (it's the query position, not the decision readout), but you may prefer to pass `--h2-layer` or restrict selection to middle layers. If so, log it in D-015.

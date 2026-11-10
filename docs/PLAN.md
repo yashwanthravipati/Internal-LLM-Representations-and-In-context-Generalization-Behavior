@@ -92,7 +92,7 @@ Final domain spec and item banks: `configs/domains.yaml`, `data/items/*.csv` (D-
 ### 4.4 Experiment 3: Jacobian lens
 
 - **Rule readout (H4):** at the query-item and decision positions, lens scores for the cued attribute's words ("mammal", "bird") vs the uncued attribute's ("wild", "pet").
-- **J-space geometry (H5):** compute the Exp 1/2 geometry metrics on (a) the J-space component of h (a sparse non-negative combination of ≤ 25 lens vectors), (b) the sparse codes themselves, and (c) the span of the attribute-word concept vectors. Compare against full hidden states and dimension-matched baselines.
+- **J-space geometry (H5):** compute the Exp 1/2 geometry metrics on (a) the J-space component of h (a sparse non-negative combination of ≤ 25 lens vectors) and (b) the span of the attribute-word concept vectors. Compare against full hidden states and dimension-matched baselines. (The sparse codes themselves are not analysed; D-019.)
 - **Stretch (T-044):** steer or patch with lens concept vectors to flip the grouping (a causal test).
 
 ### 4.5 Experiment 4: stretch goals
@@ -126,7 +126,7 @@ The label is scored at the final position (the **decision position**) as log p("
 | Condition | main; random-label control; explicit-rule control; ambiguous (Exp 4) | |
 | Model | dev / main / scale | |
 
-**Size estimate.** Exp 2 is roughly 4 domains × 2 cued attributes × 4 m × 2 mappings × ~150 prompts ≈ 10k prompts per model, plus ~30% for controls. Exp 1 is roughly (#pairs) × 4 m × ~20 prompts. Forward passes on short prompts are cheap; storage is dominated by activations (§7.4).
+**Size.** As generated: Exp 2 has 8,448 (val) + 9,216 (test) prompts over 4 domains × 2 cued attributes × m ∈ {2, 4, 8}, controls included. Exp 1 has 27,120 (val) + 29,280 (test) prompts: 465 pairs × 2 directions × 4 m × 8 prompts per task direction (D-016), minus cells without enough items. Forward passes on short prompts are cheap; storage is dominated by activations (§7.4).
 
 ### 4.7 Item banks
 
@@ -176,7 +176,7 @@ Monte Carlo m-shot nearest-prototype classification on the same representations 
 ### 6.4 Shift metrics (Exp 2)
 
 - **ΔSNR_cued** = SNR(cued partition | in-context reps) − SNR(cued partition | control reps), where the control is either the neutral reps or the random-label-context reps.
-- **Selection index** = decodability(cued) − decodability(uncued), from a cross-validated linear probe, with control tasks following Hewitt & Liang (2019).
+- **Selection index** = decodability(cued) − decodability(uncued), from an item-held-out cross-validated linear decoder, with control tasks following Hewitt & Liang (2019). The default decoder is nearest class mean (the prototype readout, matching the theory's learning rule); a logistic probe is available as a sensitivity option but overfits item identity at these sample sizes (D-019).
 - **RSA:** partial correlations of the item dissimilarity matrices with attribute-A vs attribute-B model matrices (Kriegeskorte et al. 2008).
 - **CCGP** (cross-condition generalization; Bernardi et al. 2020) for the cued attribute across the two values of the uncued attribute.
 - **Per-prompt shift score:** projection of (in-context − neutral) query rep onto the cued-attribute axis. The axis is fit on training prompts only.
@@ -193,7 +193,7 @@ Monte Carlo m-shot nearest-prototype classification on the same representations 
 ### 6.6 Prediction & model comparison
 
 - **Task level:** Spearman ρ between each predictor and LLM error across tasks.
-- **Prompt level:** held-out R² for logit margin and AUROC for correctness; mixed-effects models with random intercepts for query item and demo set.
+- **Prompt level:** held-out R² for logit margin and AUROC for correctness, with CIs from a cluster bootstrap over query items. A mixed-effects model (random intercepts for query item and demo set) is implemented in `analysis/prediction.py` but is not part of any reported analysis (D-019).
 - **Predictor families:** neutral SNR (Exp 1); in-context SNR; shift score; J-lens rule readout; J-space SNR; baselines (word frequency, signal-only centroid distance, layer-0 geometry, label bias); and the circular upper reference (late decision readout).
 
 ### 6.7 Jacobian-lens analyses
@@ -201,13 +201,13 @@ Monte Carlo m-shot nearest-prototype classification on the same representations 
 - **Lens:** J_ℓ = E[∂h_final/∂h_ℓ]; readout lens(h) = softmax(W_U · norm(J_ℓ h)); concept vector v_t = J_ℓᵀ (g ⊙ W_U[t]), with g the final RMSNorm gain (as implemented in `lens/jlens_wrapper.py`; without g the token ranking under the lens is wrong).
 - **Rule-readout score** = mean lens score(cued words) − mean lens score(uncued words). Positive control: explicit-question prompts. Negative control: random-label prompts.
 - **J-space representations:** a sparse non-negative decomposition (k ≤ 25) onto lens vectors, and the span of the attribute-word vectors.
-- **Dimension-matched baselines:** random subspaces (compare with Eq. 2), PCA, supervised probe directions (as an upper reference), logit lens (J = I), and optionally the tuned lens.
+- **Dimension-matched baselines:** random subspaces (compare with Eq. 2), PCA, and the logit lens (J = I) span of the same attribute words. Supervised probe directions and the tuned lens are not implemented (D-019).
 - **The key tension.** By Eq. 1, projecting to fewer dimensions lowers D and can lower SNR. So "J-space predicts better" is not automatic, which is what makes H5 a real test.
 
 ### 6.8 Statistics & held-out discipline
 
 - **Splits:** items are split into validation (40%) / test (60%) **before analysis** (D-009; there is no train split, and Exp 1 categories are shared across splits). Layer selection and hyperparameters (probe regularization, k) are chosen on validation data; headline numbers come from test data.
-- **Non-independence:** prompts share items, so use item-level cross-validation, cluster bootstrap over items, and mixed-effects models.
+- **Non-independence:** prompts share items, so use item-level cross-validation and a cluster bootstrap over items (over categories for Exp 1 tasks).
 - Report **full layer profiles**, not just the best layer.
 - Fix and log all seeds. Every reported number must trace back to a `results/<run_id>/` directory.
 
