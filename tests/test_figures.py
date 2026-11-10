@@ -86,6 +86,17 @@ def runs(tmp_path_factory):
     h2.to_parquet(d / "h2_metrics.parquet")
     out["h2"] = d
 
+    d = _run(root, "prompt")
+    pd.DataFrame([{"layer": int(l_)} | {f"rho_within_{k}_{c}": rng.uniform(-0.1, 0.3)
+                                         for k in ("m", "task")
+                                         for c in ("proto_margin", "exemplar_margin",
+                                                   "centroid_margin")}
+                  for l_ in layers]).to_csv(d / "layer_profile.csv", index=False)
+    (d / "summary.json").write_text(json.dumps({
+        "selected_layer": 10, "n_layers_states": N_STATES, "null_95pct_within_m": 0.02,
+        "null_95pct_within_task": 0.03}))
+    out["prompt"] = d
+
     d = _run(root, "h3")
     pd.DataFrame([{"predictors": p, "metric": "auroc", "value": 0.6, "ci_low": 0.5,
                    "ci_high": 0.7, "n_fit": 10, "n_eval": 10}
@@ -121,6 +132,7 @@ def runs(tmp_path_factory):
 
 RUN_KEYS = {"exp1_rho_by_layer": ["exp1"], "exp1_scatter": ["exp1"],
             "exp1_learning_curves": ["exp1"], "theory_vs_prototype_synthetic": ["t022"],
+            "exp1_prompt_level": ["prompt"],
             "theory_vs_prototype_neutral": ["t023"], "h2_profile": ["h2"],
             "h3_auroc": ["h3"], "h4_readout": ["jlens", "logit"], "h5_auroc": ["h5"]}
 
