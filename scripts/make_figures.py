@@ -260,7 +260,7 @@ def h3_auroc(runs):
         ax1.axhline(y[circular.to_numpy()].max() + 0.5, color=INK_MUTED, lw=0.6)
     inc = summ["incremental_shift"]
     ax1.set(xlabel="Test AUROC, incongruent queries (95% CI over items)",
-            title=f"Held-out prediction; shift gain = {inc['gain']:.3f} "
+            title=f"Held-out prediction; shift gain over full baseline = {inc['gain']:.3f} "
                   f"[{inc['ci_low']:.3f}, {inc['ci_high']:.3f}]")
     ax1.grid(axis="y", visible=False)
     fig.suptitle("Exp 2 (H3): does the representational shift predict generalization?",

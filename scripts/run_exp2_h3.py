@@ -10,10 +10,14 @@ Procedure (PLAN §6.4, §6.6, §6.9 item 2):
    in-context `query_item` reps (difference of class means).
 2. Shift score for every prompt = signed projection of (in-context - neutral) on that axis.
 3. Select the layer by val AUROC of the shift score for incongruent correctness.
-4. On test: AUROC of {baseline}, {shift}, {baseline + shift} fitted on val, with CIs by
-   bootstrap over query items, and the incremental gain of the shift score. Baseline = label
-   bias (content-free margin) + m. Circular upper reference (reported separately): projection
-   of the last-layer `decision` state on its own cued axis.
+4. On test: AUROC of each predictor set fitted on val, with CIs by bootstrap over query
+   items, and the incremental gain of the shift score over the baselines. H3 says the shift
+   predicts "beyond neutral geometry", so the headline gain is over the **full baseline**
+   (T-035): label bias (content-free margin) + m + the query item's neutral projection on the
+   neutral cued axis at the selected layer and at layer 0 + its Zipf frequency and token
+   count. None of these uses in-context activations. The gain over label bias + m alone is
+   reported next to it. Circular upper reference (reported separately): projection of the
+   last-layer `decision` state on its own cued axis.
 """
 
 from __future__ import annotations
@@ -26,7 +30,14 @@ import pandas as pd
 from sklearn.metrics import roc_auc_score
 
 from icl_geometry import io
-from icl_geometry.analysis.exp2 import load_run, neutral_lookup, shift_feature
+from icl_geometry.analysis.exp2 import (
+    item_baselines,
+    load_run,
+    neutral_feature_from,
+    neutral_lookup,
+    neutral_matrix,
+    shift_feature,
+)
 from icl_geometry.analysis.prediction import evaluate, incremental
 from icl_geometry.plotting import INK_MUTED, SERIES, apply_style, plt, save
 
@@ -71,19 +82,31 @@ def main() -> None:
                                                        n_states - 1, fit_mask)
         both["label_bias"] = both.get("cf_margin", 0.0)
         both["m_f"] = both.m.astype(float)
+        both["neutral_proj"] = neutral_feature_from(
+            both, neutral_matrix(both, neutral, row_of, layer), fit_mask)
+        both["neutral_proj_l0"] = neutral_feature_from(
+            both, neutral_matrix(both, neutral, row_of, 0), fit_mask)
+        both = both.join(item_baselines(both, cfg_v.model))
         data = both[(both.condition == "main") & ~both.congruent].copy()
         data["correct"] = data.correct.astype(int)
-        sets = {"baseline (label bias + m)": ["label_bias", "m_f"],
+        bias_m = ["label_bias", "m_f"]
+        full = [*bias_m, "neutral_proj", "neutral_proj_l0", "zipf_query", "n_tokens_query"]
+        sets = {"baseline (label bias + m)": bias_m,
+                "neutral geometry (selected layer + layer 0)": ["neutral_proj",
+                                                                "neutral_proj_l0"],
+                "full baseline (+ neutral geometry, frequency, tokens)": full,
                 "shift score": ["shift_score"],
-                "baseline + shift": ["label_bias", "m_f", "shift_score"],
+                "full baseline + shift": [*full, "shift_score"],
                 "CIRCULAR: last-layer decision projection": ["circular_decision_proj"]}
         res = evaluate(data, sets, "correct", n_boot=args.n_boot)
-        inc = incremental(data, ["label_bias", "m_f"], ["shift_score"], "correct",
-                          n_boot=args.n_boot)
+        inc = incremental(data, full, ["shift_score"], "correct", n_boot=args.n_boot)
+        inc_bias_m = incremental(data, bias_m, ["shift_score"], "correct", n_boot=args.n_boot)
         io.write_parquet(both.drop(columns=["demos"]), run.path("features.parquet"))
         prof.to_csv(run.path("layer_profile_val.csv"), index=False)
         res.to_csv(run.path("h3_results.csv"), index=False)
         summary = {"selected_layer": layer, "incremental_shift": inc,
+                   "incremental_shift_baseline": full,
+                   "incremental_shift_over_bias_m": inc_bias_m,
                    "results": res.to_dict("records")}
         run.path("summary.json").write_text(json.dumps(summary, indent=2, default=float))
 
@@ -100,8 +123,13 @@ def main() -> None:
                  "selected on val; numbers below are on **test** (main condition, incongruent "
                  "queries). The circular row is an upper reference, not a predictor claim.", "",
                  res.round(3).to_markdown(index=False), "",
-                 f"Incremental AUROC of the shift score over the baseline: {inc['gain']:.3f} "
-                 f"(95% CI {inc['ci_low']:.3f} to {inc['ci_high']:.3f}).", "",
+                 "**H3 (beyond neutral geometry):** incremental AUROC of the shift score over "
+                 f"the full baseline: {inc['gain']:.3f} (95% CI {inc['ci_low']:.3f} to "
+                 f"{inc['ci_high']:.3f}). Over label bias + m alone: {inc_bias_m['gain']:.3f} "
+                 f"(95% CI {inc_bias_m['ci_low']:.3f} to {inc_bias_m['ci_high']:.3f}).", "",
+                 "The full baseline uses no in-context activations: label bias, m, the query "
+                 "item's neutral projection on the neutral cued axis (selected layer and layer "
+                 "0; axes from val items), its Zipf frequency and its token count.", "",
                  "![layer profile](h3_layer_profile.png)"]
         run.path("H3_REPORT.md").write_text("\n".join(lines) + "\n")
         print("\n".join(lines))

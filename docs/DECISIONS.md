@@ -123,6 +123,13 @@ Format:
 - **Why float32:** in the T-008 smoke test on an L4, bf16 changed real-token states by up to 0.25 under right padding, while fp32 changed them by 2e-5. fp32 matches the CPU runs (p(" foo") 0.688 vs 0.69) and still runs at ~19 prompts/s (~75 min of L4 time for every current prompt set), so fp32 GPU runs and the earlier fp32 CPU runs are directly comparable.
 - Why: The student doesn't want experiments on the laptop. The agent sandbox can't use MPS or SSH, and course compute is still unknown (T-001). Modal bills per second with no idle cost, has an HTTPS API, and builds from the lockfile. bf16 and fp32 give slightly different states and probabilities, which is fine within one analysis but adds noise across analyses.
 
+## D-018 — H3 baseline includes neutral geometry
+- Date: 2026-11-09 · Status: **accepted** (user) · Ticket: T-035
+- Decision: The H3 incremental claim ("the shift predicts generalization beyond neutral geometry") is tested against a **full baseline** that uses no in-context activations: label bias (content-free margin), m, the query item's signed projection on the *neutral* cued axis at the selected layer and at layer 0 (`analysis.exp2.neutral_feature_from`; axis and midpoint from val items only), the query's Zipf frequency, and its token count. The headline incremental AUROC is the shift score's gain over this baseline; the gain over label bias + m alone is reported next to it. The primary H3 metric in PLAN §6.9 (held-out AUROC of the shift score) is unchanged.
+- Why: The code's baseline was label bias + m only, so a shift score could look predictive just because it carries the item's neutral separability or frequency. PLAN §6.6 already listed these baselines.
+- Timing: decided and implemented before any main-model Exp 2 data existed. The only run so far is a 64-prompt plumbing check on 0.8B (`results/20261109-2335_exp2h3_qwen3.5-0.8b_h3/`, not a result).
+- Alternatives considered: softening the H3 wording to "beyond label bias and m" (weaker claim); adding task-level neutral SNR as a prompt-level feature (constant within domain × cued attribute, so it carries no within-task information).
+
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)
 D-011 neutral-template aggregation (T-021) · D-012 outlier-dimension handling (T-021) -->

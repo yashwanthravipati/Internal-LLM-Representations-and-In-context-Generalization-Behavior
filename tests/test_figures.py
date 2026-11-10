@@ -89,7 +89,10 @@ def runs(tmp_path_factory):
     d = _run(root, "h3")
     pd.DataFrame([{"predictors": p, "metric": "auroc", "value": 0.6, "ci_low": 0.5,
                    "ci_high": 0.7, "n_fit": 10, "n_eval": 10}
-                  for p in ("baseline (label bias + m)", "shift score", "baseline + shift",
+                  for p in ("baseline (label bias + m)",
+                            "neutral geometry (selected layer + layer 0)",
+                            "full baseline (+ neutral geometry, frequency, tokens)",
+                            "shift score", "full baseline + shift",
                             "CIRCULAR: last-layer decision projection")]
                  ).to_csv(d / "h3_results.csv", index=False)
     pd.DataFrame({"layer": layers, "val_auroc_shift": rng.uniform(0.4, 0.7, N_STATES)}

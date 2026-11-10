@@ -75,6 +75,42 @@ def layer_profile(acts: np.ndarray, meta: pd.DataFrame, layers: list[int],
     return pd.DataFrame(rows)
 
 
+def neutral_feature_from(df: pd.DataFrame, Xn: np.ndarray, fit_mask: np.ndarray) -> np.ndarray:
+    """H3 baseline (T-035): how far each query item's *neutral* rep already lies on its own
+    side of the cued partition. Per (domain, cued attribute), the axis and midpoint come from
+    the neutral reps of the items in rows where fit_mask is True (each item counted once); the
+    score is the signed distance from the midpoint, positive = toward the item's own cued
+    class, in units of half the class-mean separation. No in-context activation enters it."""
+    out = np.full(len(df), np.nan)
+    y, items = df.cued_value.to_numpy(), df.query_item.to_numpy()
+    for _, g in df.groupby(["domain", "cued_attr"]):
+        idx = g.index.to_numpy()
+        fit = idx[fit_mask[idx]]
+        fit = fit[np.unique(items[fit], return_index=True)[1]]
+        if len(np.unique(y[fit])) < 2:
+            continue
+        axis, scale, classes = shift_axis(Xn[fit], y[fit])
+        mid = (Xn[fit][y[fit] == classes[0]].mean(0) + Xn[fit][y[fit] == classes[1]].mean(0)) / 2
+        out[idx] = shift_scores(Xn[idx], mid, y[idx], axis, scale, classes)
+    return out
+
+
+def item_baselines(df: pd.DataFrame, model: str) -> pd.DataFrame:
+    """Zipf frequency and token count of each row's query item (H3 baseline, T-035)."""
+    from icl_geometry.analysis.exp1 import item_features
+
+    feats = pd.concat([item_features(model, bank).assign(domain=bank)
+                       for bank in df.domain.unique()])
+    zipf = feats.drop_duplicates(["domain", "item"]).set_index(["domain", "item"]).zipf
+    ntok = feats.set_index(["domain", "item", "template"]).n_tokens
+    return pd.DataFrame({
+        "zipf_query": [zipf.get((d, q), np.nan)
+                       for d, q in zip(df.domain, df.query_item, strict=True)],
+        "n_tokens_query": [ntok.get((d, q, t), np.nan) for d, q, t in
+                           zip(df.domain, df.query_item, df.template_id, strict=True)],
+    }, index=df.index)
+
+
 def load_run(run_dir: str):
     run = io.REPO_ROOT / run_dir
     cfg = io.RunConfig.from_yaml(run / "config.yaml")

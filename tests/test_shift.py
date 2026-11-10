@@ -89,3 +89,31 @@ def test_control_labels_constant_within_item(seed):
     for g in range(10):
         assert len(set(c[groups == g])) == 1
     assert c.sum() == y.sum()
+
+
+def test_neutral_feature_uses_only_fit_items_and_neutral_reps():
+    import pandas as pd
+
+    from icl_geometry.analysis.exp2 import neutral_feature_from
+
+    rng = np.random.default_rng(5)
+    base, a, _ = make_items(rng, sep=4.0)
+    n = len(base)
+    half = np.arange(n) % 2 == 0  # "val" items
+    # two prompts per item; rows of one item share its neutral rep
+    df = pd.DataFrame({"domain": "d", "cued_attr": "A", "query_item": np.repeat(np.arange(n), 2),
+                       "cued_value": np.repeat(a, 2)})
+    Xn, fit = np.repeat(base, 2, axis=0), np.repeat(half, 2)
+    s = neutral_feature_from(df, Xn, fit)
+    assert np.allclose(s[0::2], s[1::2])  # a function of the item only
+    assert (s[~fit] > 0).mean() > 0.9  # held-out items lie on their own side
+    assert abs(s[fit].mean() - 1.0) < 1e-9  # fit items: mean = half the class separation
+    # changing a held-out item's neutral rep changes only that item's score
+    Xn2 = Xn.copy()
+    Xn2[2:4] += 10.0
+    s2 = neutral_feature_from(df, Xn2, fit)
+    changed = ~np.isclose(s, s2)
+    assert changed[2:4].all() and changed.sum() == 2
+    # one class among the fit items: undefined, not a crash
+    assert np.isnan(neutral_feature_from(df, Xn, fit & (df.cued_value.to_numpy() == 0))).all()
+

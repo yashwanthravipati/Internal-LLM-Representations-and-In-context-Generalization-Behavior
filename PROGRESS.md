@@ -23,7 +23,7 @@ What stands between here and real results, in order:
 - **D-007:** all four Exp 2 domains kept. The thin cells (6 domestic birds, 8 Asia-landlocked countries) are a stated limitation, and results are reported per domain.
 - **D-008, D-011, D-012, D-013, D-015:** accepted as proposed. D-012 still needs its variance re-check on 2B-Base.
 - **T-001:** closed as `wontfix`. Deadlines and deliverable format are not tracked in this repo.
-- **H3 baseline:** to be extended with neutral geometry, word frequency and layer-0 geometry (T-035).
+- **H3 baseline (D-018, T-035, done):** the shift score's incremental AUROC is now measured over a full baseline with neutral geometry, layer-0 geometry, word frequency and token count. Checked end to end on the 0.8B smoke runs (plumbing only).
 
 **Tickets:** T-010, T-011, T-012, T-014 and T-015 are `done`. Your 50-item spot-check moved to its own ticket, T-017, so it no longer holds up the knowledge filter. If it changes items after runs exist, those runs must be redone.
 

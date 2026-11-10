@@ -44,3 +44,4 @@ H3: does the **strength** of the representational shift predict accuracy on held
 
 ## Work log
 - 2026-10-26 (claude): `src/icl_geometry/analysis/prediction.py` (`evaluate`: fit on val, score on test, AUROC/R² with item-bootstrap CIs; `incremental`: paired bootstrap of the gain; `mixed_effects`: MixedLM with item intercept + demo-set variance component), tests `tests/test_prediction.py` (3 pass). `scripts/run_exp2_h3.py`: cued axes fit on val main prompts, layer selected by val AUROC, test AUROC of baseline (label bias + m), shift score, both, and the circular last-layer decision projection (reported separately), plus the incremental gain. Smoke-tested end to end. Not run on real data.
+- 2026-11-09 (claude): The H3 baseline now includes neutral geometry, layer-0 geometry, word frequency and token count (T-035, D-018).
