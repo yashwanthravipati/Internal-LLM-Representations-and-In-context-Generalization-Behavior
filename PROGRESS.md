@@ -18,7 +18,7 @@ Both ran on Qwen3.5-2B-Base on Modal (A10G, float32, clean commits recorded). Th
 
 **Pilot (T-016, `results/pilot/REPORT.md`).**
 - **Exp 2 works:** incongruent accuracy 0.68 in the main condition against 0.53 for the random-label control and 0.82 with an explicit rule. Most cues rise from chance at m = 2 to about 0.9 at m = 8. Parity is not learned.
-- **Exp 1 has range across m** (0.50, 0.6, 0.87, 0.96 at m = 1, 2, 4, 8) **but not yet across tasks:** with 4 prompts per task the task-level soft error has split-half reliability 0.06, a noise ceiling of ρ ≈ 0.24 for the primary statistic. The calibrated soft error reaches 0.24 (ceiling ≈ 0.48).
+- **Exp 1 has range across m** (0.50, 0.61, 0.89, 0.96 at m = 1, 2, 4, 8; arrow template) **but not yet across tasks:** with 4 prompts per task the task-level soft error has split-half reliability 0.06, a noise ceiling of ρ ≈ 0.24 for the primary statistic. The calibrated soft error reaches 0.24 (ceiling ≈ 0.48).
 
 What stands between here and real results, in order:
 
