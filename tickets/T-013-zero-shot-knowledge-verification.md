@@ -39,3 +39,10 @@ If a model doesn't know that a duck is a bird, a failed in-context trial is a **
 - PLAN §4.7, §10; Gurnee et al. 2026 (implicit properties appear when asked)
 
 ## Work log
+- 2026-11-10 (claude): Ran the check on Qwen3.5-2B-Base on Modal. L4 capacity was unavailable (queued 25+ min, cancelled, never ran), so the runs used an **A10G** (`NEURO240_GPU=A10G`); float32 as in D-017.
+  - Smoke (200 questions): `results/20261110-0510_t013_qwen3.5-2b-base_knowledge/`. Full run (12,672 questions, 25,344 sequences, ~3 min of scoring): `results/20261110-0511_t013_qwen3.5-2b-base_knowledge/`; table `data/items/knowledge_qwen3.5-2b-base.parquet`; report `results/knowledge_check/REPORT_qwen3.5-2b-base.md`. Metadata: commit dc068df, `dirty: false`, GPU NVIDIA A10. Run ids are in container time (UTC).
+  - **Strict pass rates:** categories 0.61 (question accuracy 0.91); animals class 0.95, domestication 0.79; countries continent 0.83, coast 0.27; words category 0.44, first letter 1.00. Cells passing both attributes: animals 16/16, 16/30, 19/20, 25/30; countries 0/29, 7/10, 0/30, 13/15; words 3/19, 2/20, 15/19, 14/20.
+  - **The strict rule is not a clean knowledge measure** (analysis in D-020): one coast question is biased 6.2 nats toward " landlocked", one words question 1.9 nats toward " food", and Exp 1 failures are often against unrelated foils. **D-020 is `proposed`; the student decides the rule.** Nothing was filtered and no result depends on the table yet.
+  - Prompt generator: `PromptConfig.knowledge` (off by default) drops items failing `pass_strict` after split assignment; test in `tests/test_prompts.py`. It will need to follow whatever rule D-020 settles on. No prompt config uses it yet.
+  - Open: criterion 1 for the dev model (no 0.8B table), and the rule itself. Status stays `in-progress`.
+

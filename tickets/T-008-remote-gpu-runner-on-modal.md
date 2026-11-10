@@ -1,14 +1,14 @@
 ---
 id: T-008
 title: Remote GPU runner on Modal
-status: review
+status: done
 phase: 0
 priority: P0
 depends_on: [T-003, T-005]
 owner: claude
 estimate: S
 tags: [infra, compute]
-updated: 2026-11-06
+updated: 2026-11-10
 ---
 
 # T-008 — Remote GPU runner on Modal
@@ -29,7 +29,7 @@ The student doesn't want experiments running on their MacBook, the agent sandbox
 - [x] Unit tests for change detection, pull paths, command parsing and the git-state override pass (`tests/test_modal_app.py`, `tests/test_io.py`).
 - [x] A real launch builds the image, runs `smoke_test.py` on CUDA, and records throughput in `docs/COMPUTE.md`.
 - [x] A run's outputs (a results file + a `_tree/` file) appear locally after the pull.
-- [ ] `git.commit` is set in `metadata.json`: no longer blocked (the folder is a git repo again, see the Work log); to be confirmed on the next Modal launch.
+- [x] `git.commit` is set in `metadata.json`: confirmed on 2026-11-10 (commit dc068df, `dirty: false`, `results/20261110-0511_t013_qwen3.5-2b-base_knowledge/metadata.json`).
 
 ## Outputs
 - `scripts/modal_app.py`, `tests/test_modal_app.py`, `Makefile` (remote targets), `docs/RUNBOOK.md` §0b, `docs/COMPUTE.md` (Remote GPU), D-017.
@@ -55,3 +55,4 @@ The student doesn't want experiments running on their MacBook, the agent sandbox
   - `.gitignore` used `results/*`, which only ignores top-level entries, so every file inside a run directory was untracked and the tree could never be clean. It is now `results/**` with markdown reports kept, matching the stated intent.
   - The dirty flag (`io.git_state`, `modal_app.git_env`) now ignores `results/`, so a report pulled from one run doesn't mark the next run's code as dirty. Test: `tests/test_io.py::test_git_state_dirty_ignores_run_outputs`.
   - Still to confirm on the next launch: `metadata.json` carries the commit and `dirty: false`. Status stays `review` until then.
+- 2026-11-10 (claude): The T-013 launches record the launching commit and `dirty: false`, and the `_tree/` round trip returned `data/items/knowledge_qwen3.5-2b-base.parquet`. All criteria met; status → `done`. Operational note: L4 capacity can be unavailable for 25+ minutes; `NEURO240_GPU=A10G` worked immediately. Keep one GPU type across the runs that feed one analysis and record it.

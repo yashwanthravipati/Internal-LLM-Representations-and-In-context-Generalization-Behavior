@@ -139,6 +139,14 @@ Format:
   4. **Exp 2 m grid:** {2, 4, 8}. Why: m must be even so the demos balance on the uncued attribute (T-014); the old size estimate assumed 4 values.
 - Timing: before any main-model data. If a dropped item is added back later, it is exploratory.
 
+## D-020 — Zero-shot knowledge filter: pass rule
+- Date: 2026-11-10 · Status: **proposed** (needs the student's decision) · Ticket: T-013
+- Context: `run_knowledge.py` implements a strict rule (the true answer wins in every question: 12 per Exp 1 item, 2 per Exp 2 item × attribute). The first main-model run (`results/20261110-0511_t013_qwen3.5-2b-base_knowledge/`, Qwen3.5-2B-Base, A10G, float32, commit dc068df, clean) shows that strict does not isolate knowledge:
+  - **Exp 1:** question accuracy is 0.91, but only 61% of items pass all 12 questions, and 18 of 31 categories keep fewer than 20 high-confidence items (footwear 5, container 6, device 6). Many failures are against unrelated foils ("hand": body part vs fish), i.e. answer-string priors (" a fruit" is favoured by about 1.2 nats, " a furniture" disfavoured by 1.9). Removing the estimated priors only raises strict pass to 65%. Under "≥ 10 of 12 correct" 85% pass, every category keeps ≥ 11 high-confidence items, and the items still failing are mostly polysemous ones (sole, level, tape, bay, monitor, date, pump), which is what the filter is for.
+  - **Exp 2:** one question template is broken. "Does {item} have a sea coast, or is it landlocked?" is biased 6.2 nats toward " landlocked" (accuracy 0.30), so **0 of 59 coastal countries** pass strict. "Is {item} a food or an animal?" is biased 1.9 nats toward " food" (5 of 39 animal words pass). Subtracting each template's answer bias (the mean signed margin, balanced over the two true values) gives sensible cells: countries 14/29, 9/10, 21/30, 9/15; words 16/19, 15/20, 15/19, 17/20.
+- Options: (a) keep strict as coded (countries and half of words become unusable; Exp 1 loses 18 categories below 20 items); (b) Exp 1: ≥ 10 of 12 correct; Exp 2: answer-bias-corrected margins, correct in both phrasings, and the coast question rewritten and rerun; (c) mean bias-corrected margin > 0 (most lenient: 99% of Exp 1 items pass, so it filters almost nothing).
+- Timing: this choice is being made after seeing the knowledge-check data on the main model, but before any main-model few-shot behavior or geometry exists. The filter only decides which items enter the task bank.
+
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)
 D-011 neutral-template aggregation (T-021) · D-012 outlier-dimension handling (T-021) -->

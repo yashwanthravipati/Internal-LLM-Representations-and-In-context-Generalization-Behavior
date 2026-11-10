@@ -9,8 +9,10 @@ Exp 2: per item x attribute, the domain's two phrasings (`questions` in configs/
 they list the options in opposite orders). Exp 1: per item, the true category vs `n_foils`
 randomly drawn other categories, two phrasings x both option orders.
 
-Pass rule (D-014, proposed): strict, i.e. the true answer wins in every phrasing and order.
-Margins are stored so a threshold rule can be applied later.
+Pass rule: `pass_strict` = the true answer wins in every phrasing and order. Whether strict is
+the rule used for filtering is open (D-020): on 2B-Base it also fails items because of answer
+priors and one biased question template. Margins and `frac_correct` are stored so another
+rule can be applied without rerunning the model.
 """
 
 from __future__ import annotations
