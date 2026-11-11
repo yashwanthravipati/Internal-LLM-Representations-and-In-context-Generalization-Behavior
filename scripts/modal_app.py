@@ -21,7 +21,7 @@ copied to the results volume under _tree/ and restored to their own paths by the
 
 The container has no .git, so the launcher passes the local commit and dirty flag to
 `io.git_state` (ICL_GIT_COMMIT, ICL_GIT_DIRTY). GPU type: NEURO240_GPU (default L4); cores of
-the CPU container: NEURO240_CPU (default 8).
+the CPU container: NEURO240_CPU (default 8); NEURO240_NONPREEMPTIBLE=1 for long CPU jobs.
 """
 
 from __future__ import annotations
@@ -40,6 +40,9 @@ REPO = Path(__file__).resolve().parents[1]
 REMOTE_REPO = Path("/repo")
 GPU = os.environ.get("NEURO240_GPU", "L4")
 CPU = int(os.environ.get("NEURO240_CPU", "8"))  # cores for run_cpu (analysis on caches)
+# Long CPU analyses were preempted repeatedly and restarted from scratch; this opts run_cpu
+# out of preemption (Modal bills non-preemptible containers at a higher rate).
+NONPREEMPTIBLE = os.environ.get("NEURO240_NONPREEMPTIBLE", "") == "1"
 TIMEOUT = 6 * 3600
 TREE = "_tree"  # results-volume dir for files written outside results/ and data/cache/
 PULL_STATE = REPO / "results" / ".modal_pull.json"  # volume path -> mtime at the last pull
@@ -114,7 +117,7 @@ def run_gpu(argv: list[str], git: dict[str, str]) -> None:
 
 
 @app.function(image=image, cpu=CPU, memory=max(32768, 2048 * CPU), volumes=VOLUMES,
-              timeout=TIMEOUT)
+              timeout=TIMEOUT, nonpreemptible=NONPREEMPTIBLE)
 def run_cpu(argv: list[str], git: dict[str, str]) -> None:
     execute(argv, git)
 

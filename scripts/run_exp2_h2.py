@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import time
 
 import numpy as np
 import pandas as pd
@@ -35,7 +37,13 @@ def main() -> None:
                     help="position:first-last state index (inclusive), comma-separated (D-021)")
     ap.add_argument("--n-boot", type=int, default=200)
     ap.add_argument("--n-perm", type=int, default=200)
+    ap.add_argument("--n-jobs", type=int, default=len(os.sched_getaffinity(0))
+                    if hasattr(os, "sched_getaffinity") else -1,
+                    help="parallel workers for the window statistics (default: usable CPUs)")
     args = ap.parse_args()
+    import joblib
+    print(f"CPUs: os.cpu_count={os.cpu_count()}, joblib.cpu_count={joblib.cpu_count()}, "
+          f"n_jobs={args.n_jobs}", flush=True)
     windows = {}
     for w in filter(None, args.windows.split(",")):
         position, span = w.split(":")
@@ -66,7 +74,10 @@ def main() -> None:
             frames.append(prof)
             if position in windows:
                 Xs = [np.asarray(acts[:, layer], dtype=np.float64) for layer in windows[position]]
-                w = h2_window(Xs, meta, args.n_boot, args.n_perm, group_cols=group_cols)
+                t0 = time.time()
+                w = h2_window(Xs, meta, args.n_boot, args.n_perm, group_cols=group_cols,
+                              n_jobs=args.n_jobs)
+                print(f"{position} window: {time.time() - t0:.0f} s", flush=True)
                 w.insert(0, "layers", f"{windows[position][0]}-{windows[position][-1]}")
                 w.insert(0, "position", position)
                 wstats.append(w)
