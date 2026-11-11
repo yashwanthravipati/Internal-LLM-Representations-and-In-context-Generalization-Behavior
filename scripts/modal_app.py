@@ -20,7 +20,8 @@ Files a run writes anywhere else in the tree (e.g. data/items/knowledge_<model>.
 copied to the results volume under _tree/ and restored to their own paths by the pull.
 
 The container has no .git, so the launcher passes the local commit and dirty flag to
-`io.git_state` (ICL_GIT_COMMIT, ICL_GIT_DIRTY). GPU type: NEURO240_GPU (default L4).
+`io.git_state` (ICL_GIT_COMMIT, ICL_GIT_DIRTY). GPU type: NEURO240_GPU (default L4); cores of
+the CPU container: NEURO240_CPU (default 8).
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from modal.types import FileEntryType
 REPO = Path(__file__).resolve().parents[1]
 REMOTE_REPO = Path("/repo")
 GPU = os.environ.get("NEURO240_GPU", "L4")
+CPU = int(os.environ.get("NEURO240_CPU", "8"))  # cores for run_cpu (analysis on caches)
 TIMEOUT = 6 * 3600
 TREE = "_tree"  # results-volume dir for files written outside results/ and data/cache/
 PULL_STATE = REPO / "results" / ".modal_pull.json"  # volume path -> mtime at the last pull
@@ -111,7 +113,8 @@ def run_gpu(argv: list[str], git: dict[str, str]) -> None:
     execute(argv, git)
 
 
-@app.function(image=image, cpu=8, memory=32768, volumes=VOLUMES, timeout=TIMEOUT)
+@app.function(image=image, cpu=CPU, memory=max(32768, 2048 * CPU), volumes=VOLUMES,
+              timeout=TIMEOUT)
 def run_cpu(argv: list[str], git: dict[str, str]) -> None:
     execute(argv, git)
 
