@@ -173,7 +173,9 @@ def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_per
         for idx in groups:
             c[idx] = rng.permutation(cond[idx])
         perms.append(c)
-    with Parallel(n_jobs=n_jobs) as pool:
+    # one BLAS thread per worker: without this, n_jobs workers each start a full thread pool
+    # and the container's CPUs are oversubscribed many times over
+    with Parallel(n_jobs=n_jobs, backend="loky", inner_max_num_threads=1) as pool:
         boots = pool(delayed(_claims_over_layers)(Xs, meta, idx, None, group_cols)
                      for idx in _group_bootstrap(meta.query_item.to_numpy(), n_boot, seed))
         nulls = pool(delayed(_claims_over_layers)(Xs, meta, None, c, group_cols)
