@@ -36,7 +36,7 @@ from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
-from joblib import Parallel, delayed
+from joblib import Parallel, delayed, effective_n_jobs
 from sklearn.metrics import roc_auc_score
 
 from icl_geometry.analysis.exp2 import attr_values, shift_feature_from
@@ -136,6 +136,27 @@ def h2_bootstrap(X: np.ndarray, meta: pd.DataFrame, n_boot: int = 200, seed: int
 H2_CLAIMS = ("h2_delta_snr_cued", "h2_selectivity")
 
 
+def reduce_to_group_spans(X: np.ndarray, meta: pd.DataFrame,
+                          group_cols=("domain", "cued_attr", "m")) -> np.ndarray:
+    """Exact dimension reduction for statistics computed within groups (`h2_claims`).
+
+    Every quantity in Eq. 1 (centroids, radii, axes, overlaps, subspace angles) is a function
+    of distances and inner products among a group's rows, which do not change when the rows are
+    written in an orthonormal basis of the space they span. With X_g = rows of one group
+    (n x d, n < d), the reduced QR of X_g.T = Q R gives X_g Q = R.T, an n x n matrix with the
+    same geometry. Each group gets its own basis, so rows of different groups must never be
+    compared after this (h2_claims never does). Groups smaller than the widest one are padded
+    with zero columns, which are constant and change nothing. Rows of `meta` align with X."""
+    meta = meta.reset_index(drop=True)
+    groups = [g.index.to_numpy() for _, g in meta.groupby(list(group_cols))]
+    k = min(X.shape[1], max(len(i) for i in groups))
+    out = np.zeros((len(X), k))
+    for idx in groups:
+        z = np.linalg.qr(np.asarray(X[idx], dtype=np.float64).T, mode="r").T
+        out[idx, : z.shape[1]] = z
+    return out
+
+
 def _claims_over_layers(Xs: list[np.ndarray], meta: pd.DataFrame, idx: np.ndarray | None,
                         condition: np.ndarray | None, group_cols) -> dict[str, float]:
     """H2 claims averaged over the layers in Xs, on the rows `idx` (a bootstrap resample) or
@@ -148,6 +169,10 @@ def _claims_over_layers(Xs: list[np.ndarray], meta: pd.DataFrame, idx: np.ndarra
     return {k: float(np.mean([p[k] for p in per])) for k in H2_CLAIMS}
 
 
+def _claims_batch(Xs, meta, jobs, group_cols) -> list[dict[str, float]]:
+    return [_claims_over_layers(Xs, meta, idx, cond, group_cols) for idx, cond in jobs]
+
+
 def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_perm: int = 200,
               seed: int = 0, group_cols=("domain", "cued_attr", "m"),
               n_jobs: int = -1) -> pd.DataFrame:
@@ -158,28 +183,34 @@ def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_per
 
     * 95% CI: bootstrap over query items (the same resample at every layer).
     * Permutation null: main / random_label labels shuffled within each group (the same
-      shuffle at every layer); `perm_p` is one-sided, P(null >= estimate)."""
+      shuffle at every layer); `perm_p` is one-sided, P(null >= estimate).
+
+    States are first reduced to each group's span (`reduce_to_group_spans`, exact), and the
+    resamples are split into one batch per worker, so each worker receives the data once."""
     meta = meta.reset_index(drop=True)
     keep = meta.condition.isin(["main", "random_label"]).to_numpy()
-    Xs = [np.ascontiguousarray(X[keep]) for X in Xs]
     meta = meta[keep].reset_index(drop=True)
+    Xs = [reduce_to_group_spans(np.asarray(X[keep]), meta, group_cols) for X in Xs]
     point = _claims_over_layers(Xs, meta, None, None, group_cols)
     rng = np.random.default_rng(seed)
     groups = [g.index.to_numpy() for _, g in meta.groupby(list(group_cols))]
     cond = meta.condition.to_numpy()
-    perms = []
+    jobs = [(idx, None) for idx in _group_bootstrap(meta.query_item.to_numpy(), n_boot, seed)]
     for _ in range(n_perm):
         c = cond.copy()
         for idx in groups:
             c[idx] = rng.permutation(cond[idx])
-        perms.append(c)
+        jobs.append((None, c))
+    n_workers = max(1, min(effective_n_jobs(n_jobs), len(jobs)))
+    batches = [jobs[i::n_workers] for i in range(n_workers)]
     # one BLAS thread per worker: without this, n_jobs workers each start a full thread pool
     # and the container's CPUs are oversubscribed many times over
-    with Parallel(n_jobs=n_jobs, backend="loky", inner_max_num_threads=1) as pool:
-        boots = pool(delayed(_claims_over_layers)(Xs, meta, idx, None, group_cols)
-                     for idx in _group_bootstrap(meta.query_item.to_numpy(), n_boot, seed))
-        nulls = pool(delayed(_claims_over_layers)(Xs, meta, None, c, group_cols)
-                     for c in perms)
+    with Parallel(n_jobs=n_workers, backend="loky", inner_max_num_threads=1) as pool:
+        out = pool(delayed(_claims_batch)(Xs, meta, b, group_cols) for b in batches)
+    res = [None] * len(jobs)
+    for i, b in enumerate(out):
+        res[i::n_workers] = b
+    boots, nulls = res[:n_boot], res[n_boot:]
     rows = []
     for k in H2_CLAIMS:
         b = np.array([x[k] for x in boots if np.isfinite(x[k])])

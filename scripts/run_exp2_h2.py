@@ -69,7 +69,9 @@ def main() -> None:
             meta = meta.sort_values("row").reset_index(drop=True)
             assert (meta.row.to_numpy() == np.arange(len(meta))).all()
             layers = list(range(0, acts.shape[1], args.layer_step))
+            t0 = time.time()
             prof = layer_profile(acts, meta, layers, group_cols)
+            print(f"{position} layer profile: {time.time() - t0:.0f} s", flush=True)
             prof["position"] = position
             frames.append(prof)
             if position in windows:

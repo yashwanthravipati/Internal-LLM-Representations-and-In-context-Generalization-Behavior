@@ -65,6 +65,20 @@ def test_h2_permutation_null_vs_planted():
     assert obs > np.percentile(null, 95)
 
 
+def test_group_span_reduction_is_exact():
+    # d (300) larger than a group's rows (192), so the reduction really drops dimensions
+    df, X, _ = synthetic_exp2(n_per_cell=4, d=300)
+    Xr = rb.reduce_to_group_spans(X, df)
+    assert Xr.shape == (len(df), 192)
+    full, red = rb.h2_claims(X, df), rb.h2_claims(Xr, df)
+    for k in rb.H2_CLAIMS:
+        assert np.isclose(full[k], red[k], rtol=1e-8, atol=1e-10)
+    idx = np.random.default_rng(3).choice(len(df), len(df))  # a resample of rows
+    a = rb.h2_claims(X[idx], df.iloc[idx].reset_index(drop=True))
+    b = rb.h2_claims(Xr[idx], df.iloc[idx].reset_index(drop=True))
+    assert np.isclose(a["h2_delta_snr_cued"], b["h2_delta_snr_cued"], rtol=1e-8)
+
+
 def test_h2_window_planted_effect_and_null():
     df, X, _ = synthetic_exp2()
     # two "layers": the planted shift, and the same states with extra noise
@@ -99,3 +113,10 @@ def test_robustness_table_planted_label_map_effect():
     pd.testing.assert_frame_equal(t, t2)
     wide = rb.pivot_cells(t)
     assert set(wide.index) == set(rb.CLAIMS)
+
+
+def test_h2_window_same_result_with_parallel_batches():
+    df, X, _ = synthetic_exp2(n_per_cell=4, d=60)
+    one = rb.h2_window([X], df, n_boot=20, n_perm=20, n_jobs=1)
+    two = rb.h2_window([X], df, n_boot=20, n_perm=20, n_jobs=3)
+    pd.testing.assert_frame_equal(one, two)
