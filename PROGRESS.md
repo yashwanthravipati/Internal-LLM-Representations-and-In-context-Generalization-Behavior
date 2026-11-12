@@ -1,6 +1,6 @@
 # Progress report
 
-_Last updated 2026-11-10. The tickets (`tickets/`, `python3 scripts/tickets.py list`) and
+_Last updated 2026-11-11. The tickets (`tickets/`, `python3 scripts/tickets.py list`) and
 `docs/DECISIONS.md` hold the full detail; this page is the overview._
 
 ## Where things stand
@@ -21,7 +21,7 @@ Everything below is Qwen3.5-2B-Base on Modal (A10G, float32, clean commits recor
 | Neutral representations | 31 categories decodable at 0.94 from layer 3 on; top dimension ≤ 3.4% of variance | `results/neutral_reps/qwen3.5-2b-base/REPORT.md` |
 | Theory vs simulation | Eq. 1 matches a simulated prototype learner on 2B-Base geometry, MAE 0.032 | `results/20261110-1806_t023_qwen3.5-2b-base_theory-vs-mc` |
 | Exp 1, preliminary | Theory error vs LLM soft error within m: ρ = 0.25 [0.13, 0.36], ceiling 0.67, null 95th percentile 0.04 | `results/20261110-1836_exp1_qwen3.5-2b-base_prelim-soft` |
-| Exp 2, preliminary | Cue-specific geometry appears at the decision position (layers 15–19), not at the query item in the middle layers | `results/20261110-1828_exp2h2_qwen3.5-2b-base_h2` |
+| Exp 2, preliminary | Cue-specific geometry appears at the decision position (layers 15–19: cued ΔSNR +0.034, permutation p 0.005; cued − uncued +0.016, p 0.01), not at the query item in layers 5–14 (0.000, p 0.52) | `results/20261112-0048_exp2h2_qwen3.5-2b-base_h2` |
 | Exp 1, prompt level (T-025) | The LLM's margin tracks a prototype learner run on the prompt's own demos: ρ = 0.13 [0.10, 0.16] within m, 0.09 within task; the whole-category centroid adds nothing beyond it | `results/20261110-2003_exp1prompt_qwen3.5-2b-base_prompt-level` |
 | J-lens readout (H4, T-041) | A stated rule is readable at the decision position (+0.11); an inferred rule is not (+0.0005 vs +0.0019 random-label control) | `results/20261110-1958_exp3readout_qwen3.5-2b-base_jlens` |
 
@@ -31,7 +31,7 @@ Everything below is Qwen3.5-2B-Base on Modal (A10G, float32, clean commits recor
 
 ## Next steps (updated 2026-11-10, most valuable first)
 
-Done today from the earlier list: the prompt-level test (T-025) and the J-lens readout on the val run (T-041). In progress: the Exp 2 statistics with fixed layer windows (D-021), running on Modal.
+Done from the earlier list: the prompt-level test (T-025), the J-lens readout with intervals (T-041), and the Exp 2 window statistics (D-021, T-032). Long Modal jobs now go through `modal run scripts/modal_app.py::submit` on a deployed app (see the docstring of `scripts/modal_app.py`); `modal run` clients that lose their connection get the job cancelled.
 
 1. **Exp 2 on the test split, then H3 (T-030, T-033).** The pre-specified tests, with the layer windows fixed from val (D-021, yours to confirm).
 2. **Explain the Exp 1 gap.** A prototype learner on neutral reps is 96–98% correct on the same prompts; the model is 61–86%. Next check: demo and query reps *in context* instead of neutral (needs demo-position activations, T-020).
