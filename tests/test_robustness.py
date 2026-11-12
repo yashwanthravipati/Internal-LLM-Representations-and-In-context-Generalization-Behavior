@@ -84,7 +84,7 @@ def test_h2_window_planted_effect_and_null():
     # two "layers": the planted shift, and the same states with extra noise
     Xs = [X, X + 0.1 * np.random.default_rng(1).standard_normal(X.shape)]
     t = rb.h2_window(Xs, df, n_boot=40, n_perm=40, n_jobs=1).set_index("claim")
-    for claim in rb.H2_CLAIMS:  # cued attribute shifts, uncued does not
+    for claim in ("h2_delta_snr_cued", "h2_selectivity"):  # cued attribute shifts, uncued not
         r = t.loc[claim]
         assert r.ci_low > 0 and r.estimate > r.null_95 and r.perm_p < 0.05
     assert np.isclose(t.loc["h2_delta_snr_cued", "estimate"],
@@ -120,3 +120,42 @@ def test_h2_window_same_result_with_parallel_batches():
     one = rb.h2_window([X], df, n_boot=20, n_perm=20, n_jobs=1)
     two = rb.h2_window([X], df, n_boot=20, n_perm=20, n_jobs=3)
     pd.testing.assert_frame_equal(one, two)
+
+
+def label_driven_states(seed=0, attribute_beyond_label=0.0):
+    """Main-condition states carry the model's predicted label (which equals the cued value on
+    90% of prompts); the control's labels are unrelated to the attributes. Optionally the
+    main states also carry the cued attribute itself, independent of the label."""
+    df, _, _ = synthetic_exp2(n_per_cell=8, d=30, seed=seed)
+    rng = np.random.default_rng(seed + 1)
+    main = (df.condition == "main").to_numpy()
+    cued = df.cued_value.to_numpy()
+    pred = np.where(main, np.where(rng.random(len(df)) < 0.9, cued, 1 - cued),
+                    rng.integers(0, 2, len(df)))
+    X = rng.standard_normal((len(df), 30))
+    X[:, 5] += 3.0 * (pred - 0.5)
+    X[:, 0] += attribute_beyond_label * main * (cued - 0.5)
+    return df.assign(pred_label=pred), X
+
+
+def test_residualizing_on_the_predicted_label_removes_a_label_only_effect():
+    df, X = label_driven_states()
+    raw = rb.h2_window([X], df, n_boot=30, n_perm=40, n_jobs=1).set_index("claim")
+    res = rb.h2_window([X], df, n_boot=30, n_perm=40, n_jobs=1,
+                       residualize="pred_label").set_index("claim")
+    assert raw.loc["h2_delta_snr_cued", "perm_p"] < 0.05  # the label makes the cued value separable
+    assert res.loc["h2_delta_snr_cued", "perm_p"] > 0.05  # ... and nothing is left beyond it
+
+
+def test_residualizing_keeps_an_attribute_effect_beyond_the_label():
+    df, X = label_driven_states(attribute_beyond_label=3.0)
+    res = rb.h2_window([X], df, n_boot=30, n_perm=40, n_jobs=1,
+                       residualize="pred_label").set_index("claim")
+    assert res.loc["h2_delta_snr_cued", "perm_p"] < 0.05
+
+
+def test_residualize_within():
+    X = np.array([[1.0, 2.0], [3.0, 4.0], [10.0, 0.0]])
+    out = rb.residualize_within(X, np.array([0, 0, 1]))
+    assert np.allclose(out, [[-1, -1], [1, 1], [0, 0]])
+

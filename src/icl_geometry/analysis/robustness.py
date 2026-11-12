@@ -88,17 +88,19 @@ def _group_delta(X: np.ndarray, meta: pd.DataFrame) -> tuple[float, float] | Non
 
 def h2_claims(X: np.ndarray, meta: pd.DataFrame,
               group_cols=("domain", "cued_attr", "m")) -> dict[str, float]:
-    """Mean over groups of ΔSNR_cued and of (ΔSNR_cued - ΔSNR_uncued). X rows align with
-    meta rows (positional); only main and random_label rows are used."""
-    cued, sel = [], []
+    """Mean over groups of ΔSNR_cued, of ΔSNR_uncued and of (ΔSNR_cued - ΔSNR_uncued). X rows
+    align with meta rows (positional); only main and random_label rows are used."""
+    cued, uncued, sel = [], [], []
     meta = meta.reset_index(drop=True)
     for _, g in meta.groupby(list(group_cols)):
         d = _group_delta(X[g.index.to_numpy()], g)
         if d is not None:
             cued.append(d[0])
+            uncued.append(d[1])
             sel.append(d[0] - d[1])
     nan = float("nan")
     return {"h2_delta_snr_cued": float(np.mean(cued)) if cued else nan,
+            "h2_delta_snr_uncued": float(np.mean(uncued)) if uncued else nan,
             "h2_selectivity": float(np.mean(sel)) if sel else nan, "n_groups": len(cued)}
 
 
@@ -134,7 +136,7 @@ def h2_bootstrap(X: np.ndarray, meta: pd.DataFrame, n_boot: int = 200, seed: int
     return _ci_frame(point, boots, n=len(meta))
 
 
-H2_CLAIMS = ("h2_delta_snr_cued", "h2_selectivity")
+H2_CLAIMS = ("h2_delta_snr_cued", "h2_delta_snr_uncued", "h2_selectivity")
 
 
 def reduce_to_group_spans(X: np.ndarray, meta: pd.DataFrame,
@@ -158,25 +160,47 @@ def reduce_to_group_spans(X: np.ndarray, meta: pd.DataFrame,
     return out
 
 
+def residualize_within(X: np.ndarray, codes: np.ndarray) -> np.ndarray:
+    """X minus the mean of the rows that share its code."""
+    sums = np.zeros((codes.max() + 1, X.shape[1]))
+    np.add.at(sums, codes, X)
+    return X - (sums / np.bincount(codes)[:, None])[codes]
+
+
 def _claims_over_layers(Xs: list[np.ndarray], meta: pd.DataFrame, idx: np.ndarray | None,
-                        condition: np.ndarray | None, group_cols) -> dict[str, float]:
+                        condition: np.ndarray | None, group_cols,
+                        residualize: str | None = None) -> dict[str, float]:
     """H2 claims averaged over the layers in Xs, on the rows `idx` (a bootstrap resample) or
-    with the condition column replaced (a permutation)."""
+    with the condition column replaced (a permutation). With `residualize` (a column, e.g. the
+    model's predicted label), each row first has the mean of its (group, condition, value)
+    subtracted, so that only structure beyond that column is measured."""
     if idx is not None:
         meta = meta.iloc[idx].reset_index(drop=True)
     if condition is not None:
         meta = meta.assign(condition=condition)
-    per = [h2_claims(X if idx is None else X[idx], meta, group_cols) for X in Xs]
+    codes = None
+    if residualize is not None:
+        codes = meta.groupby([*group_cols, "condition", residualize], sort=False).ngroup()
+        codes = codes.to_numpy()
+
+    def prep(X):
+        X = X if idx is None else X[idx]
+        return X if codes is None else residualize_within(X, codes)
+
+    per = [h2_claims(prep(X), meta, group_cols) for X in Xs]
     return {k: float(np.mean([p[k] for p in per])) for k in H2_CLAIMS}
 
 
-def _claims_batch(Xs, meta, jobs, group_cols, tag: int) -> tuple[int, list[dict[str, float]]]:
-    return tag, [_claims_over_layers(Xs, meta, idx, cond, group_cols) for idx, cond in jobs]
+def _claims_batch(Xs, meta, jobs, group_cols, tag: int,
+                  residualize: str | None = None) -> tuple[int, list[dict[str, float]]]:
+    return tag, [_claims_over_layers(Xs, meta, idx, cond, group_cols, residualize)
+                 for idx, cond in jobs]
 
 
 def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_perm: int = 200,
               seed: int = 0, group_cols=("domain", "cued_attr", "m"),
-              n_jobs: int = -1, verbose: bool = False) -> pd.DataFrame:
+              n_jobs: int = -1, verbose: bool = False,
+              residualize: str | None = None) -> pd.DataFrame:
     """H2 claims for a window of layers at one position. Xs holds one [n_prompts, d] array per
     layer, rows aligned with `meta`. The statistic is the mean over the window's layers of the
     mean over groups of ΔSNR_cued, and of ΔSNR_cued - ΔSNR_uncued, both against the
@@ -188,13 +212,13 @@ def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_per
 
     States are first reduced to each group's span (`reduce_to_group_spans`, exact), and the
     resamples are split into a few batches per worker. `verbose` prints the time of one
-    evaluation and the progress of the batches."""
+    evaluation and the progress of the batches. `residualize`: see `_claims_over_layers`."""
     meta = meta.reset_index(drop=True)
     keep = meta.condition.isin(["main", "random_label"]).to_numpy()
     meta = meta[keep].reset_index(drop=True)
     Xs = [reduce_to_group_spans(np.asarray(X[keep]), meta, group_cols) for X in Xs]
     t0 = time.time()
-    point = _claims_over_layers(Xs, meta, None, None, group_cols)
+    point = _claims_over_layers(Xs, meta, None, None, group_cols, residualize)
     if verbose:
         print(f"  one evaluation ({len(Xs)} layers): {time.time() - t0:.2f} s; "
               f"{n_boot + n_perm} resamples to go", flush=True)
@@ -216,7 +240,7 @@ def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_per
     # and the container's CPUs are oversubscribed many times over
     with Parallel(n_jobs=n_workers, backend="loky", inner_max_num_threads=1,
                   return_as="generator_unordered") as pool:
-        for tag, b in pool(delayed(_claims_batch)(Xs, meta, batch, group_cols, i)
+        for tag, b in pool(delayed(_claims_batch)(Xs, meta, batch, group_cols, i, residualize)
                            for i, batch in enumerate(batches)):
             res[tag::n_batches] = b
             done += len(b)
