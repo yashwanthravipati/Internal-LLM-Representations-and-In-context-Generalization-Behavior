@@ -6,6 +6,16 @@
         --cmd "scripts/run_exp2_h2.py --run results/<run>"
     uv run --group remote modal run scripts/modal_app.py::pull     # outputs of --detach runs
 
+Long jobs: `modal run` keeps a client on the laptop, and when that client loses its connection
+(wifi drop, sleep) Modal cancels the job, even with --detach. Deploy once and submit instead;
+the job then runs on Modal with no client attached, and `::pull` fetches the outputs later:
+
+    NEURO240_CPU=16 NEURO240_NONPREEMPTIBLE=1 \
+        uv run --group remote modal deploy scripts/modal_app.py
+    uv run --group remote modal run scripts/modal_app.py::submit --cpu --cmd "scripts/<x>.py ..."
+
+The deployed app holds the code as it was at deploy time: redeploy after changing code.
+
 `make remote CMD="..."`, `make remote-cpu CMD="..."` and `make remote-pull` wrap these.
 
 Each launch uploads the local working tree (src/, scripts/, configs/, data/items/, data/prompts/)
@@ -196,6 +206,17 @@ def main(cmd: str, cpu: bool = False, pull: bool = True) -> None:
     finally:
         if pull:
             pull_results()
+
+
+@app.local_entrypoint()
+def submit(cmd: str, cpu: bool = False) -> None:
+    """Start `cmd` on the *deployed* app (`modal deploy scripts/modal_app.py`) and return at
+    once. The call belongs to the deployed app, so it keeps running when this client exits."""
+    argv = parse_cmd(cmd)
+    fn = modal.Function.from_name(app.name, "run_cpu" if cpu else "run_gpu")
+    call = fn.spawn(argv, git_env())
+    print(f"submitted to the deployed app ({'cpu' if cpu else 'gpu'}): python {shlex.join(argv)}")
+    print(f"function call {call.object_id}; fetch outputs later with `make remote-pull`")
 
 
 @app.local_entrypoint()

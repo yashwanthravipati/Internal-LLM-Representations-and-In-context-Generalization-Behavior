@@ -78,7 +78,7 @@ def main() -> None:
                 Xs = [np.asarray(acts[:, layer], dtype=np.float64) for layer in windows[position]]
                 t0 = time.time()
                 w = h2_window(Xs, meta, args.n_boot, args.n_perm, group_cols=group_cols,
-                              n_jobs=args.n_jobs)
+                              n_jobs=args.n_jobs, verbose=True)
                 print(f"{position} window: {time.time() - t0:.0f} s", flush=True)
                 w.insert(0, "layers", f"{windows[position][0]}-{windows[position][-1]}")
                 w.insert(0, "position", position)

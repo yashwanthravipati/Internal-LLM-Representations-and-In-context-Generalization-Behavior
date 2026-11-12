@@ -32,6 +32,7 @@ checked against the hypothesis, not against the sign of noise.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 
 import numpy as np
@@ -169,13 +170,13 @@ def _claims_over_layers(Xs: list[np.ndarray], meta: pd.DataFrame, idx: np.ndarra
     return {k: float(np.mean([p[k] for p in per])) for k in H2_CLAIMS}
 
 
-def _claims_batch(Xs, meta, jobs, group_cols) -> list[dict[str, float]]:
-    return [_claims_over_layers(Xs, meta, idx, cond, group_cols) for idx, cond in jobs]
+def _claims_batch(Xs, meta, jobs, group_cols, tag: int) -> tuple[int, list[dict[str, float]]]:
+    return tag, [_claims_over_layers(Xs, meta, idx, cond, group_cols) for idx, cond in jobs]
 
 
 def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_perm: int = 200,
               seed: int = 0, group_cols=("domain", "cued_attr", "m"),
-              n_jobs: int = -1) -> pd.DataFrame:
+              n_jobs: int = -1, verbose: bool = False) -> pd.DataFrame:
     """H2 claims for a window of layers at one position. Xs holds one [n_prompts, d] array per
     layer, rows aligned with `meta`. The statistic is the mean over the window's layers of the
     mean over groups of ΔSNR_cued, and of ΔSNR_cued - ΔSNR_uncued, both against the
@@ -186,12 +187,17 @@ def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_per
       shuffle at every layer); `perm_p` is one-sided, P(null >= estimate).
 
     States are first reduced to each group's span (`reduce_to_group_spans`, exact), and the
-    resamples are split into one batch per worker, so each worker receives the data once."""
+    resamples are split into a few batches per worker. `verbose` prints the time of one
+    evaluation and the progress of the batches."""
     meta = meta.reset_index(drop=True)
     keep = meta.condition.isin(["main", "random_label"]).to_numpy()
     meta = meta[keep].reset_index(drop=True)
     Xs = [reduce_to_group_spans(np.asarray(X[keep]), meta, group_cols) for X in Xs]
+    t0 = time.time()
     point = _claims_over_layers(Xs, meta, None, None, group_cols)
+    if verbose:
+        print(f"  one evaluation ({len(Xs)} layers): {time.time() - t0:.2f} s; "
+              f"{n_boot + n_perm} resamples to go", flush=True)
     rng = np.random.default_rng(seed)
     groups = [g.index.to_numpy() for _, g in meta.groupby(list(group_cols))]
     cond = meta.condition.to_numpy()
@@ -202,14 +208,20 @@ def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_per
             c[idx] = rng.permutation(cond[idx])
         jobs.append((None, c))
     n_workers = max(1, min(effective_n_jobs(n_jobs), len(jobs)))
-    batches = [jobs[i::n_workers] for i in range(n_workers)]
+    n_batches = min(len(jobs), 4 * n_workers)
+    batches = [jobs[i::n_batches] for i in range(n_batches)]
+    res = [None] * len(jobs)
+    t0, done = time.time(), 0
     # one BLAS thread per worker: without this, n_jobs workers each start a full thread pool
     # and the container's CPUs are oversubscribed many times over
-    with Parallel(n_jobs=n_workers, backend="loky", inner_max_num_threads=1) as pool:
-        out = pool(delayed(_claims_batch)(Xs, meta, b, group_cols) for b in batches)
-    res = [None] * len(jobs)
-    for i, b in enumerate(out):
-        res[i::n_workers] = b
+    with Parallel(n_jobs=n_workers, backend="loky", inner_max_num_threads=1,
+                  return_as="generator_unordered") as pool:
+        for tag, b in pool(delayed(_claims_batch)(Xs, meta, batch, group_cols, i)
+                           for i, batch in enumerate(batches)):
+            res[tag::n_batches] = b
+            done += len(b)
+            if verbose:
+                print(f"  {done}/{len(jobs)} resamples, {time.time() - t0:.0f} s", flush=True)
     boots, nulls = res[:n_boot], res[n_boot:]
     rows = []
     for k in H2_CLAIMS:
