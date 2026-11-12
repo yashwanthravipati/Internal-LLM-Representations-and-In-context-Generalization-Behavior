@@ -49,6 +49,7 @@ from modal.types import FileEntryType
 REPO = Path(__file__).resolve().parents[1]
 REMOTE_REPO = Path("/repo")
 GPU = os.environ.get("NEURO240_GPU", "L4")
+GPU_CPUS = 4  # CPU cores reserved next to the GPU
 CPU = int(os.environ.get("NEURO240_CPU", "8"))  # cores for run_cpu (analysis on caches)
 # Long CPU analyses were preempted repeatedly and restarted from scratch; this opts run_cpu
 # out of preemption (Modal bills non-preemptible containers at a higher rate).
@@ -104,11 +105,16 @@ def changed(before: dict[str, tuple[int, float]], after: dict[str, tuple[int, fl
     return sorted(p for p, st in after.items() if before.get(p) != st)
 
 
-def execute(argv: list[str], git: dict[str, str]) -> None:
+def execute(argv: list[str], git: dict[str, str], n_threads: int) -> None:
     skip = ("results", "data/cache")
     before = snapshot(REMOTE_REPO, skip)
     try:
-        proc = subprocess.run(["python", *argv], cwd=REMOTE_REPO, env={**os.environ, **git})
+        # The container reports the host's CPUs (32), not the reserved ones; math libraries
+        # sized to 32 threads on 4 reserved cores made one H2 stage 80x slower (2026-11-11).
+        threads = {k: str(n_threads) for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
+                                               "MKL_NUM_THREADS")}
+        proc = subprocess.run(["python", *argv], cwd=REMOTE_REPO,
+                              env={**os.environ, **git, **threads})
     finally:
         for rel in changed(before, snapshot(REMOTE_REPO, skip)):
             dst = REMOTE_REPO / "results" / TREE / rel
@@ -121,15 +127,15 @@ def execute(argv: list[str], git: dict[str, str]) -> None:
         raise RuntimeError(f"{shlex.join(argv)} exited with code {proc.returncode}")
 
 
-@app.function(image=image, gpu=GPU, cpu=4, memory=32768, volumes=VOLUMES, timeout=TIMEOUT)
+@app.function(image=image, gpu=GPU, cpu=GPU_CPUS, memory=32768, volumes=VOLUMES, timeout=TIMEOUT)
 def run_gpu(argv: list[str], git: dict[str, str]) -> None:
-    execute(argv, git)
+    execute(argv, git, GPU_CPUS)
 
 
 @app.function(image=image, cpu=CPU, memory=max(32768, 2048 * CPU), volumes=VOLUMES,
               timeout=TIMEOUT, nonpreemptible=NONPREEMPTIBLE)
 def run_cpu(argv: list[str], git: dict[str, str]) -> None:
-    execute(argv, git)
+    execute(argv, git, CPU)
 
 
 # ---------------------------------------------------------------------------
