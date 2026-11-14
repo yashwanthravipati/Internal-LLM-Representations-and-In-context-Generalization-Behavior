@@ -1,16 +1,19 @@
 # Progress report
 
-_Last updated 2026-11-11. The tickets (`tickets/`, `python3 scripts/tickets.py list`) and
+_Last updated 2026-11-13. The tickets (`tickets/`, `python3 scripts/tickets.py list`) and
 `docs/DECISIONS.md` hold the full detail; this page is the overview._
 
 ## Where things stand
 
-The experimental infrastructure for all three experiments is built, unit-tested and
-smoke-tested end to end on the 0.8B development model. **No real experiment has been run on the
-main model (Qwen3.5-2B-Base), and there are no results yet.** Every number below comes from a
-smoke test or a math check on the dev model, never from a hypothesis test.
+The infrastructure for all three experiments is built, unit-tested and smoke-tested on the 0.8B
+development model. On the main model (Qwen3.5-2B-Base), Exp 1, the Exp 2 representational test
+(H2) and the J-lens readout (H4) have **preliminary results on the validation split only** (next
+section). **No test-split data exists, so there is no confirmatory result yet.** H3 (shift
+predicts accuracy) and H5 (J-space vs matched baselines) have only run as 0.8B smoke tests.
 
-## Main-model results so far (2026-11-10)
+**Current focus (2026-11-13): no new runs.** The test-split runs wait on your sign-off of D-010 and D-021.
+
+## Main-model results so far (2026-11-10 to 11-12)
 
 Everything below is Qwen3.5-2B-Base on Modal (A10G, float32, clean commits recorded), **validation split only**. The Exp 1 and Exp 2 numbers are **preliminary and exploratory**: layers were chosen and evaluated on the same split, and the test split has not been run.
 
@@ -25,20 +28,25 @@ Everything below is Qwen3.5-2B-Base on Modal (A10G, float32, clean commits recor
 | Exp 1, prompt level (T-025) | The LLM's margin tracks a prototype learner run on the prompt's own demos: ρ = 0.13 [0.10, 0.16] within m, 0.09 within task; the whole-category centroid adds nothing beyond it | `results/20261110-2003_exp1prompt_qwen3.5-2b-base_prompt-level` |
 | J-lens readout (H4, T-041) | A stated rule is readable at the decision position (+0.11); an inferred rule is not (+0.0005 vs +0.0019 random-label control) | `results/20261110-1958_exp3readout_qwen3.5-2b-base_jlens` |
 
-**What the two preliminary results say, and their limits:**
+**What the Exp 1 and Exp 2 results say, and their limits:**
 - **Exp 1.** Geometry does predict which category pairs are harder, well above chance, at every layer from 5 up. But centroid distance alone does as well as the full theory (ρ = 0.28), the theory adds almost nothing over relatedness and frequency (R² gain 0.009 [−0.003, 0.023]), and the model makes far more errors than the theory predicts (0.39 vs 0.10 at m = 2). The model is not behaving like a prototype learner on its own representations at small m.
-- **Exp 2.** The model follows the demonstrated grouping (0.65 vs 0.48 control). Relative to the random-label control, the query item's representation does not change in the middle layers (ΔSNR 0.000 [−0.002, 0.002]), while at the decision position the cued attribute gains more than the uncued one (cued − uncued ΔSNR +0.016 [0.005, 0.030], layers 15–19). That favours selection at the readout (H2b) over a representational shift (H2a), with the caveat that upper-layer decision states are close to the output.
+- **Exp 2.** The model follows the demonstrated grouping (0.65 vs 0.48 control). Relative to the random-label control, the query item's representation does not change in layers 5–14 (ΔSNR_cued +0.000 [−0.001, 0.001], permutation p 0.52). At the decision position in layers 15–19 the cued attribute gains (+0.034, p 0.005), and gains more than the uncued one (cued − uncued +0.016 [0.009, 0.021], p 0.01). Subtracting the mean state of prompts with the same predicted label leaves the cued gain (+0.037, p 0.005), so it is not just the label word, but it cannot be separated from the model's decision (`results/20261112-0306_exp2h2label_qwen3.5-2b-base_label-control`). That favours selection at the readout (H2b) over a representational shift (H2a), with the caveat that upper-layer decision states are close to the output.
 
-## Next steps (updated 2026-11-10, most valuable first)
+**Known caveats (fixes need a run, deferred for now):**
+- **H2 bootstrap intervals are biased upward.** Resampling query items with repeats shrinks within-class spread, which inflates SNR-type statistics. The decision ΔSNR_cued interval [0.032, 0.045] sits mostly above its estimate (0.034), and the raw ΔSNR_uncued interval in the label-control run [0.018, 0.030] misses its estimate (0.0175). The H2 claims rest on the permutation tests; the midterm says so. A bias-corrected interval is T-036, to land before the test-split H2 run.
+- **Modal thread caps unverified.** `a52a764` caps math-library threads at the reserved cores, which should remove the 87-minute first layer profile in the last H2 run. Nothing has run on Modal since. The T-036 rerun is the check.
 
-Done from the earlier list: the prompt-level test (T-025), the J-lens readout with intervals (T-041), and the Exp 2 window statistics (D-021, T-032). Long Modal jobs now go through `modal run scripts/modal_app.py::submit` on a deployed app (see the docstring of `scripts/modal_app.py`); `modal run` clients that lose their connection get the job cancelled.
+## Next steps (updated 2026-11-13, most valuable first)
 
-1. **Exp 2 on the test split, then H3 (T-030, T-033).** The pre-specified tests, with the layer windows fixed from val (D-021, yours to confirm).
-2. **Explain the Exp 1 gap.** A prototype learner on neutral reps is 96–98% correct on the same prompts; the model is 61–86%. Next check: demo and query reps *in context* instead of neutral (needs demo-position activations, T-020).
-3. **H4 controls.** CIs for the readout, and a stated-rule control that names the attribute but not its values, to rule out copying.
-4. **J-space geometry vs matched baselines (H5, T-042/T-043).** The last part of the lens extension.
-5. **Causal check (T-044, stretch)** and **second model size (T-051, stretch).**
-6. **Yours:** confirm D-010 and D-021 before the test-split runs; the item spot-check (T-017).
+Done from the earlier list: the prompt-level test (T-025), the J-lens readout with intervals (T-041, `496f096`), the Exp 2 window statistics (D-021, T-032) and the H2 label control. Long Modal jobs now go through `modal run scripts/modal_app.py::submit` on a deployed app (see the docstring of `scripts/modal_app.py`); `modal run` clients that lose their connection get the job cancelled.
+
+1. **Yours:** confirm D-010 and D-021 before the test-split runs; the item spot-check (T-017).
+2. **Bias-corrected H2 intervals (T-036),** which also checks the Modal thread caps. Before the test-split H2 run.
+3. **Exp 1 and Exp 2 on the test split, then H3 (T-024, T-030, T-033).** The pre-specified tests, with the layer windows fixed from val.
+4. **Explain the Exp 1 gap.** A prototype learner on neutral reps is 96–98% correct on the same prompts; the model is 61–86%. Next check: demo and query reps *in context* instead of neutral (needs demo-position activations, T-020).
+5. **H4 copying control.** A stated-rule control that names the attribute but not its values, so the stated-rule readout can't come from copying.
+6. **J-space geometry vs matched baselines (H5, T-042/T-043).** The last part of the lens extension.
+7. **Causal check (T-044, stretch)** and **second model size (T-051, stretch).**
 
 ## Decisions and cleanup (2026-11-09)
 
@@ -130,9 +138,10 @@ hand-made or built in a notebook.
 ## Things that need your judgment
 
 **Decisions waiting on you:**
-- D-010 (template, m grid, label sets), after the 2B-Base pilot;
-- the item spot-check (T-017);
-- D-012's variance re-check on 2B-Base, once the neutral cache exists.
+- D-010 (template, m grid, label sets, prompts per task) and D-021 (H2 layer windows), both before the test-split runs;
+- the item spot-check (T-017).
+
+D-012's variance re-check on 2B-Base is done (2026-11-10: top-1 dimension ≤ 3.4% of variance at every layer).
 
 **PLAN vs code:** no known disagreements remain. Resolved on 2026-11-09: the split wording, the signal normalization and the concept-vector formula; the decoder, the H5 representation list, mixed effects and the Exp 2 m grid (PLAN updated to the code, D-019); the H3 baseline (T-035, D-018); the missing git commit in run metadata.
 

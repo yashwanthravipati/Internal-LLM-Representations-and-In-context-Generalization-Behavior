@@ -8,7 +8,7 @@ depends_on: [T-031]
 owner: claude
 estimate: M
 tags: [analysis, exp2, milestone, science]
-updated: 2026-10-26
+updated: 2026-11-13
 ---
 
 # T-032 — Layer-wise H2 test: representational shift vs readout selection
@@ -56,4 +56,3 @@ This is the central neuroscience question of Exp 2 (PLAN §2, §6.5):
 - 2026-11-11 (claude): **Label control** (`scripts/run_exp2_h2_label_control.py`, tests in `tests/test_robustness.py`): `results/20261112-0306_exp2h2label_qwen3.5-2b-base_label-control`, decision 15–19, 200 + 200 draws. After subtracting, within each group × condition, the mean state of prompts with the same predicted label: ΔSNR_cued +0.0371 [−0.0111, 0.0660], perm p 0.005 (null 95th percentile 0.027); ΔSNR_uncued +0.0137 [−0.0228, 0.0486], p 0.16; selectivity +0.0235 [−0.0343, 0.0575], p 0.11. Raw for comparison: +0.0336 (p 0.005), +0.0175 (p 0.005), +0.0161 (p 0.01).
   - Label mappings are counterbalanced within each group (both maps × both label sets), so a pure label-*word* code cannot make the cued classes separable; the concern raised in the 2026-11-11 review was partly mistaken for that reason. The residualization confirms the cued effect is not the label word. It cannot separate the cued category from the model's abstract decision ("class-A answer"), which coincide on correct trials. Reported in the midterm as "the decision position carries the cued category as the decision variable, beyond the label word".
   - Bootstrap and permutation disagree for the residualized cued gain (wide CI including 0, permutation at floor); the item bootstrap's duplicate rows interact badly with the per-label centering. Treat the size as uncertain.
-
