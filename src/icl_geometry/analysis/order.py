@@ -98,12 +98,15 @@ def order_adjusted(df: pd.DataFrame, y: str) -> np.ndarray:
 
 
 def pattern_effect(df: pd.DataFrame, m: int, y: str = "correct", n_perm: int = 10000,
-                   seed: int = 0) -> dict:
+                   seed: int = 0, n_boot: int = 2000) -> dict:
     """Mean y when the correct answer continues an alternating or blocked label sequence minus
     when it breaks one, among prompts with m demos per class (the T-026 order effect; D-023 P2).
     One-sided p from a within-task permutation: the continues/breaks labels are shuffled among
-    each task's patterned prompts, so task difficulty is held fixed."""
-    g = df[(df.m == m) & df.pattern_answer.isin(["continues", "breaks"])]
+    each task's patterned prompts, so task difficulty is held fixed. 95% CI from the category
+    bootstrap (prompts share categories; `exp1.category_resamples`)."""
+    from icl_geometry.analysis.exp1 import category_resamples
+
+    g = df[(df.m == m) & df.pattern_answer.isin(["continues", "breaks"])].reset_index(drop=True)
     v = g[y].to_numpy(dtype=float)
     lab = (g.pattern_answer == "continues").to_numpy()
     gid = g.groupby(["a", "b", "m"]).ngroup().to_numpy()
@@ -120,9 +123,16 @@ def pattern_effect(df: pd.DataFrame, m: int, y: str = "correct", n_perm: int = 1
         shuffled = np.lexsort((rng.random(len(v)), gid))  # task by task, random within task
         perm[grouped] = lab[shuffled]
         null[i] = diff(perm)
+    boots = []
+    for idx in category_resamples(g, n_boot, seed):
+        lb = lab[idx]
+        if lb.any() and (~lb).any():
+            boots.append(v[idx][lb].mean() - v[idx][~lb].mean())
+    lo, hi = (np.percentile(boots, [2.5, 97.5]) if len(boots) >= 20 else (np.nan, np.nan))
     return {"m": m, "difference": float(obs), "n": len(g),
             "p_one_sided": float((1 + (null >= obs).sum()) / (n_perm + 1)),
-            "null_95pct": float(np.percentile(null, 95))}
+            "null_95pct": float(np.percentile(null, 95)), "ci95": [float(lo), float(hi)],
+            "n_perm": n_perm, "n_boot": len(boots)}
 
 
 def accuracy_table(df: pd.DataFrame, by: list[str], y: str = "correct") -> pd.DataFrame:

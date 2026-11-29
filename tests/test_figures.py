@@ -167,6 +167,43 @@ def runs(tmp_path_factory):
     (d / "summary.json").write_text(json.dumps({"noise_ceiling": {"rho_ceiling": 0.7}}))
     out["lensgeom"] = d
 
+    for design in ("exp2", "exp1-order"):
+        d = _run(root, f"patching_{design}")
+        if design == "exp2":
+            conds = [("item <- shuffled", "query_item", 5, 14), ("decision <- other cue",
+                                                                  "decision", 15, 19)]
+        else:
+            conds = [(f"{p} state {s}", p, s, s) for p in ("decision", "query_item")
+                     for s in range(1, N_STATES)]
+        pd.DataFrame([{"condition": c, "position": p, "states": f"{a}-{b}", "state": a, "n": 30,
+                       "accuracy": rng.uniform(0, 1), "ci_low": 0.0, "ci_high": 1.0,
+                       "target_accuracy": 0.05, "source_accuracy": 0.6, "change": 0.1,
+                       "recovery": 0.2, "follows_source": rng.uniform(0, 1)}
+                      for c, p, a, b in conds]).to_csv(d / "summary.csv", index=False)
+        (d / "summary.json").write_text(json.dumps({"design": design, "target_accuracy": 0.3,
+                                                    "n_layers": N_STATES - 1}))
+        out["patching" if design == "exp2" else "patching_exp1"] = d
+
+    d = _run(root, "human")
+    pd.DataFrame([{"representation": "llm", "layer": l_, "dim": 32,
+                   "rho_within_m": rng.uniform(0, 0.4)} for l_ in range(N_STATES)] +
+                 [{"representation": "human", "layer": -1, "dim": 66, "rho_within_m": 0.3}]
+                 ).to_csv(d / "comparison.csv", index=False)
+    pd.DataFrame({"layer": range(N_STATES), "rsa_spearman": rng.uniform(0, 0.5, N_STATES)}
+                 ).to_csv(d / "rsa.csv", index=False)
+    (d / "summary.json").write_text(json.dumps({"rho_human": 0.3, "ci_human": [0.2, 0.4],
+                                                "noise_ceiling": {"rho_ceiling": 0.7}}))
+    out["human"] = d
+
+    d = _run(root, "logitmodel")
+    g = pd.DataFrame([{"term": t, "model": mdl, "estimate": rng.normal()}
+                      for mdl in ("with geometry", "order only")
+                      for t in ("Intercept", "snr_z", "alt_continues", "alt_breaks")
+                      if not (mdl == "order only" and t == "snr_z")])
+    g.assign(boot_ci_low=g.estimate - 0.2, boot_ci_high=g.estimate + 0.2).to_csv(
+        d / "coefficients.csv", index=False)
+    out["logitmodel"] = d
+
     d = _run(root, "h3")
     pd.DataFrame([{"predictors": p, "metric": "auroc", "value": 0.6, "ci_low": 0.5,
                    "ci_high": 0.7, "n_fit": 10, "n_eval": 10}
@@ -206,6 +243,8 @@ RUN_KEYS = {"exp1_rho_by_layer": ["exp1"], "exp1_scatter": ["exp1"],
             "exp1_incontext": ["incontext"], "readout_alignment": ["align"],
             "context_geometry": ["ctxgeom"], "exp1_label_readout": ["labels"],
             "exp1_sequence_theory": ["seqtheory"], "exp1_lens_geometry": ["lensgeom"],
+            "patching": ["patching"], "exp1_human_geometry": ["human"],
+            "exp1_logit": ["logitmodel"],
             "theory_vs_prototype_neutral": ["t023"], "h2_profile": ["h2"],
             "h2_by_cue": ["h2"],
             "h3_auroc": ["h3"], "h4_readout": ["jlens", "logit"], "h5_auroc": ["h5"]}
@@ -222,6 +261,11 @@ def test_figure_renders(name, runs, tmp_path):
     assert path.exists() and path.with_suffix(".pdf").exists()
     src = json.loads((tmp_path / f"{name}.source.json").read_text())
     assert all(s["git_commit"] == "abc" for s in src["sources"].values())
+
+
+def test_patching_figure_for_the_exp1_design(runs, tmp_path):
+    fig = mf.patching({"patching": runs["patching_exp1"]})
+    assert fig.axes
 
 
 def test_smoke_figures_are_quarantined(runs, tmp_path):

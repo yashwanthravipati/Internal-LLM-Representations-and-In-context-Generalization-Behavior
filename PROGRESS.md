@@ -1,6 +1,6 @@
 # Progress report
 
-_Last updated 2026-11-29. This page is the current state only. Run IDs: `results/INDEX.md`;
+_Last updated 2026-11-29 (night). This page is the current state only. Run IDs: `results/INDEX.md`;
 history: the tickets' work logs (`python3 scripts/tickets.py list`), `docs/DECISIONS.md` and git._
 
 ## Where things stand
@@ -16,13 +16,13 @@ theory predicts (D-022).**
 
 ## Midterm feedback → work
 
-| Feedback point | Where it is addressed | Status |
+| Feedback point | What answers it | Status (2026-11-29) |
 |---|---|---|
-| Read Kirsanov, Chou, Cho & Chung 2025 (arXiv:2502.08009) | `docs/background/related_work.md` (Exp 1 #3, Exp 2 #1); in-context vs neutral comparison in T-027 | Read (partly, see the note); consistent with our Exp 2 null at the query item |
-| Is the error (39% at m = 2) this high even for easy tasks like animate vs inanimate? | T-026 | **Answered on val:** yes (animate vs inanimate 63% correct at m = 2, 88% at m = 4), and demo order is a main cause |
-| If so, try a larger model | T-051: Qwen3.5-9B-Base, same prompts | Code ready; runs wait for your go |
-| Contextualized representations; nearest-neighbour and other learning rules | T-027 (in-context reps; prototype, exemplar, similarity- and recency-weighted learners) | Needs one GPU rerun of the Exp 1 val prompts with states saved |
-| Focus on explaining the gap; find a better predictor of behavior | T-026 (done on val), T-027, T-046 (J-lens on order conflicts), T-047 (J-space geometry for Exp 1) | Order explains much of the m = 2 gap, not all of it |
+| Read Kirsanov, Chou, Cho & Chung 2025 | Read in full (`docs/background/related_work.md`); its design taken over: no-demo baseline, fixed-context geometry, decoder vs model (T-027) | Code done; consistent with our Exp 2 null at the item |
+| Is the 39% error that high even for easy tasks? | Demo-order analysis (T-026): yes, animate vs inanimate pairs too (63% at m = 2), driven by the demo-label sequence | **Answered on val**; order effect is primary test P2 |
+| If so, try a larger model | Qwen3.5-9B-Base (T-051), plus the instruction-tuned 2B (D-025) | Code and configs ready; weights and lenses verified |
+| Contextualized representations; nearest-neighbour and other learning rules | In-context learners: prototype, exemplar, GCM, recency (T-027) | Code done; runs on the fresh val run |
+| Focus on the gap; find a better predictor of behavior | Order effects (T-026); method A, geometry of J-lens codes (T-047); method B, Sorscher theory + sequence prior (T-028); human THINGS geometry (T-029); causal patching (T-044); clustered logistic model (T-100) | Code done; the winner becomes primary test P6 |
 
 ## Main-model results so far (2026-11-10 to 11-28)
 
@@ -48,22 +48,22 @@ Everything below is Qwen3.5-2B-Base, float32, **validation split only**, and **e
 - **H2 bootstrap intervals are biased upward.** Resampling query items with repeats shrinks within-class spread, which inflates SNR-type statistics. The H2 claims rest on the permutation tests. A bias-corrected interval is T-036, before the test-split H2 run.
 - **Modal thread caps unverified.** `a52a764` should remove the 87-minute first layer profile in the last H2 run; the T-036 rerun is the check.
 
-## Next steps (D-022, most valuable first)
+## Next steps: the run plan (D-022 to D-028; nothing runs without the student's go)
 
-Signed off on 2026-11-29: D-010 (with balanced orders, 32 prompts per task, two label pairs), D-021, D-023 (the confirmatory plan: six primary tests, δ = 25% for the no-shift test, H4/H5 secondary), D-003, and D-025 (the instruction-tuned 2B as a comparison). **No runs until the student says go.**
+Signed off on 2026-11-29: D-010, D-021, D-023 (six primary tests, Holm), D-003, D-024 to D-028. On 2026-11-29 a pre-run code review (`docs/REVIEW_2026-11-29_pre-run.md`) found design and statistics problems; all are fixed in D-028 (crossed order design with 48 prompts per task, no val items in test, twin and category-relabelling nulls, guarded confirmatory runner, P6-B against order alone, clustered logistic model, patching and robustness fixes, streaming caches). Code for every step is tested end to end on a tiny model (`tests/test_pipeline_exp1.py`; 211 tests pass). The full command sequence is `docs/RUNBOOK.md` §4b–§4c.
 
-1. **Item check (T-017):** an independent agent reviews every Exp 1 item and the factual Exp 2 attributes; the student looks only at the flags. Before any main run, since item changes would force reruns.
-2. **Fresh val runs on 2B-Base** (RUNBOOK §4b): Exp 1 main val with the new design (with query, decision and demo states), the fixed-context sets, the no-demo baseline and the lens codes; about 1 hour of A10G, roughly $1–2. Then the analyses: order effects (T-026), learners in context (T-027), decoder vs model, in context vs no demos, J-lens label readout (T-046), methods A and B (D-024).
-3. **Comparison models:** the instruction-tuned 2B (D-025, ~$1) and 9B-Base (T-051; time 500 prompts on H100 and A100 first, then ~$5–10).
-4. **Freeze D-023:** fill in the *from val* values (layers, the chosen predictor for P6) and record the analysis commit; T-036 (bias-corrected H2 intervals) first.
-5. **Test split, once:** Exp 1 and Exp 2 on 2B-Base, the six primary tests with Holm correction, everything else secondary.
-6. Exp 2 order check (T-026); lower priority: H4 copying control, H5 on Exp 2, causal check (T-044).
+0. **Item check (T-017):** an agent reviews every item; you look at the flags. Before any main run. Then commit (test runs must record `dirty: false`).
+1. **GPU preflight in the new Modal workspace `yravipati`** (under $1): neutral cache; 2,000 midterm Exp 1 prompts must reproduce the midterm run (now also writing streamed states); the Exp 2 val run against the midterm; the main val config on 64 prompts.
+2. **2B val runs** (~1 h of A10G, ~$1–2): Exp 1 main val (83,616 prompts, with states, ~30 GB), fixed-context Exp 1 and Exp 2, no-demo, lens codes, the two patching designs.
+3. **Val analyses** (CPU): Exp 1 statistic and layer, prompt level, P2, order effects, in-context learners, decoder vs model, context geometry, J-lens label readout, methods A and B, THINGS geometry, logistic model; the H2 rerun (T-036) as a submitted job, which times one evaluation and gives δ.
+4. **Comparison models:** instruction-tuned 2B (~$1); 9B-Base (time 500 prompts on H100 and A100, then ~$3–8).
+5. **Freeze D-023:** the layers and states, δ, the P6 method; commit.
+6. **Test split, once:** Exp 1 and Exp 2 on 2B-Base, P1–P6 with every choice from val, `run_confirmatory.py` (it refuses non-frozen inputs), then the secondary analyses with val-fixed layers and the io-template check (T-101).
 
 ## Decisions waiting on you
 
 - **Go for the runs** (none started), and the T-017 agent review.
 - **T-026 review:** fold any order statistic beyond P2 into D-023 when it is frozen.
-- **T-034 note:** how the robustness script picks its H2 layer (see the ticket's 2026-11-27 log).
 - **T-006:** background reading notes (yours, open).
 
 How to run anything: `docs/RUNBOOK.md` (model stages on Modal, §0b).

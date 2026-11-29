@@ -211,15 +211,15 @@ Monte Carlo m-shot nearest-prototype classification on the same representations 
 - Report **full layer profiles**, not just the best layer.
 - Fix and log all seeds. Every reported number must trace back to a `results/<run_id>/` directory.
 
-### 6.9 Primary metrics (lightweight pre-registration; **locked 2026-11-09**, D-005; **amended 2026-11-29**, D-023)
+### 6.9 Primary metrics (lightweight pre-registration; **locked 2026-11-09**, D-005; **amended 2026-11-29**, D-023, D-028)
 
-The confirmatory plan for the test split is D-023: six primary tests, Holm–Bonferroni at familywise α = 0.05, everything chosen on the val runs before any test run.
+The confirmatory plan for the test split is D-023: six primary tests, Holm–Bonferroni at familywise α = 0.05 (a missing test counts as p = 1), everything chosen on the val runs before any test run. The nulls keep the dependence structure of each design: categories relabelled for P1, main/random-label twins swapped for P3 (D-028).
 
 1. **Exp 1, H1 (P1):** held-out Spearman ρ between theory-predicted error (neutral reps, layer selected on validation) and LLM soft error across tasks (pair × direction), computed *within* each m and averaged over m, reported next to its split-half noise ceiling (amended by D-016, 2026-11-09; the pooled ρ over m is a reference only).
 2. **Exp 1, demo-order effect (P2):** accuracy when the answer continues vs breaks an alternating or blocked demo-label sequence, at m = 2 (T-026).
 3. **Exp 2, H2 (P3, P4):** at the decision window (states 15–19), ΔSNR_cued − ΔSNR_uncued vs the random-label control > 0; at the query-item window (states 5–14), ΔSNR_cued within ±δ as an equivalence test (D-021, D-023).
 4. **Exp 2, H3 (P5):** held-out incremental AUROC of the per-prompt shift score over the full baseline, for incongruent correctness (D-018).
-5. **New predictor (P6):** the method frozen on val (lens geometry, sequence prior, or both; D-024) against the theory baseline.
+5. **New predictor (P6):** the method frozen on val (lens geometry, sequence prior, or both; D-024) against its baseline: full-state geometry at P1's layer (method A), or demo order alone (method B: does geometry add anything once the order is known? D-028).
 
 Secondary since 2026-11-29 (D-023): Exp 3's H4 (rule-readout AUROC) and H5 (J-space vs full states vs dimension-matched baselines), the in-context learners, decoder vs model, and other models (9B-Base, the instruction-tuned 2B).
 

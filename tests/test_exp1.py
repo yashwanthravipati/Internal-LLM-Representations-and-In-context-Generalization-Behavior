@@ -8,6 +8,7 @@ from scipy.stats import norm
 from icl_geometry.analysis.exp1 import (
     add_m_dummies,
     bootstrap_ci,
+    category_permutation_null,
     fit_snr_gain,
     incremental_r2,
     learning_slopes,
@@ -54,6 +55,34 @@ def test_within_m_detects_a_shared_pair_effect():
     assert np.all(null < rho) and np.percentile(null, 95) < 0.2
     lo, hi = bootstrap_ci(df, lambda d: spearman_within(d, "theory_error", "llm_error"), 200)
     assert lo < rho < hi and lo > 0.6
+
+
+def category_tasks(seed: int, shared: float = 0.0, n_cats=12):
+    """Both variables made of category main effects (u_a + u_b for theory, v_a + v_b for the
+    LLM), independent unless `shared` mixes u into v."""
+    rng = np.random.default_rng(seed)
+    cats = [f"c{i}" for i in range(n_cats)]
+    u = dict(zip(cats, rng.standard_normal(n_cats), strict=True))
+    v = {c: shared * u[c] + (1 - shared) * x
+         for c, x in zip(cats, rng.standard_normal(n_cats), strict=True)}
+    rows = [{"a": a, "b": b, "m": m, "theory_error": u[a] + u[b] + 0.3 * rng.normal(),
+             "llm_error": v[a] + v[b] + 0.3 * rng.normal()}
+            for a in cats for b in cats if a != b for m in (2, 4)]
+    return pd.DataFrame(rows)
+
+
+def test_category_null_is_wider_than_the_task_null_under_category_structure():
+    """Review B2: with category main effects in both variables and no link between them, the
+    task permutation null is too narrow; relabelling categories keeps that structure."""
+    df = category_tasks(seed=0)
+    cat = category_permutation_null(df, "theory_error", "llm_error", n_perm=300)
+    task = permutation_null(df, "theory_error", "llm_error", n_perm=300)
+    assert np.percentile(cat, 95) > 2 * np.percentile(task, 95)
+    # a real shared category effect is still detected
+    df1 = category_tasks(seed=1, shared=0.9)
+    rho = spearman_within(df1, "theory_error", "llm_error")
+    null = category_permutation_null(df1, "theory_error", "llm_error", n_perm=300)
+    assert (np.sum(null >= rho) + 1) / (len(null) + 1) < 0.05
 
 
 def synthetic_prompts(n_demo_sets: int, noise_sd: float, n_cats=8, seed=0):

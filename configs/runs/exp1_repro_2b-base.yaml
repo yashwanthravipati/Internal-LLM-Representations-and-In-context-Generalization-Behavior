@@ -1,0 +1,20 @@
+# Preflight on the GPU: the first 2,000 prompts of the midterm's Exp 1 val set with the current
+# code. scripts/compare_behavior.py checks their behavior (margin, calibration margin, label
+# mass) against the midterm run 20261110-1811 (same model, dtype and GPU type): the scoring code
+# changed since (demo states, logits only at the scored position, calibration prompts run once
+# per context), and this confirms it still gives the same answers. It also caches query,
+# decision and demo-item states, so the streaming writer runs once on a Modal volume before the
+# main runs (review D). A few minutes of A10G; the cache is about 1 GB.
+exp: exp1
+model: Qwen/Qwen3.5-2B-Base
+prompt_set: data/prompts/exp1_prelim_val.jsonl
+desc: repro
+positions: [query_item, decision, demo_items]
+demo_states: "step:2"
+batch_size: 16
+dtype: float32     # D-017
+device: auto
+seed: 0
+limit: 2000
+calibrate: true
+cache_activations: true

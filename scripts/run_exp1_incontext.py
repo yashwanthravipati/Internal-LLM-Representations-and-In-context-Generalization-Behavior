@@ -1,7 +1,8 @@
 """T-027: learners on the representations inside the prompt vs the LLM (EXPLORATORY).
 
     uv run python scripts/run_exp1_incontext.py --run results/<exp1 run with demo states> \
-        [--neutral-prompt-level results/<T-025 run on the same prompts>] [--state-step 2]
+        [--neutral-prompt-level results/<T-025 run on the same prompts>] [--state-step 2] \
+        [--state-from results/<incontext run on val>]
 
 Needs an Exp 1 behavior run that cached `query_item` and `demo_items` (run config positions
 [query_item, decision, demo_items], cache_activations: true). No model is run.
@@ -16,7 +17,13 @@ query's and the demos' states in the prompt (analysis/incontext.py). Then
    margins on the same prompts, for comparison.
 
 The reported state is the one where order + in-context margins predict the LLM margin best out
-of fold, chosen on the same data: every number here is exploratory.
+of fold, chosen on the same data (exploratory), unless `--state` or `--state-from` (an earlier
+run of this script, on val) fixes it: then the state is chosen on other data (D-023 secondary).
+
+Attention-sink check (review A3): in the arrow template the first demo item can sit at token 0,
+Qwen's attention-sink position. With demo positions in the cache (`demo_index.pos`), the report
+gives the learners' within-m rho at the reported state on prompts whose first demo is at token 0
+and on the rest.
 
 Outputs: layer_profile.csv, learners.csv, predictors_cv.csv, prompts.parquet, summary.json,
 REPORT.md and a figure.
@@ -69,6 +76,10 @@ def main() -> None:
     ap.add_argument("--run", required=True, help="Exp 1 behavior run with demo states")
     ap.add_argument("--neutral-prompt-level", default=None, help="T-025 run, same prompts")
     ap.add_argument("--state-step", type=int, default=2, help="every k-th saved demo state")
+    fix = ap.add_mutually_exclusive_group()
+    fix.add_argument("--state", type=int, default=None, help="report this state (from val)")
+    fix.add_argument("--state-from", default=None, help="incontext run on val: report its "
+                     "selected state")
     ap.add_argument("--n-folds", type=int, default=5)
     ap.add_argument("--n-boot", type=int, default=1000)
     ap.add_argument("--desc", default="incontext")
@@ -93,6 +104,20 @@ def main() -> None:
     states = kept[:: args.state_step]
     if kept[-1] not in states:
         states.append(kept[-1])
+    fixed_state = args.state
+    if args.state_from:
+        prev = json.loads((io.REPO_ROOT / args.state_from / "summary.json").read_text())
+        fixed_state = int(prev["selected_state"])
+    if fixed_state is not None:
+        if fixed_state not in kept:
+            raise SystemExit(f"state {fixed_state} was not saved (demo states {kept})")
+        states = [fixed_state]
+    exploratory = fixed_state is None
+    # first demo of the prompt's context at token 0 (attention sink), if positions were saved
+    first_at_sink = None
+    if "pos" in d_index:
+        sink_ctx = set(d_index[(d_index.k == 0) & (d_index.pos == 0)].context)
+        first_at_sink = df.context.isin(sink_ctx).to_numpy()
 
     neutral = None
     if args.neutral_prompt_level:
@@ -135,9 +160,18 @@ def main() -> None:
         r2_base = prediction_scores(y, correct, fixed["base"].to_numpy())["r2"]
         r2_order = prediction_scores(y, correct, fixed["order"].to_numpy())["r2"]
         prof["r2_order"] = r2_order
-        best = int(prof.loc[prof.r2_order_geometry.idxmax(), "state"])
+        best = (fixed_state if fixed_state is not None
+                else int(prof.loc[prof.r2_order_geometry.idxmax(), "state"]))
         mg, pred = by_state[best]
         d = df.join(mg)
+        sink = None
+        if first_at_sink is not None:
+            sink = {"share_first_demo_at_token0": float(first_at_sink.mean())}
+            for name, mask in (("first_demo_at_token0", first_at_sink),
+                               ("first_demo_after_token0", ~first_at_sink)):
+                g = d[mask]
+                sink[name] = {c: (spearman_within_groups(g, c, "margin", "m") if len(g) > 2
+                                  else float("nan")) for c in learners}
 
         # learners' accuracy and agreement with the LLM, by m and pattern answer
         rows = []
@@ -180,7 +214,10 @@ def main() -> None:
         io.write_parquet(d[["prompt_id", "a", "b", "m", "pattern_answer", "margin", "correct",
                             *learners]], run.path("prompts.parquet"))
 
-        summary = {"exploratory": True, "selected_state": best, "n_states": int(n_states),
+        summary = {"exploratory": exploratory, "selected_state": best,
+                   "state_source": ("selected on these data" if exploratory else
+                                    args.state_from or "--state"),
+                   "attention_sink": sink, "n_states": int(n_states),
                    "demo_states": kept, "n_prompts": len(df), "r2_base": r2_base,
                    "r2_order": r2_order, "learners": learners,
                    "r2": cv.set_index("features").r2.to_dict(), "r2_gains": gain_ci}
@@ -190,15 +227,25 @@ def main() -> None:
 
         lines = [
             f"# Experiment 1: learners on in-context states ({cfg.model})", "",
-            "**EXPLORATORY (T-027): the state is chosen on the same data.**", "",
+            ("**EXPLORATORY (T-027): the state is chosen on the same data.**" if exploratory
+             else f"State fixed in advance ({summary['state_source']}); secondary analysis."),
+            "",
             f"Behavior and states: `{args.run}`; {len(df)} prompts; demo states saved: "
-            f"{kept}. Reported state: {best} (best out-of-fold R^2 of order + in-context "
-            "margins for the LLM margin).", "",
+            f"{kept}. Reported state: {best}" + (
+                " (best out-of-fold R^2 of order + in-context margins for the LLM margin)."
+                if exploratory else "."), "",
             "## Predicting the LLM margin (out of fold, folds = category pairs)", "",
             cv.round(3).to_markdown(index=False), "",
             "R^2 gains (category-bootstrap 95% CI): " + "; ".join(
                 f"{k}: {v['gain']:+.3f} [{v['ci95'][0]:+.3f}, {v['ci95'][1]:+.3f}]"
                 for k, v in gain_ci.items()) + ".", "",
+            *([] if sink is None else [
+                "## First demo at token 0 (attention sink)", "",
+                f"{sink['share_first_demo_at_token0']:.1%} of prompts have their first demo "
+                "item at token 0. Within-m rho with the LLM margin, at the reported state:", "",
+                pd.DataFrame({k: sink[k] for k in ("first_demo_at_token0",
+                                                    "first_demo_after_token0")})
+                .round(3).to_markdown(), ""]),
             "## Learners vs the LLM, by m and pattern answer", "",
             learn.round(3).to_markdown(index=False), "",
             "## By state", "", prof.round(3).to_markdown(index=False), "",

@@ -19,6 +19,10 @@ so the decoder cannot learn the order heuristic from its training labels.
 Late decision states carry the model's own answer (PLAN §5), so there the decoder follows the
 model by construction; the question is about the middle layers.
 
+The reported state per position is the one with the best decoder accuracy on these data
+(EXPLORATORY), unless `--states` or `--state-from` (a run of this script on val) fixes it in
+advance; then only those states are computed (review B7; D-023 secondary).
+
 Outputs: profile.csv, scores.parquet, summary.json, REPORT.md and a figure.
 """
 
@@ -52,8 +56,21 @@ def main() -> None:
     ap.add_argument("--train-on", default="all", choices=["all", "other"])
     ap.add_argument("--state-step", type=int, default=2)
     ap.add_argument("--n-folds", type=int, default=5)
+    fix = ap.add_mutually_exclusive_group()
+    fix.add_argument("--states", default=None,
+                     help="position:state,... fixed in advance (from val)")
+    fix.add_argument("--state-from", default=None,
+                     help="run of this script on val: report its best state per position")
     ap.add_argument("--desc", default=None)
     args = ap.parse_args()
+    fixed = None
+    if args.states:
+        fixed = {p: int(v) for p, v in (x.split(":") for x in args.states.split(","))}
+    elif args.state_from:
+        prev = json.loads((io.REPO_ROOT / args.state_from / "summary.json").read_text())
+        fixed = {p: int(b["state"]) for p, b in prev["best_state_by_position"].items()}
+    if fixed is not None and set(args.positions) - set(fixed):
+        raise SystemExit(f"no fixed state for {sorted(set(args.positions) - set(fixed))}")
 
     src = io.REPO_ROOT / args.run
     cfg = io.RunConfig.from_yaml(src / "config.yaml")
@@ -91,7 +108,8 @@ def main() -> None:
             acts, index = io.load_activations(cache, position)
             r = df.prompt_id.map(dict(zip(index.prompt_id, index.row, strict=True))).to_numpy()
             n_states = acts.shape[1]
-            for s in range(0, n_states, args.state_step):
+            for s in (range(0, n_states, args.state_step) if fixed is None
+                      else [fixed[position]]):
                 X = np.asarray(acts[r, s], dtype=np.float32)
                 sc = cv_decoder_scores(X, y, groups, args.decoder, train_mask, args.n_folds)
                 dec = (sc > 0) == y
@@ -115,12 +133,17 @@ def main() -> None:
 
         best = {}
         for position, p in prof[prof.stratum == "all"].groupby("position"):
-            s = int(p.loc[p.decoder_accuracy.idxmax(), "state"])
+            s = (fixed[position] if fixed is not None
+                 else int(p.loc[p.decoder_accuracy.idxmax(), "state"]))
             best[position] = {"state": s, "table": prof[(prof.position == position)
                                                         & (prof.state == s)]
                               .drop(columns=["position", "state", "depth"])
                               .to_dict("records")}
-        summary = {"exploratory": True, "experiment": exp, "decoder": args.decoder,
+        summary = {"exploratory": fixed is None, "state_source": (
+                       "selected on these data" if fixed is None
+                       else args.state_from or "--states"),
+                   "split": sorted(df.split.unique()), "experiment": exp,
+                   "decoder": args.decoder,
                    "train_on": args.train_on, "n_prompts": len(df),
                    "n_states": int(n_states), "best_state_by_position": best}
         run.path("summary.json").write_text(json.dumps(summary, indent=2, default=float))
@@ -128,13 +151,16 @@ def main() -> None:
         apply_style()
         save(readout_alignment({"align": run.dir}), run.path("readout_alignment.png"))
         lines = [f"# Decoder vs model ({exp}, {cfg.model})", "",
-                 "**EXPLORATORY.** Out-of-fold linear decoder of which label is correct, "
+                 ("**EXPLORATORY.** " if fixed is None else
+                  f"States fixed in advance ({summary['state_source']}). ")
+                 + "Out-of-fold linear decoder of which label is correct, "
                  f"`{args.decoder}`, trained on {args.train_on} prompts; source `{args.run}`; "
                  f"{len(df)} prompts. Strata: "
                  + ("m x pattern answer (T-026)." if exp == "exp1"
                     else "condition x congruence."), ""]
         for position, b in best.items():
-            lines += [f"## {position}: best state {b['state']}", "",
+            lines += [f"## {position}: {'best' if fixed is None else 'fixed'} state "
+                      f"{b['state']}", "",
                       pd.DataFrame(b["table"]).round(3).to_markdown(index=False), ""]
         lines += ["Full profile: `profile.csv`.", "", "![alignment](readout_alignment.png)", ""]
         run.path("REPORT.md").write_text("\n".join(lines) + "\n")

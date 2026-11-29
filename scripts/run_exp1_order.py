@@ -35,8 +35,8 @@ from sklearn.metrics import r2_score
 from icl_geometry import io
 from icl_geometry.analysis.exp1 import (
     _merged,
+    category_permutation_null,
     category_resamples,
-    permutation_null,
     spearman,
     spearman_by,
     spearman_within,
@@ -207,7 +207,7 @@ def main() -> None:
         link = []
         for meas, label in ((err, "raw"), (adj, "order-adjusted")):
             lo, hi = rho_ci(tasks, "theory_error", meas, nb)
-            null = permutation_null(tasks, "theory_error", meas, n_perm=args.n_perm)
+            null = category_permutation_null(tasks, "theory_error", meas, n_perm=args.n_perm)
             ceil = split_half_frame(df, meas)
             link.append({"measure": label, "column": meas,
                          "rho": spearman_within(tasks, "theory_error", meas),

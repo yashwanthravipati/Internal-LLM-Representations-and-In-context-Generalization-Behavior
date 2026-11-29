@@ -1,11 +1,13 @@
 # No-demo baseline (T-027): every val item of the Exp 1 and Exp 2 banks alone in the query
-# format ("stork ->"), for the query-item states without demonstrations. Labels are
-# placeholders; only the states are used.
+# format after a neutral prefix ("Next line:\nstork ->", the D-011 arrow carrier, so the item is
+# never token 0), for the query-item states without demonstrations. Labels are placeholders;
+# only the states are used.
 name: nodemo_val
 experiment: nodemo
 split: val
 template: arrow
 min_confidence: high
+min_confidence_by_domain: {animals: medium}   # as exp2_main_val (review A2)
 knowledge: qwen3.5-2b-base   # D-020 filter, same items as the prompt sets
 val_frac: 0.4
 nodemo_banks: [exp1, exp2]

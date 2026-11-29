@@ -6,10 +6,19 @@ random-label control.
 Writes a new results/<run_id>/ with h2_metrics.parquet, H2_REPORT.md and the key figure.
 
 `--windows` gives the layer windows (state indices, inclusive) for the H2 statistics: the
-mean ΔSNR_cued and ΔSNR_cued - ΔSNR_uncued over the window, with a bootstrap CI over query
-items and a permutation test (main / random-label labels shuffled within groups). The default
-windows were fixed from the 2B-Base val run on 2026-11-10 (D-021); on val they are therefore
-exploratory, and they must not be changed for the test run.
+mean ΔSNR_cued and ΔSNR_cued - ΔSNR_uncued over the window, with jackknife CIs over query items
+and a permutation test in which each main prompt and its random-label twin swap labels (review
+B1; `--null group` gives the older within-group shuffle). The default windows were fixed from
+the 2B-Base val run on 2026-11-10 (D-021); on val they are therefore exploratory, and they must
+not be changed for the test run.
+
+`--groups-from <val behavior run>` keeps only the (domain, cued attribute, m) groups that the
+val run has (review B6: the test set adds countries x {coast, continent} at m = 8, which val
+lacks, and P4's margin delta was estimated on the val groups; D-023 uses the val groups).
+
+Cost: one evaluation per bootstrap draw, permutation and query item (jackknife). P3 needs the
+permutation test only at the decision window and P4 only the jackknife at the query-item window,
+so the test run uses `--perm-positions decision --n-boot 0` (RUNBOOK §5).
 """
 
 from __future__ import annotations
@@ -35,8 +44,20 @@ def main() -> None:
     ap.add_argument("--group-by", default="domain,cued_attr,m")
     ap.add_argument("--windows", default="query_item:5-14,decision:15-19",
                     help="position:first-last state index (inclusive), comma-separated (D-021)")
-    ap.add_argument("--n-boot", type=int, default=200)
-    ap.add_argument("--n-perm", type=int, default=200)
+    ap.add_argument("--n-boot", type=int, default=200,
+                    help="item-bootstrap draws (percentile CI, biased upward; comparison only)")
+    ap.add_argument("--n-perm", type=int, default=2000)
+    ap.add_argument("--null", default="twin", choices=["twin", "group"],
+                    help="permutation null: swap within main/random-label twins (default) or "
+                    "shuffle within groups")
+    ap.add_argument("--perm-positions", default="query_item,decision",
+                    help="window positions that get the permutation test")
+    ap.add_argument("--equivalence-delta", type=float, default=None,
+                    help="margin for the query-item equivalence test (D-023 P4: 0.0085)")
+    ap.add_argument("--groups-from", default=None,
+                    help="behavior run (val): keep only the groups its prompt set has")
+    ap.add_argument("--no-jackknife", action="store_true",
+                    help="skip the jackknife intervals (one evaluation per query item; T-036)")
     ap.add_argument("--n-jobs", type=int, default=len(os.sched_getaffinity(0))
                     if hasattr(os, "sched_getaffinity") else -1,
                     help="parallel workers for the window statistics (default: usable CPUs)")
@@ -56,11 +77,21 @@ def main() -> None:
     beh = pd.read_parquet(src / "behavior.parquet")
     cache = io.REPO_ROOT / meta_run["activation_cache"]
     group_cols = tuple(args.group_by.split(","))
+    keep_groups = None
+    if args.groups_from:
+        gcfg = io.RunConfig.from_yaml(io.REPO_ROOT / args.groups_from / "config.yaml")
+        gp = pd.DataFrame(io.read_jsonl(io.REPO_ROOT / gcfg.prompt_set))
+        gp = gp[gp.condition.isin(["main", "random_label"])]
+        keep_groups = set(gp[list(group_cols)].itertuples(index=False, name=None))
 
     out_cfg = io.RunConfig(exp="exp2h2", model=cfg.model, prompt_set=cfg.prompt_set,
                            desc="h2", extra={"source_run": args.run, "group_by": group_cols,
                                              "windows": windows, "n_boot": args.n_boot,
-                                             "n_perm": args.n_perm})
+                                             "n_perm": args.n_perm, "null": args.null,
+                                             "perm_positions": args.perm_positions,
+                                             "equivalence_delta": args.equivalence_delta,
+                                             "groups_from": args.groups_from,
+                                             "jackknife": not args.no_jackknife})
     with io.Run(out_cfg) as run:
         frames, wstats = [], []
         for position in ("query_item", "decision"):
@@ -68,6 +99,12 @@ def main() -> None:
             meta = index.merge(prompts, on="prompt_id").merge(beh, on="prompt_id")
             meta = meta.sort_values("row").reset_index(drop=True)
             assert (meta.row.to_numpy() == np.arange(len(meta))).all()
+            if keep_groups is not None:
+                sel = np.array([t in keep_groups for t in
+                                meta[list(group_cols)].itertuples(index=False, name=None)])
+                print(f"{position}: keeping {sel.sum()} of {len(sel)} prompts in the "
+                      f"{len(keep_groups)} groups of {args.groups_from}", flush=True)
+                acts, meta = acts[np.flatnonzero(sel)], meta[sel].reset_index(drop=True)
             layers = list(range(0, acts.shape[1], args.layer_step))
             t0 = time.time()
             prof = layer_profile(acts, meta, layers, group_cols)
@@ -77,8 +114,13 @@ def main() -> None:
             if position in windows:
                 Xs = [np.asarray(acts[:, layer], dtype=np.float64) for layer in windows[position]]
                 t0 = time.time()
-                w = h2_window(Xs, meta, args.n_boot, args.n_perm, group_cols=group_cols,
-                              n_jobs=args.n_jobs, verbose=True)
+                n_perm = args.n_perm if position in args.perm_positions.split(",") else 0
+                w = h2_window(Xs, meta, args.n_boot, n_perm, group_cols=group_cols,
+                              n_jobs=args.n_jobs, verbose=True,
+                              jackknife=not args.no_jackknife,
+                              equivalence_delta=(args.equivalence_delta
+                                                 if position == "query_item" else None),
+                              null=args.null)
                 print(f"{position} window: {time.time() - t0:.0f} s", flush=True)
                 w.insert(0, "layers", f"{windows[position][0]}-{windows[position][-1]}")
                 w.insert(0, "position", position)
@@ -133,10 +175,17 @@ def main() -> None:
                 "## Layer windows (D-021)", "",
                 "`h2_delta_snr_cued`: ΔSNR_cued vs the random-label control, mean over the "
                 "window's layers and over groups. `h2_selectivity`: ΔSNR_cued - ΔSNR_uncued. "
-                f"95% CI: bootstrap over query items ({args.n_boot} draws). `perm_p`: "
-                f"one-sided, main / random-label labels shuffled within groups ({args.n_perm} "
-                "shuffles); `null_95` is the null's 95th percentile. The windows were fixed "
-                "from the 2B-Base val run, so on val these numbers are exploratory.", "",
+                "`jack_ci_*`: jackknife 95% CI over query items, the reported interval (T-036; "
+                "conservative); `jack90_ci_*`: the 90% version, which must sit inside +/- delta "
+                "for P4. `ci_*`: item-bootstrap percentile CI, biased upward for these "
+                f"statistics, for comparison ({args.n_boot} draws). `tost_p`: equivalence of "
+                "the query-item ΔSNR_cued within +/- delta (D-023 P4). `perm_p`: one-sided, "
+                + ("each main prompt and its random-label twin swap labels with probability 1/2"
+                   if args.null == "twin" else
+                   "main / random-label labels shuffled within groups")
+                + f" ({args.n_perm} draws, at {args.perm_positions}); `null_95` is the null's "
+                "95th percentile. The windows were fixed from the 2B-Base val run, so on val "
+                "these numbers are exploratory.", "",
                 wstats.round(4).to_markdown(index=False), ""]
         lines += ["## Mean over groups", "", summ.to_markdown(), ""]
         for dom, g in df.groupby("domain"):

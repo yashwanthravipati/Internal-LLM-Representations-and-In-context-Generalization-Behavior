@@ -10,6 +10,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 from dataclasses import asdict, dataclass, field
 from importlib import metadata as importlib_metadata
 from pathlib import Path
@@ -21,9 +22,12 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RESULTS_DIR = REPO_ROOT / "results"
-# `git status` pathspec for the dirty flag: everything except run outputs, so a report pulled
-# from an earlier run doesn't mark the code of the next run as dirty.
-CODE_PATHSPEC = (".", ":(exclude)results")
+# `git status` pathspecs for the dirty flag: what a run executes or reads (review A6), so a ticket
+# edit or a report pulled from an earlier run doesn't mark the next run as dirty. Untracked files
+# count in the code paths (a new module changes the code) but not in data/items, where runs write
+# derived tables (knowledge_<model>.parquet, token_info_<model>.parquet).
+CODE_PATHSPEC = ("src", "scripts", "configs", "pyproject.toml", "uv.lock")
+DATA_PATHSPEC = ("data/items",)
 CACHE_DIR = REPO_ROOT / "data" / "cache"
 
 
@@ -101,9 +105,17 @@ def git_state() -> dict[str, Any]:
         dirty = os.environ.get("ICL_GIT_DIRTY", "")
         return {"commit": os.environ["ICL_GIT_COMMIT"] or None,
                 "dirty": bool(int(dirty)) if dirty else None}
+    return local_git_state()
+
+
+def local_git_state() -> dict[str, Any]:
+    """Commit and dirty flag of the working tree at REPO_ROOT (see CODE_PATHSPEC)."""
     commit = _git("rev-parse", "HEAD")
-    status = _git("status", "--porcelain", "--", *CODE_PATHSPEC)
-    return {"commit": commit, "dirty": bool(status) if status is not None else None}
+    code = _git("status", "--porcelain", "--", *CODE_PATHSPEC)
+    data = _git("status", "--porcelain", "--untracked-files=no", "--", *DATA_PATHSPEC)
+    if code is None or data is None:
+        return {"commit": commit, "dirty": None}
+    return {"commit": commit, "dirty": bool(code or data)}
 
 
 def package_versions(names: tuple[str, ...] = (
@@ -167,6 +179,9 @@ class Run:
 
     def __exit__(self, exc_type, exc, tb) -> None:
         self.metadata["end"] = dt.datetime.now().isoformat(timespec="seconds")
+        loading = sys.modules.get("icl_geometry.models.loading")
+        if loading is not None and loading.LOADED_REVISIONS:  # HF commit of each loaded model
+            self.metadata["model_revisions"] = dict(loading.LOADED_REVISIONS)
         self.metadata["status"] = "failed" if exc_type else "ok"
         if exc_type:
             self.metadata["error"] = repr(exc)
@@ -235,7 +250,9 @@ class ActivationWriter:
     plus `<dir>/index.parquet` (row -> prompt_id).
 
     Everything is written into `<dir>.partial/` and renamed on `close()`, so an interrupted
-    run never leaves a cache that looks complete.
+    run never leaves a cache that looks complete. `allocate` hands the memmaps to the forward
+    pass (`behavior.scoring.run_forward`), which then writes states batch by batch instead of
+    holding them all in memory.
     """
 
     def __init__(
@@ -262,29 +279,50 @@ class ActivationWriter:
             for pos in positions
         }
         self.written = np.zeros(len(prompt_ids), dtype=bool)
+        self.demo_array: np.ndarray | None = None
 
     def write(self, rows: np.ndarray | list[int], position: str, values: np.ndarray) -> None:
         """values: [len(rows), n_states, d_model]."""
-        self.arrays[position][rows] = values.astype(np.float16)
+        self.arrays[position][rows] = values.astype(np.float16, copy=False)
         self.written[rows] = True
 
-    def write_demo_states(self, states: np.ndarray, index: pd.DataFrame,
+    def allocate(self, position: str, shape: tuple[int, ...]) -> np.ndarray:
+        """The memmap a forward pass fills directly: a per-prompt position (every row counts as
+        written, since the caller fills them all or fails before `close`), or `demo_items`
+        (finish with `write_demo_states(None, ...)`)."""
+        if position == "demo_items":
+            self.demo_array = np.lib.format.open_memmap(
+                self.tmp_dir / "demo_items.npy", mode="w+", dtype=np.float16, shape=shape)
+            return self.demo_array
+        if tuple(shape) != self.shape:
+            raise ValueError(f"{position}: shape {shape} != {self.shape}")
+        self.written[:] = True
+        return self.arrays[position]
+
+    def write_demo_states(self, states: np.ndarray | None, index: pd.DataFrame,
                           contexts: pd.DataFrame, state_indices: list[int]) -> None:
         """Demo-item states stored once per demo context (`behavior.scoring.DemoStates`):
-        demo_items.npy [n_rows, n_saved_states, d], demo_index.parquet (row, context, k, item,
-        label), demo_contexts.parquet (prompt_id, context), demo_states.json (saved states)."""
-        np.save(self.tmp_dir / "demo_items.npy", states.astype(np.float16, copy=False))
+        demo_items.npy [n_rows, n_saved_states, d], demo_index.parquet (row, context, k, pos,
+        item, label), demo_contexts.parquet (prompt_id, context), demo_states.json (saved states).
+        `states` is the array to save, or the memmap from `allocate` (pass it or None)."""
+        if states is None or states is self.demo_array:
+            if self.demo_array is None:
+                raise ValueError("no demo_items array was allocated")
+            self.demo_array.flush()
+        else:
+            np.save(self.tmp_dir / "demo_items.npy", states.astype(np.float16, copy=False))
         write_parquet(index, self.tmp_dir / "demo_index.parquet")
         write_parquet(contexts, self.tmp_dir / "demo_contexts.parquet")
         (self.tmp_dir / "demo_states.json").write_text(json.dumps(list(map(int, state_indices))))
 
     def close(self) -> Path:
-        missing = int((~self.written).sum())
+        missing = int((~self.written).sum()) if self.arrays else 0
         if missing:
             raise RuntimeError(f"{missing} rows were never written; refusing to finalize")
         for arr in self.arrays.values():
             arr.flush()
         self.arrays.clear()
+        self.demo_array = None
         write_parquet(
             pd.DataFrame({"row": np.arange(len(self.prompt_ids)), "prompt_id": self.prompt_ids}),
             self.tmp_dir / "index.parquet",

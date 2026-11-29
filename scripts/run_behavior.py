@@ -8,7 +8,10 @@ false), `limit` (first N prompts, for smoke runs), `demo_states` (which states t
 `demo_items` position: "all" (default), "step:k" = every k-th state plus the last, or a list).
 
 Outputs: results/<run_id>/behavior.parquet, summary.json; activations (if requested) in
-data/cache/<model>/<prompt_set_hash>/ with the hash recorded in metadata.json.
+data/cache/<model>/<prompt_set_hash>/ with the hash recorded in metadata.json. States stream to
+the cache's memmaps during the forward pass, so memory does not grow with the prompt count. An
+existing cache is checked before the model runs: if it has every requested file (and the same
+saved demo states) the run scores behavior only; if not, it stops.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from pathlib import Path
 
 from icl_geometry import io
 from icl_geometry.behavior.scoring import score_records
@@ -33,11 +37,31 @@ def demo_state_indices(spec, n_states: int) -> list[int] | None:
     return sorted(int(s) for s in spec)
 
 
+def cache_matches(out: Path, positions: tuple[str, ...], demo_idx: list[int] | None,
+                  n_states: int) -> bool:
+    """Whether an existing cache has every requested file and the same saved demo states."""
+    need = [f"{p}.npy" for p in positions if p != "demo_items"] + ["index.parquet"]
+    if "demo_items" in positions:
+        need += ["demo_items.npy", "demo_index.parquet", "demo_contexts.parquet",
+                 "demo_states.json"]
+    if not all((out / f).exists() for f in need):
+        return False
+    if "demo_items" in positions:
+        saved = json.loads((out / "demo_states.json").read_text())
+        return saved == (list(range(n_states)) if demo_idx is None else demo_idx)
+    return True
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True)
+    ap.add_argument("--limit", type=int, default=None,
+                    help="first N prompts only, overriding the config (smoke runs)")
     args = ap.parse_args()
     cfg = io.RunConfig.from_yaml(args.config)
+    if args.limit:
+        cfg.extra["limit"] = args.limit
+        cfg.desc += f"-limit{args.limit}"
     seed_everything(cfg.seed)
     records = io.read_jsonl(io.REPO_ROOT / cfg.prompt_set)
     if cfg.extra.get("limit"):
@@ -51,29 +75,40 @@ def main() -> None:
         run.metadata["n_prompts"] = len(records)
         t0 = time.time()
         lm = load_model(cfg.model, cfg.dtype, cfg.device)
-        demo_idx = demo_state_indices(cfg.extra.get("demo_states"), lm.n_layers + 1)
+        n_states = lm.n_layers + 1
+        demo_idx = demo_state_indices(cfg.extra.get("demo_states"), n_states)
+        out = io.activation_dir(cfg.model, set_hash)
+        writer = None
+        if cache and out.exists():
+            if not cache_matches(out, positions, demo_idx, n_states):
+                raise SystemExit(f"activation cache {out} exists but lacks some requested "
+                                 "positions or saved demo states; move it aside first")
+            print("activation cache exists and matches; scoring behavior only:", out)
+            positions = ()
+        elif cache:
+            per_prompt = [p for p in positions if p != "demo_items"]
+            writer = io.ActivationWriter(out, [r["prompt_id"] for r in records], per_prompt,
+                                         n_states, lm.d_model)
+        overflow: dict[str, int] = {}
         df, states = score_records(lm, records, cfg.batch_size,
                                    calibrate=cfg.extra.get("calibrate", True),
                                    positions=positions, progress=True,
-                                   demo_state_idx=demo_idx)
+                                   demo_state_idx=demo_idx,
+                                   allocate=writer.allocate if writer else None,
+                                   overflow=overflow)
         run.metadata["forward_seconds"] = round(time.time() - t0, 1)
         io.write_parquet(df, run.path("behavior.parquet"))
+        if writer is not None:
+            run.metadata["fp16_overflow"] = overflow  # states stored as +-inf, per position
+            if overflow:
+                print("WARNING: states outside the float16 range (stored as inf):", overflow)
+            if "demo_items" in positions:
+                d = states["demo_items"]
+                writer.write_demo_states(d.states, d.index, d.contexts, d.state_indices)
+                run.metadata["demo_contexts"] = int(d.index.context.nunique())
+            writer.close()
         if cache:
-            out = io.activation_dir(cfg.model, set_hash)
-            if out.exists():
-                print("activation cache exists, not overwriting:", out)
-            else:
-                per_prompt = [p for p in positions if p != "demo_items"]
-                w = io.ActivationWriter(out, list(df.prompt_id), per_prompt,
-                                        lm.n_layers + 1, lm.d_model)
-                for p in per_prompt:
-                    w.write(list(range(len(df))), p, states[p])
-                if "demo_items" in positions:
-                    d = states["demo_items"]
-                    w.write_demo_states(d.states, d.index, d.contexts, d.state_indices)
-                    run.metadata["demo_contexts"] = int(d.index.context.nunique())
-                w.close()
-            run.metadata["activation_cache"] = str(out.relative_to(io.REPO_ROOT))
+            run.metadata["activation_cache"] = io.rel_path(out)
         summary = {
             "n": len(df),
             "accuracy": float(df.correct.mean()),

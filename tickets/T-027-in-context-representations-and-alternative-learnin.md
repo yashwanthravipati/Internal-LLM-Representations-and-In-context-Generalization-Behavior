@@ -8,7 +8,7 @@ depends_on: [T-026]
 owner: claude
 estimate: L
 tags: [analysis, exp1, feedback, model-run]
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # T-027 — In-context representations and alternative learning rules for Exp 1
@@ -41,3 +41,5 @@ Midterm feedback (D-022): predict behavior from contextualized representations a
   - **Learners and decoders:** `analysis/incontext.py` (prototype, nearest exemplar, GCM, recency-weighted prototype on in-context states; out-of-fold prototype/ridge decoders; two-class geometry), `geometry/capacity.py` (simulated manifold capacity; matches Cover's theorem: critical dimension 14.1 vs 14 exactly), with tests.
   - **Scripts:** `run_exp1_incontext.py` (learners in context vs neutral, predicting the LLM margin with T-026's CV), `run_readout_alignment.py` (decoder vs model by stratum; `--train-on other`), `run_context_geometry.py` (in context vs no demos, per fixed context; Exp 2 main vs random label), figures in `make_figures.py`; end-to-end smoke tests on the tiny model (`tests/test_new_scripts.py`).
   - **Run configs (not launched):** `configs/runs/exp1_states_val_2b-base.yaml` (~14 GB cache), `exp1_fixedctx_val_2b-base.yaml`, `exp2_fixedctx_val_2b-base.yaml`, `nodemo_val_2b-base.yaml`; RUNBOOK §4b has the order. The Modal GPU container now requests 48 GB host memory for the states run.
+- 2026-11-29 (claude): `exp1_states_val_2b-base.yaml` removed: the main val run of the D-010 design (`exp1_main_val_2b-base.yaml`) now saves query, decision and demo-item states (demo states every 2nd layer) and is the input of these analyses; a 2,000-prompt reproduction run (`exp1_repro_2b-base.yaml`, compared with `scripts/compare_behavior.py`) checks the changed scoring code against the midterm run.
+- 2026-11-29 (claude): Pre-run review fixes (D-028): no-demo prompts get the D-011 prefix ("Next line:\n{item} ->"), so no query sits at token 0 (A3); `demo_index.parquet` stores each demo's token position and the in-context report splits prompts by whether the first demo is at token 0; `--state`/`--state-from` fix the state from val on test (B7); readout alignment gets `--states`/`--state-from`. No runs.

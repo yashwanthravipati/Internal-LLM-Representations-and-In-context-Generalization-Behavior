@@ -39,9 +39,13 @@ def layer_reps(states, row_of: dict[str, int], items: list[str], layer: int) -> 
     return np.asarray(states[rows, :, layer], dtype=np.float64).mean(1)
 
 
-def _unit_margin(x: np.ndarray, pa: np.ndarray, pb: np.ndarray) -> np.ndarray:
+def _unit_margin(x: np.ndarray, pa: np.ndarray, pb: np.ndarray,
+                 eps: float = 1e-12) -> np.ndarray:
+    """Position of x along pb -> pa, scaled so the prototypes sit at -1/2 and +1/2. Coinciding
+    prototypes (possible with sparse codes) give 0, not NaN (review C5)."""
     diff = pa - pb
-    return np.einsum("nd,nd->n", x - (pa + pb) / 2, diff) / np.einsum("nd,nd->n", diff, diff)
+    return np.einsum("nd,nd->n", x - (pa + pb) / 2, diff) / (np.einsum("nd,nd->n", diff, diff)
+                                                             + eps)
 
 
 def prompt_margins(df: pd.DataFrame, R: np.ndarray, pos: dict[str, int],

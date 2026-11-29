@@ -18,6 +18,13 @@ Procedure (PLAN §6.4, §6.6, §6.9 item 2):
    count. None of these uses in-context activations. The gain over label bias + m alone is
    reported next to it. Circular upper reference (reported separately): projection of the
    last-layer `decision` state on its own cued axis.
+
+Cross-fitting (review C5; default since 2026-11-29): test rows get features from axes fit on
+all val rows, but a val row's feature from axes fit on all val rows includes the row's own item
+(in sample), so the logistic models would train on features that are distributed differently
+from the ones they are scored on. Val rows therefore get their features out of fold: axes fit
+on the val rows of the other folds (GroupKFold over query items). `--no-cross-fit` gives the
+earlier in-sample features. P5's p = (1 + #{bootstrap gains <= 0}) / (1 + n_boot).
 """
 
 from __future__ import annotations
@@ -28,6 +35,7 @@ import json
 import numpy as np
 import pandas as pd
 from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import GroupKFold
 
 from icl_geometry import io
 from icl_geometry.analysis.exp2 import (
@@ -37,9 +45,23 @@ from icl_geometry.analysis.exp2 import (
     neutral_lookup,
     neutral_matrix,
     shift_feature,
+    shift_feature_from,
 )
 from icl_geometry.analysis.prediction import evaluate, incremental
 from icl_geometry.plotting import INK_MUTED, SERIES, apply_style, plt, save
+
+
+def cross_fit(feature, both: pd.DataFrame, fit_mask: np.ndarray, n_folds: int) -> np.ndarray:
+    """`feature(fit_mask) -> values for every row`, with the fit rows themselves scored out of
+    fold (folds = query items) and the other rows scored with axes from all fit rows."""
+    out = np.asarray(feature(fit_mask), dtype=float).copy()
+    idx = np.flatnonzero(fit_mask)
+    groups = both.query_item.to_numpy()[idx]
+    for tr, te in GroupKFold(n_splits=n_folds).split(idx, groups=groups):
+        fm = np.zeros(len(both), bool)
+        fm[idx[tr]] = True
+        out[idx[te]] = np.asarray(feature(fm), dtype=float)[idx[te]]
+    return out
 
 
 def main() -> None:
@@ -47,7 +69,10 @@ def main() -> None:
     ap.add_argument("--val-run", required=True)
     ap.add_argument("--test-run", required=True)
     ap.add_argument("--layer", type=int, default=None, help="skip selection, use this layer")
-    ap.add_argument("--n-boot", type=int, default=1000)
+    ap.add_argument("--n-boot", type=int, default=2000)
+    ap.add_argument("--n-folds", type=int, default=5, help="cross-fitting folds on val")
+    ap.add_argument("--no-cross-fit", action="store_true",
+                    help="val features in sample (the pre-2026-11-29 procedure)")
     args = ap.parse_args()
     cfg_v, dv, av = load_run(args.val_run)
     cfg_t, dt, at = load_run(args.test_run)
@@ -77,15 +102,22 @@ def main() -> None:
         acts_q = np.concatenate([av["query_item"], at["query_item"]])
         acts_d = np.concatenate([av["decision"], at["decision"]])
         fit_mask = (both.split == "val").to_numpy()
-        both["shift_score"] = shift_feature(both, acts_q, neutral, row_of, layer, fit_mask)
-        both["circular_decision_proj"] = shift_feature(both, acts_d, neutral, row_of,
-                                                       n_states - 1, fit_mask)
+
+        def feat(fn):
+            if args.no_cross_fit:
+                return fn(fit_mask)
+            return cross_fit(fn, both, fit_mask, args.n_folds)
+
+        nm, nm0, nml = (neutral_matrix(both, neutral, row_of, layer),
+                        neutral_matrix(both, neutral, row_of, 0),
+                        neutral_matrix(both, neutral, row_of, n_states - 1))
+        xq, xd = acts_q[:, layer].astype(np.float64), acts_d[:, n_states - 1].astype(np.float64)
+        both["shift_score"] = feat(lambda fm: shift_feature_from(both, xq, nm, fm))
+        both["circular_decision_proj"] = feat(lambda fm: shift_feature_from(both, xd, nml, fm))
         both["label_bias"] = both.get("cf_margin", 0.0)
         both["m_f"] = both.m.astype(float)
-        both["neutral_proj"] = neutral_feature_from(
-            both, neutral_matrix(both, neutral, row_of, layer), fit_mask)
-        both["neutral_proj_l0"] = neutral_feature_from(
-            both, neutral_matrix(both, neutral, row_of, 0), fit_mask)
+        both["neutral_proj"] = feat(lambda fm: neutral_feature_from(both, nm, fm))
+        both["neutral_proj_l0"] = feat(lambda fm: neutral_feature_from(both, nm0, fm))
         both = both.join(item_baselines(both, cfg_v.model))
         data = both[(both.condition == "main") & ~both.congruent].copy()
         data["correct"] = data.correct.astype(int)
@@ -104,7 +136,9 @@ def main() -> None:
         io.write_parquet(both.drop(columns=["demos"]), run.path("features.parquet"))
         prof.to_csv(run.path("layer_profile_val.csv"), index=False)
         res.to_csv(run.path("h3_results.csv"), index=False)
-        summary = {"selected_layer": layer, "incremental_shift": inc,
+        summary = {"selected_layer": layer, "cross_fit": not args.no_cross_fit,
+                   "val_run": args.val_run, "test_run": args.test_run,
+                   "incremental_shift": inc,
                    "incremental_shift_baseline": full,
                    "incremental_shift_over_bias_m": inc_bias_m,
                    "results": res.to_dict("records")}

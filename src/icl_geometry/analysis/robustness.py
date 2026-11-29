@@ -5,9 +5,12 @@ variable at a time) and under alternative analysis choices, and classifies each 
 
 * Claims (each a number with a null value and a direction):
   - `h2_delta_snr_cued`: mean over (domain, cued attribute, m) groups of
-    SNR_cued(main) - SNR_cued(random-label control) at one layer (null 0).
-  - `h2_selectivity`: the same for (ΔSNR_cued - ΔSNR_uncued): the shift is specific to the
-    cued attribute (null 0).
+    SNR_cued(main) - SNR_cued(random-label control), averaged over the D-021 query-item window
+    (null 0; P4's quantity).
+  - `h2_selectivity`: the same for (ΔSNR_cued - ΔSNR_uncued) at the query-item window: the
+    shift is specific to the cued attribute (null 0).
+  - `h2_decision_selectivity`: ΔSNR_cued - ΔSNR_uncued over the D-021 decision window (null
+    0; P3's quantity, review C3).
   - `h3_shift_auroc`: test AUROC of the raw shift score for correctness on incongruent
     main-condition queries (null 0.5). The score's direction is fixed in advance (positive =
     toward the item's cued class), so no model is fitted.
@@ -15,8 +18,10 @@ variable at a time) and under alternative analysis choices, and classifies each 
   that occur in the prompts; alternative neutral representations (D-011: single carriers
   instead of the carrier mean); alternative representation transforms (D-012: drop the top-5
   dimensions by mean |activation|, per-dimension standardization).
-* CIs: 95% percentile bootstrap over query items (items are the unit that repeats across
-  prompts, as in `analysis.prediction`).
+* CIs over query items (items are the unit that repeats across prompts): for the H2 claims the
+  95% jackknife CI (D-027; the item bootstrap is biased upward for SNR statistics), leaving out
+  one of `n_blocks` random blocks of items at a time (a grouped jackknife, to bound the cost);
+  for H3 the 95% percentile item bootstrap.
 
 Cell rules (`classify_cell`):
 * `n/a`: estimate or CI not finite, or fewer than `min_n` prompts in the subset.
@@ -41,11 +46,13 @@ from joblib import Parallel, delayed, effective_n_jobs
 from sklearn.metrics import roc_auc_score
 
 from icl_geometry.analysis.exp2 import attr_values, shift_feature_from
+from icl_geometry.analysis.intervals import jackknife_se, tost_p
 from icl_geometry.analysis.prediction import _group_bootstrap
 from icl_geometry.geometry.shift import snr_partition
 
 VARIATION_COLUMNS = ("label_set", "label_map", "order", "template_id", "m")
-CLAIMS = {"h2_delta_snr_cued": 0.0, "h2_selectivity": 0.0, "h3_shift_auroc": 0.5}
+CLAIMS = {"h2_delta_snr_cued": 0.0, "h2_selectivity": 0.0, "h2_decision_selectivity": 0.0,
+          "h3_shift_auroc": 0.5}
 MIN_GROUP = 8  # prompts per condition per group, as in analysis.exp2.layer_profile
 
 
@@ -104,21 +111,71 @@ def h2_claims(X: np.ndarray, meta: pd.DataFrame,
             "h2_selectivity": float(np.mean(sel)) if sel else nan, "n_groups": len(cued)}
 
 
-def delta_snr_permutation_null(X: np.ndarray, meta: pd.DataFrame, n_perm: int = 200,
-                               seed: int = 0, group_cols=("domain", "cued_attr", "m")
-                               ) -> np.ndarray:
-    """Null distribution of `h2_claims(...)['h2_delta_snr_cued']`: main / random_label
-    condition labels shuffled within each group (keeps group sizes and items)."""
+# Columns that identify a main prompt's random-label twin: the same query and demo items in the
+# same order, differing only in the demo labels (prompts.generate_exp2).
+TWIN_COLS = ("domain", "cued_attr", "m", "label_set", "label_map", "demo_set", "order",
+             "query_item")
+
+
+def twin_pairs(meta: pd.DataFrame) -> np.ndarray:
+    """[n_pairs, 2] positional rows (main, random_label) of twin prompts (TWIN_COLS that are
+    present). Rows without a twin are left out. Raises if a key holds two prompts of one
+    condition, i.e. the columns do not identify twins."""
+    cols = [c for c in TWIN_COLS if c in meta]
+    d = pd.DataFrame({"key": meta.groupby(cols, sort=False, dropna=False).ngroup().to_numpy(),
+                      "cond": meta.condition.to_numpy(), "pos": np.arange(len(meta))})
+    d = d[d.cond.isin(["main", "random_label"])]
+    if d.duplicated(["key", "cond"]).any():
+        raise ValueError(f"{cols} do not identify main/random-label twins")
+    w = d.pivot(index="key", columns="cond", values="pos").dropna()
+    if not {"main", "random_label"} <= set(w.columns):
+        return np.empty((0, 2), dtype=int)
+    return w[["main", "random_label"]].to_numpy(dtype=int)
+
+
+def _permuted_conditions(cond: np.ndarray, rng: np.random.Generator, null: str,
+                         groups: list[np.ndarray], pairs: np.ndarray | None) -> np.ndarray:
+    """One draw of the condition labels under the null. `twin` (review B1): each twin pair
+    swaps its main and random-label labels with probability 1/2, so item, demo and order effects
+    stay paired as in the observed statistic. `group`: labels shuffled within each group (the
+    pre-2026-11-29 null, which ignores the pairing and is too wide)."""
+    c = cond.copy()
+    if null == "twin":
+        flip = pairs[rng.random(len(pairs)) < 0.5]
+        c[flip[:, 0]], c[flip[:, 1]] = cond[flip[:, 1]], cond[flip[:, 0]]
+    elif null == "group":
+        for idx in groups:
+            c[idx] = rng.permutation(cond[idx])
+    else:
+        raise ValueError(f"unknown null {null!r}")
+    return c
+
+
+def _null_setup(meta: pd.DataFrame, null: str, group_cols):
+    groups = [g.index.to_numpy() for _, g in meta.groupby(list(group_cols))]
+    pairs = None
+    if null == "twin":
+        pairs = twin_pairs(meta)
+        if not len(pairs):
+            raise ValueError("no main/random-label twins to swap; use null='group'")
+    return groups, pairs
+
+
+def delta_snr_permutation_null(X: np.ndarray, meta: pd.DataFrame, n_perm: int = 2000,
+                               seed: int = 0, group_cols=("domain", "cued_attr", "m"),
+                               null: str = "twin") -> np.ndarray:
+    """Null distribution of `h2_claims(...)['h2_delta_snr_cued']` (see `_permuted_conditions`
+    for the two nulls)."""
     rng = np.random.default_rng(seed)
     meta = meta.reset_index(drop=True)
     keep = meta.condition.isin(["main", "random_label"]).to_numpy()
     X, meta = X[keep], meta[keep].reset_index(drop=True)
+    groups, pairs = _null_setup(meta, null, group_cols)
+    cond = meta.condition.to_numpy()
     out = np.empty(n_perm)
     for k in range(n_perm):
-        perm = meta.copy()
-        for _, g in meta.groupby(list(group_cols)):
-            perm.loc[g.index, "condition"] = rng.permutation(g.condition.to_numpy())
-        out[k] = h2_claims(X, perm, group_cols)["h2_delta_snr_cued"]
+        c = _permuted_conditions(cond, rng, null, groups, pairs)
+        out[k] = h2_claims(X, meta.assign(condition=c), group_cols)["h2_delta_snr_cued"]
     return out
 
 
@@ -197,18 +254,26 @@ def _claims_batch(Xs, meta, jobs, group_cols, tag: int,
                  for idx, cond in jobs]
 
 
-def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_perm: int = 200,
+def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_perm: int = 2000,
               seed: int = 0, group_cols=("domain", "cued_attr", "m"),
               n_jobs: int = -1, verbose: bool = False,
-              residualize: str | None = None) -> pd.DataFrame:
+              residualize: str | None = None, jackknife: bool = True,
+              equivalence_delta: float | None = None, null: str = "twin") -> pd.DataFrame:
     """H2 claims for a window of layers at one position. Xs holds one [n_prompts, d] array per
     layer, rows aligned with `meta`. The statistic is the mean over the window's layers of the
     mean over groups of ΔSNR_cued, and of ΔSNR_cued - ΔSNR_uncued, both against the
     random-label control.
 
-    * 95% CI: bootstrap over query items (the same resample at every layer).
-    * Permutation null: main / random_label labels shuffled within each group (the same
-      shuffle at every layer); `perm_p` is one-sided, P(null >= estimate).
+    * 95% CI: bootstrap over query items (the same resample at every layer); biased upward
+      for these SNR-type statistics (T-036), kept for comparison.
+    * Jackknife 95% CI (T-036, the reported interval): leave one query item out;
+      estimate +/- 1.96 SE (analysis/intervals.py). With `equivalence_delta`, `tost_p` is the
+      equivalence test of ΔSNR_cued within +/- delta (D-023 P4).
+    * 90% jackknife CI (`jack90_*`): the interval D-023 P4's rule refers to.
+    * Permutation null (the same draw at every layer): by default each main prompt and its
+      random-label twin swap labels with probability 1/2 (`null="twin"`, review B1), which
+      keeps the pairing the observed statistic has; `null="group"` shuffles labels within
+      groups. `perm_p` is one-sided, (1 + #{null >= estimate}) / (1 + n_perm).
 
     States are first reduced to each group's span (`reduce_to_group_spans`, exact), and the
     resamples are split into a few batches per worker. `verbose` prints the time of one
@@ -223,14 +288,15 @@ def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_per
         print(f"  one evaluation ({len(Xs)} layers): {time.time() - t0:.2f} s; "
               f"{n_boot + n_perm} resamples to go", flush=True)
     rng = np.random.default_rng(seed)
-    groups = [g.index.to_numpy() for _, g in meta.groupby(list(group_cols))]
+    groups, pairs = _null_setup(meta, null, group_cols) if n_perm else ([], None)
     cond = meta.condition.to_numpy()
     jobs = [(idx, None) for idx in _group_bootstrap(meta.query_item.to_numpy(), n_boot, seed)]
     for _ in range(n_perm):
-        c = cond.copy()
-        for idx in groups:
-            c[idx] = rng.permutation(cond[idx])
-        jobs.append((None, c))
+        jobs.append((None, _permuted_conditions(cond, rng, null, groups, pairs)))
+    items = meta.query_item.to_numpy()
+    jack_items = np.unique(items) if jackknife else np.array([])
+    for it in jack_items:
+        jobs.append((np.flatnonzero(items != it), None))
     n_workers = max(1, min(effective_n_jobs(n_jobs), len(jobs)))
     n_batches = min(len(jobs), 4 * n_workers)
     batches = [jobs[i::n_batches] for i in range(n_batches)]
@@ -246,17 +312,60 @@ def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_per
             done += len(b)
             if verbose:
                 print(f"  {done}/{len(jobs)} resamples, {time.time() - t0:.0f} s", flush=True)
-    boots, nulls = res[:n_boot], res[n_boot:]
+    boots, nulls = res[:n_boot], res[n_boot:n_boot + n_perm]
+    jacks = res[n_boot + n_perm:]
     rows = []
     for k in H2_CLAIMS:
         b = np.array([x[k] for x in boots if np.isfinite(x[k])])
         n = np.array([x[k] for x in nulls if np.isfinite(x[k])])
+        j = np.array([x[k] for x in jacks])
         lo, hi = np.percentile(b, [2.5, 97.5]) if len(b) >= 20 else (np.nan, np.nan)
+        se = jackknife_se(j) if len(j) else np.nan
+        jlo, jhi = (point[k] - 1.959964 * se, point[k] + 1.959964 * se)
         rows.append({"claim": k, "estimate": point[k], "ci_low": float(lo),
-                     "ci_high": float(hi),
+                     "ci_high": float(hi), "jack_se": se, "jack_ci_low": float(jlo),
+                     "jack_ci_high": float(jhi), "jack90_ci_low": point[k] - 1.644854 * se,
+                     "jack90_ci_high": point[k] + 1.644854 * se,
+                     "tost_p": (tost_p(point[k], se, equivalence_delta)
+                                if equivalence_delta is not None and k == "h2_delta_snr_cued"
+                                else np.nan),
                      "null_95": float(np.percentile(n, 95)) if len(n) else np.nan,
-                     "perm_p": float((np.sum(n >= point[k]) + 1) / (len(n) + 1)),
-                     "n_boot": len(b), "n_perm": len(n), "n_layers": len(Xs)})
+                     "perm_p": (float((np.sum(n >= point[k]) + 1) / (len(n) + 1)) if len(n)
+                                else np.nan),
+                     "null": null if n_perm else "none",
+                     "n_twins": 0 if pairs is None else len(pairs),
+                     "n_boot": len(b), "n_perm": len(n), "n_jack": len(j),
+                     "n_layers": len(Xs)})
+    return pd.DataFrame(rows)
+
+
+def h2_jackknife(Xs: list[np.ndarray], meta: pd.DataFrame,
+                 group_cols=("domain", "cued_attr", "m"), n_blocks: int | None = 20,
+                 seed: int = 0) -> pd.DataFrame:
+    """`h2_delta_snr_cued` and `h2_selectivity` averaged over the layers in Xs (one array per
+    layer, rows aligned with meta), with 95% jackknife CIs over query items: leave one item out,
+    or one of `n_blocks` random blocks of items (grouped jackknife; the same SE formula with
+    the number of blocks as n)."""
+    meta = meta.reset_index(drop=True)
+    keep = meta.condition.isin(["main", "random_label"]).to_numpy()
+    meta = meta[keep].reset_index(drop=True)
+    Xr = [reduce_to_group_spans(np.asarray(X[keep]), meta, group_cols) for X in Xs]
+    point = _claims_over_layers(Xr, meta, None, None, group_cols)
+    items = meta.query_item.to_numpy()
+    uniq = np.unique(items)
+    if n_blocks and len(uniq) > n_blocks:
+        block_of = dict(zip(uniq, np.random.default_rng(seed).permutation(len(uniq)) % n_blocks,
+                            strict=True))
+    else:
+        block_of = {it: i for i, it in enumerate(uniq)}
+    blocks = np.array([block_of[i] for i in items])
+    jacks = [_claims_over_layers(Xr, meta, np.flatnonzero(blocks != b), None, group_cols)
+             for b in np.unique(blocks)]
+    rows = []
+    for k in ("h2_delta_snr_cued", "h2_selectivity"):
+        se = jackknife_se(np.array([j[k] for j in jacks]))
+        rows.append({"claim": k, "estimate": point[k], "ci_low": point[k] - 1.959964 * se,
+                     "ci_high": point[k] + 1.959964 * se, "n": len(meta)})
     return pd.DataFrame(rows)
 
 
@@ -331,45 +440,57 @@ def neutral_variants(df: pd.DataFrame, neutral, row_of, state: int) -> dict[str,
 # ---------------------------------------------------------------------------
 
 
-def robustness_table(df: pd.DataFrame, X_h2: np.ndarray, X_h3: np.ndarray,
+def robustness_table(df: pd.DataFrame, X_h2, X_h3: np.ndarray,
                      Xn_h3: np.ndarray, fit_mask: np.ndarray, eval_mask: np.ndarray,
                      neutral_alts: dict[str, np.ndarray] | None = None,
                      transforms: dict[str, Callable] | None = None,
                      variation_cols=VARIATION_COLUMNS, n_boot: int = 200, seed: int = 0,
-                     min_n: int = 16) -> pd.DataFrame:
+                     min_n: int = 16, X_dec=None, n_blocks: int | None = 20) -> pd.DataFrame:
     """Long table: one row per (claim, variation, level) with estimate, CI, n and cell.
 
-    df: prompt table (positional rows) with a `cued_value` column. X_h2: in-context reps at
-    the H2 layer; X_h3 / Xn_h3: in-context and neutral reps at the H3 layer. Shift axes are fit
-    on `fit_mask` rows (val); claims are evaluated on `eval_mask` rows (test). Prompt-subset
-    variations restrict evaluation rows only; analysis variations (neutral_alts, transforms)
-    recompute the inputs and refit the axes.
+    df: prompt table (positional rows) with a `cued_value` column. X_h2: in-context
+    `query_item` reps over the query-item window (a list, one array per layer, or one array);
+    X_dec: `decision` reps over the decision window (optional; gives h2_decision_selectivity);
+    X_h3 / Xn_h3: in-context and neutral reps at the H3 layer. Shift axes are fit on `fit_mask`
+    rows (val); claims are evaluated on `eval_mask` rows (test). Prompt-subset variations
+    restrict evaluation rows only; analysis variations (neutral_alts, transforms) recompute the
+    inputs and refit the axes.
     """
     df = df.reset_index(drop=True)
     fit_mask, eval_mask = np.asarray(fit_mask, bool), np.asarray(eval_mask, bool)
+    X_h2 = X_h2 if isinstance(X_h2, list) else [X_h2]
+    X_dec = None if X_dec is None else (X_dec if isinstance(X_dec, list) else [X_dec])
 
-    def evaluate(mask, Xa, Xb, Xn):
+    def evaluate(mask, Xq, Xd, Xb, Xn):
         score = shift_feature_from(df, Xb, Xn, fit_mask)
         sub = df[mask].reset_index(drop=True)
-        h2 = h2_bootstrap(Xa[mask], sub, n_boot, seed)
-        h3 = h3_bootstrap(sub, score[mask], n_boot, seed)
-        return pd.concat([h2, h3], ignore_index=True)
+        parts = [h2_jackknife([X[mask] for X in Xq], sub, n_blocks=n_blocks, seed=seed)]
+        if Xd is not None:
+            d = h2_jackknife([X[mask] for X in Xd], sub, n_blocks=n_blocks, seed=seed)
+            parts.append(d[d.claim == "h2_selectivity"].assign(claim="h2_decision_selectivity"))
+        parts.append(h3_bootstrap(sub, score[mask], n_boot, seed))
+        return pd.concat(parts, ignore_index=True)
+
+    def each(f, Xs):
+        return None if Xs is None else [f(X) for X in Xs]
 
     frames = []
-    full = evaluate(eval_mask, X_h2, X_h3, Xn_h3).assign(variation="all", level="all")
+    full = evaluate(eval_mask, X_h2, X_dec, X_h3, Xn_h3).assign(variation="all", level="all")
     frames.append(full)
     for col in variation_cols:
         if col not in df or df.loc[eval_mask, col].nunique() < 2:
             continue
         for level in sorted(df.loc[eval_mask, col].unique(), key=str):
             mask = eval_mask & (df[col] == level).to_numpy()
-            frames.append(evaluate(mask, X_h2, X_h3, Xn_h3)
+            frames.append(evaluate(mask, X_h2, X_dec, X_h3, Xn_h3)
                           .assign(variation=col, level=str(level)))
-    for name, Xn in (neutral_alts or {}).items():
-        r = evaluate(eval_mask, X_h2, X_h3, Xn)
-        frames.append(r[r.claim == "h3_shift_auroc"].assign(variation="neutral", level=name))
+    for name, Xn in (neutral_alts or {}).items():  # only H3 uses the neutral reps
+        score = shift_feature_from(df, X_h3, Xn, fit_mask)
+        sub = df[eval_mask].reset_index(drop=True)
+        frames.append(h3_bootstrap(sub, score[eval_mask], n_boot, seed)
+                      .assign(variation="neutral", level=name))
     for name, f in (transforms or {}).items():
-        frames.append(evaluate(eval_mask, f(X_h2), f(X_h3), f(Xn_h3))
+        frames.append(evaluate(eval_mask, each(f, X_h2), each(f, X_dec), f(X_h3), f(Xn_h3))
                       .assign(variation="transform", level=name))
     out = pd.concat(frames, ignore_index=True)
 

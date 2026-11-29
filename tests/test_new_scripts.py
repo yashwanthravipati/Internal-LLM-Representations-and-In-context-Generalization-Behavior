@@ -7,6 +7,7 @@ import json
 import shutil
 import sys
 
+import numpy as np
 import pandas as pd
 import pytest
 import torch
@@ -168,7 +169,13 @@ def test_lens_codes_geometry_and_sequence_theory(tiny, tmp_path, results_root, m
     comp = pd.read_csv(gdir / "comparison.csv")
     assert {"full", "jspace", "jspace_logit", "concepts", "concepts_logit"} <= \
         set(comp.representation)
-    assert comp.groupby("representation").layer.nunique().eq(2).all()
+    n_layers = comp.groupby("representation").layer.nunique()
+    assert n_layers.drop("full").eq(2).all()
+    assert n_layers["full"] == tiny.n_layers + 1  # full: every state, as P1 (review B4)
+    assert set(comp[comp.representation == "full"].state) == set(range(tiny.n_layers + 1))
+    summ = json.loads((gdir / "summary.json").read_text())
+    best_full = comp[comp.representation == "full"].sort_values("rho_within_m").layer.iloc[-1]
+    assert summ["selected_layer_by_representation"]["full"] == best_full
     tasks = pd.read_parquet(gdir / "tasks.parquet")
     assert {"snr", "theory_error", "representation", "layer", "split"} <= set(tasks.columns)
     for p in results_root.iterdir():
@@ -213,3 +220,109 @@ def test_sequence_theory_fit_on_one_run_evaluate_on_another(tiny, tmp_path, resu
     s = json.loads((only_run(results_root) / "summary.json").read_text())
     assert s["split"] == "test" and s["fit_split"] == "val" and s["layer"] == 3
     assert not s["exploratory"]
+
+
+def test_patching_script_both_designs(tiny, tmp_path, results_root, monkeypatch):
+    mod = load_script("run_patching")
+    monkeypatch.setattr(mod, "load_model", lambda model_id: tiny)
+    cfgs = {"exp2": PromptConfig(name="p2", experiment="exp2", split="val", m=[2],
+                                 domains=["numbers"], label_sets=["foo_bar"], n_demo_sets=1,
+                                 n_orders=1, n_queries_per_cell=-1,
+                                 conditions=["main", "random_label", "swapped_cue"]),
+            "exp1-order": exp1_cfg(order_design="patch_pairs")}
+    for design, cfg in cfgs.items():
+        pset = tmp_path / f"{design}.jsonl"
+        io.write_jsonl(generate(cfg), pset)
+        run_main(mod, monkeypatch, ["--design", design, "--model", "tiny", "--prompt-set",
+                                    str(pset), "--query-window", "1-2", "--decision-window",
+                                    "2-3", "--n-boot", "20", "--limit", "12"])
+        d = only_run(results_root)
+        summ = pd.read_csv(d / "summary.csv")
+        if design == "exp2":
+            assert set(summ.condition) == {"item <- shuffled", "item <- other cue",
+                                           "decision <- other cue", "decision <- shuffled"}
+            res = pd.read_parquet(d / "patched.parquet")
+            oc = res[res.source == "other_cue"]
+            # review C1: the other-cue source's own answer is the target's wrong answer
+            assert len(oc) and (oc.source_correct != oc.source_own_correct).all()
+            # patching the whole decision window's last state copies the source's answer
+            last = summ[summ.condition == "decision <- other cue"].iloc[0]
+            assert last.follows_source == 1.0 and abs(last.accuracy - last.source_accuracy) < 1e-9
+        else:
+            assert set(summ.position) == {"decision", "query_item"}
+            assert summ.state.nunique() == tiny.n_layers
+            # patching the last state at the decision position copies the source's answer
+            last = summ[(summ.position == "decision") & (summ.state == tiny.n_layers)].iloc[0]
+            assert abs(last.accuracy - last.source_accuracy) < 1e-9
+        shutil.rmtree(d)
+
+
+def test_human_geometry_and_sequence_theory_on_it(tiny, tmp_path, results_root, monkeypatch):
+    from test_human_geometry import write_things
+
+    from icl_geometry.models.neutral import neutral_states
+    from icl_geometry.tasks.prompts import exp1_items, load_domains
+
+    run = make_run(tmp_path, tiny, "exp1", exp1_cfg(), ("decision",))
+    items = exp1_items(PromptConfig(name="x", experiment="exp1", split="val"), load_domains())
+    items = items[items.category.isin(CATS)]
+    names = sorted(items.item)
+    states = neutral_states(tiny, names, batch_size=32)
+    fake = (states, {it: i for i, it in enumerate(names)}, tmp_path / "neutral_tiny")
+    # a fake THINGS embedding: every item but one, plus an ambiguous duplicate
+    words = names[1:] + [names[2]]
+    ids = [f"c{i}" for i in range(len(words))]
+    things = tmp_path / "things"
+    write_things(things, words, ids, np.random.default_rng(0).random((len(words), 66)))
+    mod = load_script("run_exp1_human_geometry")
+    monkeypatch.setattr(mod, "neutral_reps", lambda model: fake)
+    run_main(mod, monkeypatch, ["--model", "tiny", "--behavior", run, "--things-dir",
+                                str(things), "--n-boot", "20", "--min-items", "5"])
+    d = only_run(results_root)
+    s = json.loads((d / "summary.json").read_text())
+    assert s["ambiguous_items"] == [names[2]] and set(s["categories"]) <= set(CATS)
+    assert len(pd.read_csv(d / "rsa.csv")) == tiny.n_layers + 1
+    seq = load_script("run_exp1_sequence_theory")
+    run_main(seq, monkeypatch, ["--behavior", run, "--theory", str(d), "--representation",
+                                "human", "--drop-missing", "--n-boot", "10"])
+    sdir = [p for p in results_root.iterdir() if p != d][0]
+    assert json.loads((sdir / "summary.json").read_text())["representation"] == "human"
+
+
+def test_logit_script(tiny, tmp_path, results_root, monkeypatch):
+    run = make_run(tmp_path, tiny, "exp1", exp1_cfg(n_demo_sets=6), ("decision",))
+    b = pd.read_parquet(f"{run}/behavior.parquet")
+    p = pd.DataFrame(io.read_jsonl(yaml.safe_load(open(f"{run}/config.yaml"))["prompt_set"]))
+    d = p.merge(b, on="prompt_id")
+    theory = tmp_path / "theory"
+    theory.mkdir()
+    rng = np.random.default_rng(0)
+    rows = [{"a": qa, "b": (pair[1] if pair[0] == qa else pair[0]), "m": m, "layer": 3,
+             "split": "val", "snr": rng.normal()}
+            for (pair, qa, m), _ in d.groupby([d.category_pair.map(tuple),
+                                               d.query_attrs.map(lambda q: q["category"]), "m"])]
+    pd.DataFrame(rows).to_parquet(theory / "tasks.parquet")
+    (theory / "summary.json").write_text(json.dumps({"selected_layer": 3}))
+    run_main(load_script("run_exp1_logit"), monkeypatch, ["--behavior", run, "--theory",
+                                                          str(theory), "--n-boot", "30"])
+    out = only_run(results_root)
+    coef = pd.read_csv(out / "coefficients.csv")
+    assert {"with geometry", "order only"} == set(coef.model)
+    assert "snr_z" in set(coef.term)
+    assert {"boot_ci_low", "cluster_se", "naive_se"} <= set(coef.columns)
+
+
+def test_h3_cross_fit_scores_fit_rows_out_of_fold():
+    """Review C5: a val row's feature never uses axes fit on its own query item."""
+    h3 = load_script("run_exp2_h3")
+    items = [f"i{k}" for k in range(10)]
+    both = pd.DataFrame({"query_item": [it for it in items for _ in range(3)],
+                         "split": ["val", "val", "test"] * len(items)})
+    fit = (both.split == "val").to_numpy()
+
+    def feature(fm):  # rows of the same item among the fit rows
+        own = both.query_item.to_numpy()
+        return np.array([np.sum(fm & (own == it)) for it in own], dtype=float)
+
+    out = h3.cross_fit(feature, both, fit, n_folds=5)
+    assert (out[fit] == 0).all() and (out[~fit] == 2).all()

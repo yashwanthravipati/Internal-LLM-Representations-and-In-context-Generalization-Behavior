@@ -1,0 +1,21 @@
+# Template robustness (D-026): a subset of the Exp 1 test design in the `io` format
+# ("Input: ...\nOutput: ..."), to check that the primary results (P1 at the layer frozen on
+# val, P2) do not depend on the `arrow` template. 120 category pairs, otherwise as
+# exp1_main_test.yaml (balanced orders, two label pairs, 48 prompts per task direction).
+name: exp1_main_test_io
+experiment: exp1
+split: test
+template: io
+seed: 1
+min_confidence: high
+knowledge: qwen3.5-2b-base   # D-020 filter
+val_frac: 0.4
+m: [2, 4]
+label_sets: [foo_bar, zip_zap]
+label_maps: [0, 1]
+max_pairs: 120
+n_demo_sets: 12
+n_orders: 1
+n_queries_per_class: 1
+order_design: balanced
+conditions: [main]

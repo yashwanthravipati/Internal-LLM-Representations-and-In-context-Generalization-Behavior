@@ -1,0 +1,16 @@
+# T-051: Qwen3.5-9B-Base on the same Exp 1 val prompts as the 2B runs (exp1_main_val; items
+# filtered by 2B-Base's knowledge check, so the stimuli are identical), with query, decision and
+# demo-item states (demo states every 2nd layer; ~80 GB on the cache volume, streamed to disk
+# during the forward pass). Large GPU: make remote-large.
+exp: exp1
+model: Qwen/Qwen3.5-9B-Base
+prompt_set: data/prompts/exp1_main_val.jsonl
+desc: main-val
+positions: [query_item, decision, demo_items]
+batch_size: 16
+dtype: float32     # D-017
+device: auto
+seed: 0
+calibrate: true
+cache_activations: true
+demo_states: "step:2"

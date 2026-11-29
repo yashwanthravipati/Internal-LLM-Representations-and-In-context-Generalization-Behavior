@@ -17,8 +17,13 @@ model is run. Representations of each item at each lens layer:
 For each: Eq. 1 theory per task (D-016 statistic: Spearman rho within m with the LLM's soft
 error, category-bootstrap CI), and the prompt-level learners (T-025) used with demo order to
 predict the LLM's margin out of fold (T-026's design). The layer per representation is the one
-with the highest rho on these data; the rho difference to `full` at the selected layers comes
-with a paired category bootstrap (the proposed statistic for D-023 P6, method A).
+with the highest rho on these data (or, with --select-from, on the val run); the rho difference
+to `full` at the selected layers comes with a paired category bootstrap (D-023 P6, method A).
+
+`full` is also evaluated (theory only) at every other state, so its selected layer is chosen
+from all states as in P1, not only from the lens layers: the baseline is as strong as P1's
+(review B4). `layer` is the lens layer throughout (lens layer l reads state l + 1); `state` is
+the state index, as in run_exp1_analysis.py.
 
 Outputs: comparison.csv, tasks.parquet (SNR and theory error per representation, layer and
 task, input to run_exp1_sequence_theory.py), summary.json, REPORT.md and a figure.
@@ -67,11 +72,15 @@ def main() -> None:
     ap.add_argument("--n-random", type=int, default=2)
     ap.add_argument("--n-boot", type=int, default=500)
     ap.add_argument("--n-folds", type=int, default=5)
+    ap.add_argument("--select-from", default=None, help="a lens-geometry run on val: use its "
+                    "selected layer per representation (confirmatory mode, D-023 P6)")
     ap.add_argument("--desc", default="lens-geometry")
     args = ap.parse_args()
 
     prompts, beh = load_behavior(args.behavior)
     prompts = prompts[prompts.experiment == "exp1"]
+    if prompts.split.nunique() != 1:
+        raise SystemExit(f"behavior spans several splits: {sorted(prompts.split.unique())}")
     df = add_order_columns(_merged(prompts, beh).reset_index(drop=True))
     tasks = llm_task_errors(prompts, beh)
     states, row_of, neutral_dir = neutral_reps(args.model)
@@ -119,27 +128,45 @@ def main() -> None:
                                    for c, its in category_items.items()}, tasks[TASK])
                 th = th.merge(tasks[[*TASK, "soft_error"]], on=TASK)
                 per_rep.append(th[[*TASK, "snr", "theory_error"]].assign(
-                    representation=name, layer=layer))
+                    representation=name, layer=layer, state=state))
                 mg = prompt_margins(df, R, pos, category_items)
                 d = df.join(mg)
                 sets = design(d, list(MARGINS))
                 pred = cv_predictions(d, "margin", {"order + geometry": sets["order + geometry"]},
                                       n_folds=args.n_folds)["order + geometry"].to_numpy()
                 y = d.margin.to_numpy()
-                rows.append({"representation": name, "layer": layer, "dim": R.shape[1],
+                rows.append({"representation": name, "layer": layer, "state": state,
+                             "dim": R.shape[1],
                              "rho_within_m": spearman_within(th, "theory_error", "soft_error"),
                              "r2_order_geometry": float(1 - np.mean((y - pred) ** 2) / np.var(y)),
                              "answer_agreement": float(np.mean((pred > 0) == d.correct)),
                              "prototype_accuracy": float((mg.proto_margin > 0).mean())})
                 print(rows[-1], flush=True)
+        for state in sorted(set(range(states.shape[2])) - set(meta["states"])):
+            H = np.asarray(states[rows_state, :, state], dtype=np.float64).mean(1)
+            th = theory_table({c: H[[pos[i] for i in its]] for c, its in category_items.items()},
+                              tasks[TASK])
+            th = th.merge(tasks[[*TASK, "soft_error"]], on=TASK)
+            per_rep.append(th[[*TASK, "snr", "theory_error"]].assign(
+                representation="full", layer=state - 1, state=state))
+            rows.append({"representation": "full", "layer": state - 1, "state": state,
+                         "dim": H.shape[1],
+                         "rho_within_m": spearman_within(th, "theory_error", "soft_error"),
+                         "r2_order_geometry": np.nan, "answer_agreement": np.nan,
+                         "prototype_accuracy": np.nan})
         comp = pd.DataFrame(rows)
         tt = pd.concat(per_rep, ignore_index=True)
         tt["split"] = df.split.iloc[0]
         io.write_parquet(tt, run.path("tasks.parquet"))
 
         # selected layer per representation, and the paired rho difference to full
-        sel = {n: int(g.loc[g.rho_within_m.idxmax(), "layer"]) for n, g in
-               comp.groupby("representation")}
+        if args.select_from:  # layers fixed on val; nothing is chosen on these data
+            sel = json.loads((io.REPO_ROOT / args.select_from / "summary.json").read_text())[
+                "selected_layer_by_representation"]
+            sel = {k: int(v) for k, v in sel.items() if k in set(comp.representation)}
+        else:
+            sel = {n: int(g.loc[g.rho_within_m.idxmax(), "layer"]) for n, g in
+                   comp.groupby("representation")}
         base = tasks[[*TASK, "soft_error"]]
 
         def at(rep):
@@ -152,18 +179,22 @@ def main() -> None:
             if name == "full":
                 continue
             t = at(name).merge(full[[*TASK, "theory_error"]], on=TASK, suffixes=("", "_full"))
-            boots = [spearman_within(t.iloc[i], "theory_error", "soft_error")
-                     - spearman_within(t.iloc[i], "theory_error_full", "soft_error")
-                     for i in category_resamples(t, args.n_boot)]
-            diffs[name] = {"layer": sel[name], "rho": spearman_within(t, "theory_error",
-                                                                      "soft_error"),
+            boots = np.array([spearman_within(t.iloc[i], "theory_error", "soft_error")
+                              - spearman_within(t.iloc[i], "theory_error_full", "soft_error")
+                              for i in category_resamples(t, args.n_boot)])
+            boots = boots[np.isfinite(boots)]  # the CI and p use the same draws
+            diffs[name] = {"layer": sel[name], "layer_full": sel["full"],
+                           "rho": spearman_within(t, "theory_error", "soft_error"),
                            "rho_full": spearman_within(t, "theory_error_full", "soft_error"),
-                           "difference_ci95": [float(np.nanpercentile(boots, 2.5)),
-                                               float(np.nanpercentile(boots, 97.5))]}
+                           "difference_ci95": [float(np.percentile(boots, 2.5)),
+                                               float(np.percentile(boots, 97.5))],
+                           "p_le_0": float((1 + np.sum(boots <= 0)) / (1 + len(boots))),
+                           "n_boot": len(boots)}
         comp["selected"] = [sel[r] == ly for r, ly in zip(comp.representation, comp.layer,
                                                           strict=True)]
         comp.to_csv(run.path("comparison.csv"), index=False)
-        summary = {"exploratory": True, "selected_layer_by_representation": sel,
+        summary = {"exploratory": args.select_from is None, "split": df.split.iloc[0],
+                   "selected_layer_by_representation": sel, "select_from": args.select_from,
                    "noise_ceiling": ceiling, "differences_to_full": diffs,
                    "variance_explained": meta["variance_explained"], "codes": str(codes_dir)}
         run.path("summary.json").write_text(json.dumps(summary, indent=2, default=float))
@@ -174,7 +205,9 @@ def main() -> None:
                             "diff_ci_low": d["difference_ci95"][0],
                             "diff_ci_high": d["difference_ci95"][1]} for k, d in diffs.items()])
         lines = [f"# Experiment 1: geometry in what the model can verbalize ({args.model})", "",
-                 "**EXPLORATORY (D-024, method A): layers selected on the same data.** "
+                 ("**EXPLORATORY (D-024, method A): layers selected on the same data.** "
+                  if args.select_from is None else
+                  f"**Layers fixed on val (`{args.select_from}`).** ") +
                  f"Behavior {', '.join(f'`{b}`' for b in args.behavior)}; lens codes "
                  f"`{codes_dir}`; noise ceiling rho {ceiling['rho_ceiling']:.3f}.", "",
                  "## Theory vs LLM error at each representation's selected layer, against full "

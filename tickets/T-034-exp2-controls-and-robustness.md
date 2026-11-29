@@ -8,7 +8,7 @@ depends_on: [T-032, T-033]
 owner: claude
 estimate: M
 tags: [analysis, exp2, controls]
-updated: 2026-10-27
+updated: 2026-11-29
 ---
 
 # T-034 — Controls & robustness for Experiment 2
@@ -48,3 +48,4 @@ Before putting Exp 2 claims in the report, check that they don't hinge on incide
   - **Remaining:** run on the real val/test Exp 2 runs; second model size (needs model runs); student sign-off on D-015.
 - 2026-11-09 (claude): D-015 (robustness classification rules) accepted by the student.
 - 2026-11-27 (claude): Moved here from PROGRESS.md (open note for the student). The robustness script selects its H2 layer on val as the maximum ΔSNR_cued at `query_item`; on the smoke data that was the last state. It isn't circular (query position, not the decision readout), but with the D-021 windows now fixed it may be better to pass `--h2-layer` or restrict selection to the `query_item` window 5–14. If changed, log it in D-015.
+- 2026-11-29 (claude): Review C3 (D-028): the table now uses jackknife intervals over blocks of query items for the H2 claims (D-027), the D-021 windows instead of one val-selected layer, and adds P3's decision-window selectivity; the legend in ROBUSTNESS.md now matches `classify_cell` and D-015. On the synthetic test the wider jackknife turns one previously 'holds' cell (standardized transform) into 'weakens'. No runs.

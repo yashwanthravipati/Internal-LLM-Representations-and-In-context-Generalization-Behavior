@@ -20,7 +20,8 @@ of states to bound memory on large models.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import inspect
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 import numpy as np
@@ -33,6 +34,19 @@ from icl_geometry.tasks.templates import TEMPLATES
 from icl_geometry.tasks.tokenization import last_token_indices, span_token_indices
 
 CONTENT_FREE = "N/A"
+FP16_MAX = 65504.0
+
+# allocate(position, shape) -> float16 array the states are written into (e.g. a memmap)
+Allocator = Callable[[str, tuple[int, ...]], np.ndarray]
+
+
+def _zeros(position: str, shape: tuple[int, ...]) -> np.ndarray:
+    return np.zeros(shape, dtype=np.float16)
+
+
+def _keeps_logits(model) -> bool:
+    """Whether the model's forward accepts `logits_to_keep` (recent transformers)."""
+    return "logits_to_keep" in inspect.signature(model.forward).parameters
 
 
 @dataclass
@@ -41,7 +55,7 @@ class DemoStates:
     `index.context[row]`; `contexts` maps every prompt to its context."""
 
     states: np.ndarray  # [n_rows, len(state_indices), d_model] float16
-    index: pd.DataFrame  # row, context, k, item, label
+    index: pd.DataFrame  # row, context, k, pos (token index in the prompt), item, label
     contexts: pd.DataFrame  # prompt_id, context
     state_indices: list[int]
 
@@ -64,7 +78,11 @@ def demo_spans(rec: dict) -> list[tuple[int, int]]:
 
 def demo_contexts(tok, records: list[dict]) -> tuple[list[list[int] | None], list[int], dict]:
     """Per record: demo token indices (None if its context was seen earlier, or it has no
-    demos), its context id (-1 without demos) and the first record of each context."""
+    demos), its context id (-1 without demos) and the first record of each context.
+
+    A context is the token prefix up to the last demo item plus the demo labels: the states do
+    not depend on the last label, but the stored index lists labels, so prompts whose demos
+    differ only in the last label get separate contexts."""
     idx, ctx, first, seen = [], [], {}, {}
     for i, r in enumerate(records):
         if not r["demos"]:
@@ -72,7 +90,7 @@ def demo_contexts(tok, records: list[dict]) -> tuple[list[list[int] | None], lis
             ctx.append(-1)
             continue
         ids, d = last_token_indices(tok, r["text"], demo_spans(r))
-        key = tuple(ids[: max(d) + 1])
+        key = (tuple(ids[: max(d) + 1]), tuple(x["label"] for x in r["demos"]))
         if key in seen:
             idx.append(None)
             ctx.append(seen[key])
@@ -123,6 +141,8 @@ def run_forward(
     demo_idx: list[list[int] | None] | None = None,
     demo_rows: list[int | None] | None = None,
     demo_state_idx: list[int] | None = None,
+    allocate: Allocator | None = None,
+    overflow: dict[str, int] | None = None,
 ):
     """Runs all sequences (sorted by length for efficient batching).
 
@@ -131,18 +151,27 @@ def run_forward(
     `positions`, states["demo_items"] is [n_demo_rows, len(demo_state_idx), d_model]: the
     demo tokens `demo_idx[i]` of sequence i go to rows demo_rows[i], demo_rows[i] + 1, ...
     (sequences with demo_idx[i] None contribute nothing).
+
+    `allocate` creates the state arrays (default: zeros in memory); pass one that returns
+    memmaps to stream states to disk batch by batch. Logits are computed only at the positions
+    scored (`logits_to_keep`), which gives the same values with less work. States outside the
+    float16 range are counted per position in `overflow` (they are stored as +-inf); a
+    non-finite float32 state raises.
     """
     n = len(seqs)
     order = sorted(range(n), key=lambda i: len(seqs[i]))
     pad = lm.tokenizer.pad_token_id
+    allocate = allocate or _zeros
+    overflow = {} if overflow is None else overflow
     logps = np.zeros((n, 2), dtype=np.float64) if label_ids else None
     mass = np.zeros(n, dtype=np.float64) if label_ids else None
-    states = {p: np.zeros((n, lm.n_layers + 1, lm.d_model), dtype=np.float16)
+    states = {p: allocate(p, (n, lm.n_layers + 1, lm.d_model))
               for p in positions if p != "demo_items"}
     keep = list(range(lm.n_layers + 1)) if demo_state_idx is None else list(demo_state_idx)
     if "demo_items" in positions:
         n_demo = sum(len(d) for d in demo_idx if d is not None)
-        states["demo_items"] = np.zeros((n_demo, len(keep), lm.d_model), dtype=np.float16)
+        states["demo_items"] = allocate("demo_items", (n_demo, len(keep), lm.d_model))
+    slice_logits = _keeps_logits(lm.model)
     batches = list(_batches(order, batch_size))
     for b in tqdm(batches, disable=not progress, desc="forward"):
         lens = [len(seqs[i]) for i in b]
@@ -152,13 +181,18 @@ def run_forward(
         for r, i in enumerate(b):
             ids[r, : lens[r]] = torch.tensor(seqs[i])
             mask[r, : lens[r]] = 1
-        with ResidualRecorder(lm.blocks) as rec:
-            out = lm.model(input_ids=ids.to(lm.device), attention_mask=mask.to(lm.device),
-                           output_hidden_states=bool(positions), use_cache=False)
         rows = torch.arange(len(b))
         last = torch.tensor(lens) - 1
+        kw, col = {}, last
+        if slice_logits:  # logits only at each row's last token (batches are length-sorted)
+            keep_pos = torch.unique(last)
+            kw["logits_to_keep"] = keep_pos.to(lm.device)
+            col = torch.searchsorted(keep_pos, last)
+        with ResidualRecorder(lm.blocks) as rec:
+            out = lm.model(input_ids=ids.to(lm.device), attention_mask=mask.to(lm.device),
+                           output_hidden_states=bool(positions), use_cache=False, **kw)
         if label_ids is not None:
-            lp = out.logits[rows, last].float().log_softmax(-1).cpu()
+            lp = out.logits[rows, col].float().log_softmax(-1).cpu()
             for r, i in enumerate(b):
                 a, c = label_ids[i]
                 logps[i] = (lp[r, a].item(), lp[r, c].item())
@@ -185,8 +219,13 @@ def run_forward(
                 rec.outputs[j][rows_p, idx] for j in range(lm.n_layers)]
             if sel is not None:
                 layer_states = [layer_states[s] for s in sel]
-            st = torch.stack(layer_states, dim=1).float().cpu().numpy().astype(np.float16)
-            states[p][dst if p == "demo_items" else b] = st
+            st = torch.stack(layer_states, dim=1).float()
+            if not torch.isfinite(st).all():
+                raise FloatingPointError(f"non-finite {p} states in a batch")
+            n_over = int((st.abs() > FP16_MAX).sum())
+            if n_over:
+                overflow[p] = overflow.get(p, 0) + n_over
+            states[p][dst if p == "demo_items" else b] = st.cpu().numpy().astype(np.float16)
     return logps, mass, states
 
 
@@ -198,9 +237,15 @@ def score_records(
     positions: tuple[str, ...] = (),
     progress: bool = False,
     demo_state_idx: list[int] | None = None,
+    allocate: Allocator | None = None,
+    overflow: dict[str, int] | None = None,
 ) -> tuple[pd.DataFrame, dict]:
     """Behavior table (one row per record) and optional cached states per position
-    (`DemoStates` for "demo_items", saving only `demo_state_idx` if given)."""
+    (`DemoStates` for "demo_items", saving only `demo_state_idx` if given). `allocate` and
+    `overflow` as in `run_forward`.
+
+    Contextual calibration runs each distinct content-free prompt once: the queries of one demo
+    context share it (their label pairs differ only in order)."""
     tok = lm.tokenizer
     seqs, qidx, labs = [], [], []
     for r in records:
@@ -217,13 +262,13 @@ def score_records(
             drows.append(None if d is None else nxt)
             nxt += 0 if d is None else len(d)
     logps, mass, states = run_forward(lm, seqs, qidx, batch_size, labs, positions, progress,
-                                      didx, drows, demo_state_idx)
+                                      didx, drows, demo_state_idx, allocate, overflow)
     if "demo_items" in positions:
         index = pd.DataFrame(
-            [{"row": drows[i] + k, "context": c, "k": k,
+            [{"row": drows[i] + k, "context": c, "k": k, "pos": didx[i][k],
               "item": records[i]["demos"][k]["item"], "label": records[i]["demos"][k]["label"]}
              for c, i in first.items() for k in range(len(didx[i]))],
-            columns=["row", "context", "k", "item", "label"]).sort_values("row")
+            columns=["row", "context", "k", "pos", "item", "label"]).sort_values("row")
         states["demo_items"] = DemoStates(
             states["demo_items"], index.reset_index(drop=True),
             pd.DataFrame({"prompt_id": [r["prompt_id"] for r in records], "context": ctx}),
@@ -238,9 +283,23 @@ def score_records(
     df["margin"] = df.logp_correct - df.logp_incorrect
     df["correct"] = df.margin > 0
     if calibrate:
-        cf_seqs = [encode_record(tok, content_free_text(r), None)[0] for r in records]
-        cf_logps, cf_mass, _ = run_forward(lm, cf_seqs, [None] * len(records), batch_size, labs,
-                                           (), progress)
+        uniq: dict[tuple, int] = {}
+        u_seqs, u_labs, back = [], [], []
+        for r, (a, c) in zip(records, labs, strict=True):
+            ids = encode_record(tok, content_free_text(r), None)[0]
+            key = (tuple(ids), min(a, c), max(a, c))
+            if key not in uniq:
+                uniq[key] = len(u_seqs)
+                u_seqs.append(ids)
+                u_labs.append((min(a, c), max(a, c)))
+            back.append((uniq[key], a > c))
+        u_logps, u_mass, _ = run_forward(lm, u_seqs, [None] * len(u_seqs), batch_size, u_labs,
+                                         (), progress)
+        j = np.array([k for k, _ in back], dtype=int)
+        swap = np.array([sw for _, sw in back], dtype=bool)
+        cf_logps = u_logps[j]
+        cf_logps[swap] = cf_logps[swap][:, ::-1]
+        cf_mass = u_mass[j]
         df["cf_margin"] = cf_logps[:, 0] - cf_logps[:, 1]
         df["cf_label_mass"] = cf_mass
         df["margin_calibrated"] = df.margin - df.cf_margin

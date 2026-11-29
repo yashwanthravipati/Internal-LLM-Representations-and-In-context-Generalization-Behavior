@@ -1,5 +1,6 @@
-# T-027: fixed-context Exp 2 set (configs/prompts/exp2_fixedctx_val.yaml), main and
-# random-label demos, query-item and decision states, for scripts/run_context_geometry.py.
+# T-027: fixed-context Exp 2 set (configs/prompts/exp2_fixedctx_val.yaml), main, random-label
+# and swapped-cue demos, query-item and decision states, for scripts/run_context_geometry.py
+# (and the prompt set of the T-044 patching run).
 exp: exp2
 model: Qwen/Qwen3.5-2B-Base
 prompt_set: data/prompts/exp2_fixedctx_val.jsonl

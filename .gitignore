@@ -11,6 +11,7 @@ __pycache__/
 data/cache/
 data/lenses/
 data/hf_home/
+data/external/
 *.pt
 *.npy
 *.safetensors

@@ -1,7 +1,8 @@
 # Exp 1 main sweep on the main model, val split (configs/prompts/exp1_main_val.yaml; D-010 as
-# updated 2026-11-28). Saves query, decision and demo-item states (demo states every 2nd layer:
-# ~20 GB in memory before writing, within the 48 GB GPU container) for the confirmatory plan
-# (D-023) and the gap analyses. On Modal: make remote CMD="scripts/run_behavior.py --config ...".
+# updated 2026-11-28 and 2026-11-29: 83,616 prompts). Saves query, decision and demo-item states
+# (demo states every 2nd layer; ~31 GB on the cache volume, streamed to disk during the forward
+# pass) for the confirmatory plan (D-023) and the gap analyses. On Modal:
+# make remote CMD="scripts/run_behavior.py --config ...".
 exp: exp1
 model: Qwen/Qwen3.5-2B-Base
 prompt_set: data/prompts/exp1_main_val.jsonl

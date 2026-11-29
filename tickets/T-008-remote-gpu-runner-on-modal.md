@@ -8,7 +8,7 @@ depends_on: [T-003, T-005]
 owner: claude
 estimate: S
 tags: [infra, compute]
-updated: 2026-11-10
+updated: 2026-11-29
 ---
 
 # T-008 — Remote GPU runner on Modal
@@ -56,3 +56,5 @@ The student doesn't want experiments running on their MacBook, the agent sandbox
   - The dirty flag (`io.git_state`, `modal_app.git_env`) now ignores `results/`, so a report pulled from one run doesn't mark the next run's code as dirty. Test: `tests/test_io.py::test_git_state_dirty_ignores_run_outputs`.
   - Still to confirm on the next launch: `metadata.json` carries the commit and `dirty: false`. Status stays `review` until then.
 - 2026-11-10 (claude): The T-013 launches record the launching commit and `dirty: false`, and the `_tree/` round trip returned `data/items/knowledge_qwen3.5-2b-base.parquet`. All criteria met; status → `done`. Operational note: L4 capacity can be unavailable for 25+ minutes; `NEURO240_GPU=A10G` worked immediately. Keep one GPU type across the runs that feed one analysis and record it.
+- 2026-11-29 (claude): The student connected a new Modal account as profile/workspace `yravipati` (now active; `yashwanth-ravipati` kept). Checked from the sandbox with read-only calls: profile active, workspace empty (no volumes or apps). The Makefile now exports `MODAL_PROFILE ?= yravipati` so this project's launches go there whatever profile is active elsewhere. First launches rebuild the 2B neutral cache and the Exp 2 val activations (RUNBOOK §0b, D-017 update).
+- 2026-11-29 (claude): Review A6/D (D-028): the image carries the git state of the code it runs (so `submit` records deploy-time state); the dirty flag covers only src, scripts, configs, pyproject.toml, uv.lock and tracked data/items; states stream to the cache's memmaps during the forward pass, so memory no longer grows with the prompt count; the HF commit of each loaded model is recorded. No runs.

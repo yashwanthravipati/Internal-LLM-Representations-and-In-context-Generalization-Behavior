@@ -7,7 +7,11 @@
 
 MODEL ?= Qwen/Qwen3.5-2B-Base
 MANIFEST ?= figures/manifest.yaml
+# the knowledge filter the prompt sets were made with (D-020)
+KNOWLEDGE ?= qwen3.5-2b-base
 PY := uv run python
+# Modal workspace for this project's runs (D-017 update 2026-11-29); override on the command line
+export MODAL_PROFILE ?= yravipati
 REMOTE = uv run --group remote modal run $(if $(DETACH),--detach) scripts/modal_app.py
 
 .PHONY: help setup test test-all lint check figures figures-smoke theory-synthetic \
@@ -50,7 +54,7 @@ neutral:  ## T-021: neutral representations (MODEL RUN)
 
 exp1:  ## T-024: Exp 1 analysis (needs VAL, TEST behavior runs + neutral cache)
 	$(PY) scripts/run_exp1_analysis.py --model $(MODEL) --behavior $(VAL) $(TEST) \
-	    --select-split val --eval-split test
+	    --select-split val --eval-split test --knowledge $(KNOWLEDGE)
 
 exp2-h2:  ## T-032: H2 on an Exp 2 run with cached activations (RUN=...)
 	$(PY) scripts/run_exp2_h2.py --run $(RUN)

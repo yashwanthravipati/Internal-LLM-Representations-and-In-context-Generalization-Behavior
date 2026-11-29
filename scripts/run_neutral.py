@@ -10,7 +10,6 @@ the item list and the carrier texts.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import time
@@ -20,22 +19,7 @@ import pandas as pd
 
 from icl_geometry import io
 from icl_geometry.models.loading import load_model
-from icl_geometry.models.neutral import CARRIERS, neutral_states
-from icl_geometry.tasks.prompts import load_domains
-
-
-def all_items() -> list[str]:
-    domains = load_domains()
-    paths = [domains["exp1"]["items"]] + [s["items"] for s in domains["exp2"].values()]
-    items: list[str] = []
-    for p in paths:
-        items += list(pd.read_csv(io.REPO_ROOT / p, dtype={"item": str}).item)
-    return sorted(set(items))
-
-
-def neutral_cache_dir(model: str, items: list[str]) -> os.PathLike:
-    h = hashlib.sha256(json.dumps([items, list(CARRIERS)]).encode()).hexdigest()[:12]
-    return io.activation_dir(model, f"neutral_{h}")
+from icl_geometry.models.neutral import CARRIERS, neutral_cache_dir, neutral_items, neutral_states
 
 
 def main() -> None:
@@ -43,7 +27,7 @@ def main() -> None:
     ap.add_argument("--model", required=True)
     ap.add_argument("--batch-size", type=int, default=32)
     args = ap.parse_args()
-    items = all_items()
+    items = neutral_items()
     out = neutral_cache_dir(args.model, items)
     if out.exists():
         print("exists:", out)

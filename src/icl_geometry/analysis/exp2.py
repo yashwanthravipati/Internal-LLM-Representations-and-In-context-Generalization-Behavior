@@ -127,8 +127,9 @@ def load_run(run_dir: str):
 
 
 def neutral_lookup(model: str):
-    base = io.CACHE_DIR / io.model_short_name(model)
-    d = sorted(p for p in base.glob("neutral_*") if not p.name.endswith(".partial"))[-1]
+    from icl_geometry.models.neutral import find_neutral_cache
+
+    d = find_neutral_cache(model)
     states = np.load(d / "states.npy", mmap_mode="r")
     index = pd.read_parquet(d / "index.parquet")
     return states, dict(zip(index.item, index.row, strict=True))

@@ -18,7 +18,8 @@ The deployed app holds the code as it was at deploy time: redeploy after changin
 
 `make remote CMD="..."`, `make remote-cpu CMD="..."` and `make remote-pull` wrap these.
 
-Each launch uploads the local working tree (src/, scripts/, configs/, data/items/, data/prompts/)
+Each launch uploads the local working tree (src/, scripts/, configs/, data/items/, data/prompts/,
+data/external/)
 into an image built from uv.lock, then runs `python <cmd>` in /repo. Outputs persist on volumes:
 
 - results/    -> volume neuro240-results, pulled back to results/ after every run
@@ -29,9 +30,13 @@ into an image built from uv.lock, then runs `python <cmd>` in /repo. Outputs per
 Files a run writes anywhere else in the tree (e.g. data/items/knowledge_<model>.parquet) are
 copied to the results volume under _tree/ and restored to their own paths by the pull.
 
-The container has no .git, so the launcher passes the local commit and dirty flag to
-`io.git_state` (ICL_GIT_COMMIT, ICL_GIT_DIRTY). GPU type: NEURO240_GPU (default A10G, the GPU of
-every main-model run so far: keep it for runs that feed the same analysis, D-017); `--large`
+The container has no .git, so the local commit and dirty flag (`io.local_git_state`) are baked
+into the image as ICL_GIT_COMMIT and ICL_GIT_DIRTY when it is defined, which `io.git_state`
+reads. The image is defined at launch for `modal run` and at deploy time for `modal deploy`, so a
+submitted job records the state of the code it actually runs (review A6).
+
+GPU type: NEURO240_GPU (default A10G, the GPU of every main-model run so far: keep it for runs
+that feed the same analysis, D-017); `--large`
 runs on NEURO240_GPU_LARGE (default A100-80GB) for Qwen3.5-9B-Base in float32; cores of
 the CPU container: NEURO240_CPU (default 8); NEURO240_NONPREEMPTIBLE=1 for long CPU jobs.
 """
@@ -62,7 +67,7 @@ NONPREEMPTIBLE = os.environ.get("NEURO240_NONPREEMPTIBLE", "") == "1"
 TIMEOUT = 6 * 3600
 TREE = "_tree"  # results-volume dir for files written outside results/ and data/cache/
 PULL_STATE = REPO / "results" / ".modal_pull.json"  # volume path -> mtime at the last pull
-UPLOAD = ["src", "scripts", "configs", "data/items", "data/prompts"]
+UPLOAD = ["src", "scripts", "configs", "data/items", "data/prompts", "data/external"]
 
 app = modal.App("neuro240-icl-geometry")
 results_vol = modal.Volume.from_name("neuro240-results", create_if_missing=True)
@@ -75,7 +80,26 @@ VOLUMES = {
 }
 
 if modal.is_local():
-    (REPO / "data" / "prompts").mkdir(parents=True, exist_ok=True)  # gitignored; may not exist
+    for d in ("prompts", "external"):  # gitignored; may not exist
+        (REPO / "data" / d).mkdir(parents=True, exist_ok=True)
+
+
+
+def git_env() -> dict[str, str]:
+    """Local commit and dirty flag for run metadata (empty strings when unknown)."""
+    import sys
+
+    sys.path.insert(0, str(REPO / "src"))
+    from icl_geometry.io import local_git_state
+
+    st = local_git_state()
+    return {"ICL_GIT_COMMIT": st["commit"] or "",
+            "ICL_GIT_DIRTY": "" if st["dirty"] is None else str(int(st["dirty"]))}
+
+
+# the git state of the uploaded code; only evaluated locally (the container has no .git and
+# runs on the image built here)
+GIT_ENV = git_env() if modal.is_local() else {}
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
@@ -83,6 +107,7 @@ image = (
     .uv_sync(str(REPO), frozen=True, extra_options="--no-dev", uv_version="0.13.7")
     .env({"PYTHONPATH": str(REMOTE_REPO / "src"), "HF_HOME": "/hf", "PYTHONUNBUFFERED": "1"})
     .workdir(str(REMOTE_REPO))
+    .env(GIT_ENV)
 )
 for d in UPLOAD:
     image = image.add_local_dir(REPO / d, str(REMOTE_REPO / d), ignore=["**/__pycache__"])
@@ -132,7 +157,8 @@ def execute(argv: list[str], git: dict[str, str], n_threads: int) -> None:
         raise RuntimeError(f"{shlex.join(argv)} exited with code {proc.returncode}")
 
 
-# 48 GB: an Exp 1 states run on 2B holds ~14 GB of states in memory before writing them (T-027)
+# 48 GB of host memory: states stream to the cache's memmaps batch by batch (run_behavior), so
+# memory no longer grows with the prompt count; the margin covers page cache and analyses
 @app.function(image=image, gpu=GPU, cpu=GPU_CPUS, memory=49152, volumes=VOLUMES, timeout=TIMEOUT)
 def run_gpu(argv: list[str], git: dict[str, str]) -> None:
     execute(argv, git, GPU_CPUS)
@@ -153,23 +179,6 @@ def run_cpu(argv: list[str], git: dict[str, str]) -> None:
 # ---------------------------------------------------------------------------
 # Local side
 # ---------------------------------------------------------------------------
-
-
-def git_env() -> dict[str, str]:
-    """Local commit and dirty flag for run metadata (empty strings when unknown)."""
-    def git(*args: str) -> str | None:
-        try:
-            out = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True,
-                                 timeout=10)
-        except (OSError, subprocess.TimeoutExpired):
-            return None
-        return out.stdout.strip() if out.returncode == 0 else None
-
-    # Same pathspec as icl_geometry.io.CODE_PATHSPEC: run reports don't make the code dirty.
-    commit = git("rev-parse", "HEAD")
-    status = git("status", "--porcelain", "--", ".", ":(exclude)results")
-    return {"ICL_GIT_COMMIT": commit or "",
-            "ICL_GIT_DIRTY": "" if status is None else str(int(bool(status)))}
 
 
 def parse_cmd(cmd: str) -> list[str]:
@@ -228,7 +237,7 @@ def main(cmd: str, cpu: bool = False, large: bool = False, pull: bool = True) ->
     where = "cpu" if cpu else GPU_LARGE if large else GPU
     print(f"running on Modal ({where}): python {shlex.join(argv)}")
     try:
-        fn.remote(argv, git_env())
+        fn.remote(argv, GIT_ENV)
     finally:
         if pull:
             pull_results()
@@ -240,7 +249,9 @@ def submit(cmd: str, cpu: bool = False, large: bool = False) -> None:
     once. The call belongs to the deployed app, so it keeps running when this client exits."""
     argv = parse_cmd(cmd)
     name = function_name(cpu, large)
-    call = modal.Function.from_name(app.name, name).spawn(argv, git_env())
+    # {}: the job records the git state baked into the deployed image (the code it runs),
+    # not the state of the tree at submit time
+    call = modal.Function.from_name(app.name, name).spawn(argv, {})
     print(f"submitted to the deployed app ({name}): python {shlex.join(argv)}")
     print(f"function call {call.object_id}; fetch outputs later with `make remote-pull`")
 

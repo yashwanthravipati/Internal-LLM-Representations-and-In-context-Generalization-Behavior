@@ -78,12 +78,13 @@ def design_matrix(df: pd.DataFrame, model: str, labels: list[str]) -> tuple[np.n
 
 
 def fit_probit(X: np.ndarray, y: np.ndarray, offset: np.ndarray | None = None,
-               ridge: float = 1e-6) -> np.ndarray:
-    """Maximum-likelihood probit coefficients for P(y = 1) = Phi(X w + offset)."""
+               ridge: float = 1e-6, return_success: bool = False):
+    """Maximum-likelihood probit coefficients for P(y = 1) = Phi(X w + offset); with
+    `return_success`, (w, whether the optimizer reported convergence)."""
     y = np.asarray(y, dtype=float)
     off = np.zeros(len(y)) if offset is None else offset
     if X.shape[1] == 0:
-        return np.zeros(0)
+        return (np.zeros(0), True) if return_success else np.zeros(0)
     s = 2 * y - 1
 
     def nll(w):
@@ -96,7 +97,7 @@ def fit_probit(X: np.ndarray, y: np.ndarray, offset: np.ndarray | None = None,
         return -X.T @ (s * lam) + 2 * ridge * w
 
     res = minimize(nll, np.zeros(X.shape[1]), jac=grad, method="BFGS")
-    return res.x
+    return (res.x, bool(res.success)) if return_success else res.x
 
 
 def predict(X: np.ndarray, w: np.ndarray, offset: np.ndarray) -> np.ndarray:

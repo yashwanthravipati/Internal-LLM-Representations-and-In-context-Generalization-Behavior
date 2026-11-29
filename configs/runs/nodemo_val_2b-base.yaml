@@ -1,4 +1,4 @@
-# T-027: no-demo baseline ("stork ->"), query-item states of every val item. Its labels are
+# T-027: no-demo baseline ("Next line:\nstork ->"), query-item states of every val item. Its labels are
 # placeholders, so calibration is off and the behavior is not analysed.
 exp: nodemo
 model: Qwen/Qwen3.5-2B-Base

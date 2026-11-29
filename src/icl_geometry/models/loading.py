@@ -21,6 +21,10 @@ import transformers
 
 from icl_geometry.models.fast_kernels import patch_qwen3_5_conv
 
+# model id -> HF commit hash of the weights loaded in this process (recorded in run metadata by
+# `io.Run`; a J-lens is valid only for the exact checkpoint it was fitted on)
+LOADED_REVISIONS: dict[str, str | None] = {}
+
 
 def resolve_device(device: str = "auto") -> torch.device:
     if device != "auto":
@@ -73,6 +77,7 @@ def load_model(model_id: str, dtype: str = "auto", device: str = "auto") -> Load
     dt = resolve_dtype(dtype, dev)
     patch_qwen3_5_conv()  # exact; ~15x faster forward passes on CPU (see fast_kernels.py)
     model = transformers.AutoModelForCausalLM.from_pretrained(model_id, dtype=dt)
+    LOADED_REVISIONS[model_id] = getattr(model.config, "_commit_hash", None)
     model.to(dev).eval()
     for p in model.parameters():
         p.requires_grad_(False)

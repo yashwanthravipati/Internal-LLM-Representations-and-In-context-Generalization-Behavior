@@ -4,7 +4,7 @@
 # no states are saved, so a states run takes somewhat longer). Not an analysis input.
 exp: timing
 model: Qwen/Qwen3.5-9B-Base
-prompt_set: data/prompts/exp1_prelim_val.jsonl
+prompt_set: data/prompts/exp1_main_val.jsonl
 desc: timing-500
 batch_size: 16
 dtype: float32     # D-017

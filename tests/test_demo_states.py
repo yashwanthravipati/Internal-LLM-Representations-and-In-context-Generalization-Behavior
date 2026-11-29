@@ -56,12 +56,33 @@ def test_fixed_context_sets_use_every_remaining_item():
 
 
 def test_nodemo_set():
+    """No demos, and the item never at token 0: the text is the D-011 arrow carrier."""
+    from icl_geometry.models.neutral import CARRIERS
+
     recs = generate(PromptConfig(name="t", experiment="nodemo", split="val",
                                  domains=["numbers"]))
-    assert recs and all(r["demos"] == [] and r["text"] == f"{r['query_item']} ->"
+    assert recs and all(r["demos"] == [] and r["text"] == f"Next line:\n{r['query_item']} ->"
                         for r in recs)
+    assert all(r["text"] == CARRIERS[3].format(item=r["query_item"]) for r in recs)
+    assert all(r["query_span"][0] > 0 for r in recs)
     banks = {r["domain"] for r in recs}
     assert banks == {None, "numbers"}
+
+
+def test_contexts_split_when_only_the_last_label_differs(tiny):
+    """The demo index lists labels, so prompts whose demos differ only in the last label (same
+    tokens up to the last demo item) must not share a context."""
+    r = exp1_records()[0]
+    other = dict(r, prompt_id="x", demos=[dict(d) for d in r["demos"]])
+    last = other["demos"][-1]
+    last["label"] = r["incorrect_label"] if last["label"] == r["correct_label"] else \
+        r["correct_label"]
+    from icl_geometry.tasks.templates import TEMPLATES
+
+    other["text"], _ = TEMPLATES[r["template_id"]].render(
+        [(d["item"], d["label"]) for d in other["demos"]], r["query_item"])
+    _, ctx, first = demo_contexts(tiny.tokenizer, [r, other])
+    assert len(first) == 2 and ctx == [0, 1]
 
 
 @pytest.mark.parametrize("name", ["exp1_prelim_val", "exp2_main_val"])
@@ -108,6 +129,72 @@ def test_demo_states_match_a_direct_forward_pass(tiny):
         # the per-prompt positions are unchanged by the new option
         np.testing.assert_allclose(st["decision"][i].astype(np.float32),
                                    states[0, -1].numpy(), atol=5e-3, rtol=5e-3)
+
+
+def test_demo_index_records_token_positions(tiny):
+    recs = exp1_records()
+    _, st = score_records(tiny, recs, batch_size=4, calibrate=False, positions=("demo_items",))
+    d = st["demo_items"]
+    ctx_of = dict(zip(d.contexts.prompt_id, d.contexts.context, strict=True))
+    for r in recs[:4]:
+        _, didx = last_token_indices(tiny.tokenizer, r["text"], demo_spans(r))
+        rows = d.index[d.index.context == ctx_of[r["prompt_id"]]].sort_values("k")
+        assert list(rows.pos) == didx
+
+
+def test_streaming_states_to_the_cache_matches_memory(tiny, tmp_path):
+    """States written straight into the writer's memmaps during the forward pass equal the
+    in-memory path, for per-prompt positions and demo items."""
+    recs = exp1_records()
+    pos = ("query_item", "decision", "demo_items")
+    df_m, st_m = score_records(tiny, recs, batch_size=3, calibrate=False, positions=pos,
+                               demo_state_idx=[0, 3])
+    w = io.ActivationWriter(tmp_path / "c", [r["prompt_id"] for r in recs],
+                            ["query_item", "decision"], tiny.n_layers + 1, tiny.d_model)
+    over = {}
+    df_s, st_s = score_records(tiny, recs, batch_size=3, calibrate=False, positions=pos,
+                               demo_state_idx=[0, 3], allocate=w.allocate, overflow=over)
+    d = st_s["demo_items"]
+    w.write_demo_states(d.states, d.index, d.contexts, d.state_indices)
+    out = w.close()
+    assert over == {}
+    np.testing.assert_array_equal(df_m.margin, df_s.margin)
+    for p in ("query_item", "decision"):
+        acts, _ = io.load_activations(out, p)
+        np.testing.assert_array_equal(acts, st_m[p])
+    states, index, _, keep = io.load_demo_states(out)
+    np.testing.assert_array_equal(states, st_m["demo_items"].states)
+    assert keep == [0, 3] and index.equals(st_m["demo_items"].index)
+
+
+def test_writer_with_demo_items_only(tiny, tmp_path):
+    recs = exp1_records()
+    w = io.ActivationWriter(tmp_path / "c", [r["prompt_id"] for r in recs], [],
+                            tiny.n_layers + 1, tiny.d_model)
+    _, st = score_records(tiny, recs, batch_size=4, calibrate=False, positions=("demo_items",),
+                          allocate=w.allocate)
+    d = st["demo_items"]
+    w.write_demo_states(None, d.index, d.contexts, d.state_indices)
+    states, _, _, _ = io.load_demo_states(w.close())
+    assert states.shape[0] == len(d.index)
+
+
+def test_deduplicated_calibration_and_sliced_logits_match_a_direct_pass(tiny):
+    """Calibration runs each content-free prompt once and logits only at the last token; both
+    must give what a full, per-prompt forward pass gives."""
+    from icl_geometry.behavior.scoring import content_free_text, label_token_id
+
+    recs = exp1_records()
+    df, _ = score_records(tiny, recs, batch_size=5, calibrate=True)
+    tok = tiny.tokenizer
+    for i in (0, 1, len(recs) - 1):
+        r = recs[i]
+        a, c = label_token_id(tok, r["correct_label"]), label_token_id(tok, r["incorrect_label"])
+        for text, col in ((r["text"], "margin"), (content_free_text(r), "cf_margin")):
+            ids = tok(text, add_special_tokens=False)["input_ids"]
+            with torch.no_grad():
+                lp = tiny.model(torch.tensor([ids])).logits[0, -1].log_softmax(-1)
+            assert df[col].iloc[i] == pytest.approx(float(lp[a] - lp[c]), abs=1e-4)
 
 
 def test_demo_states_round_trip_through_the_cache(tiny, tmp_path):
@@ -174,3 +261,33 @@ def test_lens_codes_on_the_tiny_model(tiny):
     assert set(np.unique(out["atoms"])) <= set(ids) | {-1}
     assert np.allclose(out["scores"].mean(1), 0, atol=1e-5)
     assert 0 < float(out["variance_explained"]) <= 1
+
+
+def test_compare_behavior():
+    import importlib.util
+
+    import pandas as pd
+
+    spec = importlib.util.spec_from_file_location(
+        "compare_behavior", io.REPO_ROOT / "scripts" / "compare_behavior.py")
+    cb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cb)
+    a = pd.DataFrame({"prompt_id": ["p1", "p2", "p3"], "margin": [1.0, -0.5, 0.2],
+                      "correct": [True, False, True]})
+    b = pd.DataFrame({"prompt_id": ["p2", "p3"], "margin": [-0.5, 0.2005],
+                      "correct": [False, True]})
+    out = cb.compare(a, b)
+    assert out["shared_prompts"] == 2 and out["covers_smaller_run"]
+    assert abs(out["columns"]["margin"]["max_abs_diff"] - 5e-4) < 1e-9
+    assert out["answer_agreement"] == 1.0 and cb.failures(out, 0.01) == []
+    assert cb.failures(out, 1e-4)  # over tolerance
+    # review D: NaN must fail (pandas max would skip it), and so must a partial overlap
+    b_nan = b.assign(margin=[np.nan, 0.2])
+    assert any("NaN" in f for f in cb.failures(cb.compare(a, b_nan), 0.01))
+    b_short = pd.DataFrame({"prompt_id": ["p2", "p9"], "margin": [-0.5, 0.1],
+                            "correct": [False, True]})
+    assert any("shared" in f for f in cb.failures(cb.compare(a, b_short), 0.01))
+    # the calibration columns are compared too
+    a2 = a.assign(cf_margin=[0.1, 0.2, 0.3], label_mass=0.9)
+    b2 = b.assign(cf_margin=[0.2, 0.9], label_mass=0.9)
+    assert any("cf_margin" in f for f in cb.failures(cb.compare(a2, b2), 0.01))

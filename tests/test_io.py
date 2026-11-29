@@ -97,13 +97,28 @@ def test_git_state_dirty_ignores_run_outputs(tmp_path, monkeypatch):
 
     monkeypatch.delenv("ICL_GIT_COMMIT", raising=False)
     monkeypatch.setattr(io, "REPO_ROOT", tmp_path)
-    (tmp_path / "code.py").write_text("x = 1\n")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "code.py").write_text("x = 1\n")
+    (tmp_path / "data" / "items").mkdir(parents=True)
+    (tmp_path / "data" / "items" / "a.csv").write_text("item\n")
     git("init", "-q")
-    git("add", "code.py")
+    git("add", "src", "data")
     git("commit", "-q", "-m", "init")
     assert io.git_state()["dirty"] is False
     (tmp_path / "results" / "run").mkdir(parents=True)
     (tmp_path / "results" / "run" / "REPORT.md").write_text("report\n")
     assert io.git_state()["dirty"] is False  # a new run report is not a code change
-    (tmp_path / "code.py").write_text("x = 2\n")
+    (tmp_path / "tickets").mkdir()
+    (tmp_path / "tickets" / "T-1.md").write_text("log\n")
+    assert io.git_state()["dirty"] is False  # nor is a ticket edit
+    (tmp_path / "data" / "items" / "knowledge_x.parquet").write_text("derived\n")
+    assert io.git_state()["dirty"] is False  # nor an untracked derived table
+    (tmp_path / "data" / "items" / "a.csv").write_text("item\ndog\n")
+    assert io.git_state()["dirty"] is True  # an edited item bank is
+    git("add", "data")
+    git("commit", "-q", "-m", "items")
+    (tmp_path / "src" / "new.py").write_text("y = 1\n")
+    assert io.git_state()["dirty"] is True  # an untracked module is
+    (tmp_path / "src" / "new.py").unlink()
+    (tmp_path / "src" / "code.py").write_text("x = 2\n")
     assert io.git_state()["dirty"] is True

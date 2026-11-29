@@ -31,6 +31,7 @@ from icl_geometry.analysis.exp1 import (
     ERROR_MEASURES,
     add_m_dummies,
     bootstrap_ci,
+    category_permutation_null,
     fit_snr_gain,
     incremental_r2,
     item_features,
@@ -44,6 +45,7 @@ from icl_geometry.analysis.exp1 import (
     split_half_reliability,
     theory_table,
 )
+from icl_geometry.models.neutral import find_neutral_cache
 from icl_geometry.plotting import apply_style, save
 from icl_geometry.tasks.prompts import PromptConfig, exp1_items, load_domains
 
@@ -61,8 +63,7 @@ def load_behavior(run_dirs: list[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def neutral_reps(model: str):
-    base = io.CACHE_DIR / io.model_short_name(model)
-    d = sorted(p for p in base.glob("neutral_*") if not p.name.endswith(".partial"))[-1]
+    d = find_neutral_cache(model)
     states = np.load(d / "states.npy", mmap_mode="r")
     index = pd.read_parquet(d / "index.parquet")
     return states, dict(zip(index.item, index.row, strict=True)), d
@@ -104,6 +105,9 @@ def main() -> None:
     ap.add_argument("--knowledge", default=None, help="short model name: estimate manifolds "
                     "only from items that pass its knowledge check (D-020); use it when the "
                     "prompt sets were generated with the same filter")
+    ap.add_argument("--equal-p-draws", type=int, default=10,
+                    help="sensitivity: draws of every category subsampled to the smallest "
+                    "category's size (Eq. 1's dimension term tracks category size; review C5)")
     ap.add_argument("--desc", default=None, help="run-id suffix (default: analysis or "
                     "exploratory); use 'smoke' for plumbing checks")
     args = ap.parse_args()
@@ -168,8 +172,35 @@ def main() -> None:
 
         rho = spearman_within(evb, "theory_error", err)
         ci = bootstrap_ci(evb, within("theory_error"), nb)
-        null = permutation_null(evb, "theory_error", err, n_perm=args.n_perm)
+        # primary null: categories relabelled on the theory side (review B2); the older
+        # task-permutation null is kept for reference only (too narrow: tasks share categories)
+        null = category_permutation_null(evb, "theory_error", err, n_perm=args.n_perm)
+        null = null[np.isfinite(null)]
         p_perm = float((np.sum(null >= rho) + 1) / (len(null) + 1))
+        null_task = permutation_null(evb, "theory_error", err, n_perm=args.n_perm)
+
+        # ---------------- sensitivity: equal items per category (review C5) ---------------
+        # Eq. 1's dimension term grows with the number of items P that estimate a manifold, and
+        # P differs between categories; with every category subsampled to the smallest P, a
+        # rho that survives does not come from category size. Same layer, same tasks.
+        eval_pool = items if args.geometry_items == "all" else items[items.split == args.eval_split]
+        eval_pool = eval_pool[eval_pool.category.isin(set(evb.a) | set(evb.b))]
+        p_min = int(eval_pool.groupby("category").size().min())
+        rng_p = np.random.default_rng(0)
+        eq_rhos = []
+        for _ in range(args.equal_p_draws):
+            reps = {}
+            for c, g in eval_pool.groupby("category"):
+                its = rng_p.choice(g.item.to_numpy(), p_min, replace=False)
+                reps[c] = states[[row_of[i] for i in its], :, best].astype(np.float64).mean(1)
+            th = theory_table(reps, evb[["a", "b", "m"]]).merge(
+                evb[["a", "b", "m", err]], on=["a", "b", "m"])
+            eq_rhos.append(spearman_within(th, "theory_error", err))
+        equal_p = {"p_per_category": p_min, "n_draws": len(eq_rhos),
+                   "rho_mean": float(np.mean(eq_rhos)) if eq_rhos else float("nan"),
+                   "rho_min": float(np.min(eq_rhos)) if eq_rhos else float("nan"),
+                   "rho_max": float(np.max(eq_rhos)) if eq_rhos else float("nan"),
+                   "rho_full_categories": rho}
 
         # ---------------- baselines (within-m rho; held-out R^2 gain) ----------------------
         ev0 = ev[ev.layer == 0].reset_index(drop=True)
@@ -224,8 +255,9 @@ def main() -> None:
         summary = {
             "primary_metric": "spearman_within_m (theory_error vs LLM error, D-016)",
             "selected_layer": best, "n_layers_states": int(states.shape[2]),
-            "rho": rho, "ci95": ci, "perm_p": p_perm,
-            "null_95pct": float(np.percentile(null, 95)),
+            "rho": rho, "ci95": ci, "perm_p": p_perm, "null": "category relabelling",
+            "n_perm": int(len(null)), "null_95pct": float(np.percentile(null, 95)),
+            "null_95pct_task_permutation": float(np.percentile(null_task, 95)),
             "rho_by_m": spearman_by(evb, "theory_error", err),
             "noise_ceiling": noise[args.eval_split],
             "rho_pooled_over_m": spearman(evb.theory_error, evb[err]),
@@ -236,6 +268,7 @@ def main() -> None:
             "absolute_agreement": calib,
             "rho_learning_slope": rho_slope, "rho_learning_slope_ci95": rho_slope_ci,
             "n_slope_directions": len(slopes),
+            "equal_items_per_category": equal_p,
             "n_tasks": len(evb), "exploratory": exploratory, "error_measure": err,
             "calib_error_measure": cerr, "geometry_items": args.geometry_items,
         }
@@ -254,15 +287,22 @@ def main() -> None:
         nc = noise[args.eval_split]
         lines = [f"# Experiment 1: {args.model}", "", f"**{tag}.**", "",
                  f"Behavior runs: {', '.join(f'`{b}`' for b in args.behavior)}; neutral cache "
-                 f"`{cache.relative_to(io.REPO_ROOT)}`; geometry items: {args.geometry_items}; "
+                 f"`{io.rel_path(cache)}`; geometry items: {args.geometry_items}; "
                  f"rank error: {err}; absolute error: {cerr}.", "",
                  "## Primary statistic (D-016)", "",
                  f"Spearman ρ within m, averaged over m, at layer {best}: **ρ = {rho:.3f}** "
-                 f"[{ci[0]:.3f}, {ci[1]:.3f}], permutation p = {p_perm:.4f} (null 95th "
-                 f"percentile {summary['null_95pct']:.3f}).", "",
+                 f"[{ci[0]:.3f}, {ci[1]:.3f}], permutation p = {p_perm:.4f} (categories "
+                 f"relabelled on the theory side; null 95th percentile "
+                 f"{summary['null_95pct']:.3f}; shuffling tasks instead would give "
+                 f"{summary['null_95pct_task_permutation']:.3f}, too narrow because tasks "
+                 "share categories).", "",
                  f"Noise ceiling: split-half reliability {nc['reliability']:.3f} "
                  f"({nc.get('prompts_per_task', float('nan')):.0f} prompts per task), so no "
                  f"predictor can exceed ρ ≈ {nc['rho_ceiling']:.3f}.", "",
+                 f"Sensitivity, every category subsampled to {equal_p['p_per_category']} items "
+                 f"(the smallest; {equal_p['n_draws']} draws, same layer): ρ = "
+                 f"{equal_p['rho_mean']:.3f} (range {equal_p['rho_min']:.3f} to "
+                 f"{equal_p['rho_max']:.3f}).", "",
                  f"For reference only (confounded by m): pooled ρ = "
                  f"{summary['rho_pooled_over_m']:.3f}, and m alone gives pooled ρ = "
                  f"{summary['rho_pooled_m_only']:.3f}.", "",

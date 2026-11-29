@@ -8,7 +8,7 @@ depends_on: [T-025]
 owner: claude
 estimate: M
 tags: [analysis, exp1, feedback]
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # T-026 — Demo-order effects and the theory gap in Exp 1
@@ -48,3 +48,4 @@ Midterm feedback (D-022): explain the gap between predicted and actual error (LL
   - **Semantic sensitivity:** ρ(LLM margin, prototype margin) is 0.05 in alternating m = 2 prompts, 0.09–0.11 in the other m = 2 patterns and 0.22 in m = 4 "other" prompts: the evidence counts least when the pattern suggests an answer.
   - **Theory link:** raw ρ = 0.247 [0.127, 0.361], ceiling 0.669; order-adjusted ρ = 0.272 [0.134, 0.408], ceiling 0.778 (reliability 0.447 → 0.606). Removing order makes task difficulty more reliable but barely improves the theory's fit: there is reliable task-level structure the theory does not capture.
 - 2026-11-28 (claude): `analysis.order.pattern_effect` (continues − breaks accuracy at a given m, one-sided within-task permutation p; tested on planted and null data) is now reported by `run_exp1_order.py`; it is P2 of the draft confirmatory plan (D-023). On the prelim val run: +0.556 at m = 2 (9,932 patterned prompts), p at the floor (null 95th percentile 0.065). The main Exp 1 sets now balance demo orders by design (D-010 update), so order no longer differs between tasks; the order-adjusted statistic becomes a secondary check.
+- 2026-11-29 (claude): Pre-run review fixes (D-028): the balanced design now crosses the label sequence with the label word (12 demo sets, 48 prompts per task direction; A1); P2 has a category-bootstrap CI and its own script `run_exp1_p2.py` that needs only behavior (B3, B7); the order run's theory link uses the category-relabelling null (B2). Prompt sets regenerated; no runs.

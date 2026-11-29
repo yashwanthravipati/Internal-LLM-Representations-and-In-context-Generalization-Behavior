@@ -388,6 +388,101 @@ def exp1_lens_geometry(runs):
     return fig
 
 
+def patching(runs):
+    """T-044: accuracy after patching. Exp 2: per condition, with the unpatched accuracy and
+    how often the answer follows the source. Exp 1 order: per patched state and position."""
+    run = runs["patching"]
+    summ = pd.read_csv(run / "summary.csv")
+    meta = json.loads((run / "summary.json").read_text())
+    if meta["design"] == "exp2":
+        fig, ax = plt.subplots(figsize=(6.2, 3.3))
+        x = np.arange(len(summ))
+        ax.bar(x - 0.18, summ.accuracy, 0.36, color=ROLE_COLORS["llm"], label="accuracy")
+        ax.errorbar(x - 0.18, summ.accuracy, yerr=[summ.accuracy - summ.ci_low,
+                                                   summ.ci_high - summ.accuracy],
+                    fmt="none", color=INK_MUTED, lw=1)
+        ax.bar(x + 0.18, summ.follows_source, 0.36, color=ROLE_COLORS["uncued"],
+               label="answer follows the source")
+        ax.axhline(meta["target_accuracy"], color=INK_MUTED, ls="--", lw=1, label="unpatched")
+        ax.set_xticks(x, [c.replace(" <- ", "\n← ") for c in summ.condition], fontsize=7)
+        ax.set(ylim=(0, 1), ylabel="Share of incongruent targets",
+               title="Exp 2: interchange interventions")
+        ax.legend(fontsize=7)
+    else:
+        fig, ax = plt.subplots(figsize=(6.2, 3.3))
+        n = meta["n_layers"] + 1
+        for pos, color in (("decision", ROLE_COLORS["llm"]), ("query_item", SERIES[2])):
+            g = summ[summ.position == pos].sort_values("state")
+            if len(g):
+                ax.plot(depth(g.state, n), g.accuracy, color=color, marker="o", ms=3, label=pos)
+                ax.fill_between(depth(g.state, n), g.ci_low, g.ci_high, color=color, alpha=0.15,
+                                lw=0)
+        ax.axhline(summ.target_accuracy.iloc[0], color=ROLE_COLORS["incongruent"], ls="--", lw=1,
+                   label="target (answer breaks the pattern)")
+        ax.axhline(summ.source_accuracy.iloc[0], color=ROLE_COLORS["congruent"], ls="--", lw=1,
+                   label="source (no alternation)")
+        ax.set(ylim=(0, 1), xlabel="Patched state (normalized depth)", ylabel="Accuracy",
+               title="Exp 1: where does the demo order take over?")
+        ax.legend(fontsize=7)
+    fig.tight_layout()
+    return fig
+
+
+def exp1_human_geometry(runs):
+    """D-026: Eq. 1 from human (THINGS) vs LLM geometry, and model-human RSA, by layer."""
+    run = runs["human"]
+    comp = pd.read_csv(run / "comparison.csv")
+    rsa_tab = pd.read_csv(run / "rsa.csv")
+    summ = json.loads((run / "summary.json").read_text())
+    llm = comp[comp.representation == "llm"].sort_values("layer")
+    n = int(llm.layer.max()) + 1
+    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.3))
+    ax = axes[0]
+    ax.plot(depth(llm.layer, n), llm.rho_within_m, color=ROLE_COLORS["llm"],
+            label="LLM neutral states")
+    ax.axhline(summ["rho_human"], color=ROLE_COLORS["theory"], lw=1.5,
+               label="human geometry (THINGS)")
+    ax.axhspan(*summ["ci_human"], color=ROLE_COLORS["theory"], alpha=0.12, lw=0)
+    ceiling = summ.get("noise_ceiling", {}).get("rho_ceiling")
+    if ceiling is not None and np.isfinite(ceiling):
+        ax.axhline(ceiling, color=INK_MUTED, ls="-.", lw=1, label="noise ceiling")
+    ax.set(xlabel="Normalized depth (0 = embeddings)", ylabel="Spearman ρ within m",
+           title="Eq. 1 vs the model's error")
+    ax.legend(fontsize=7)
+    ax = axes[1]
+    ax.plot(depth(rsa_tab.layer, n), rsa_tab.rsa_spearman, color=ROLE_COLORS["llm"])
+    ax.axhline(0, color=INK_MUTED, lw=0.6)
+    ax.set(xlabel="Normalized depth (0 = embeddings)", ylabel="RSA (Spearman)",
+           title="Model vs human geometry")
+    fig.tight_layout()
+    return fig
+
+
+def exp1_logit(runs):
+    """D-026: coefficients of the logistic model, category-bootstrap 95% intervals."""
+    fe = pd.read_csv(runs["logitmodel"] / "coefficients.csv")
+    fe = fe[fe.term != "Intercept"]
+    terms = list(dict.fromkeys(fe.term))
+    fig, ax = plt.subplots(figsize=(5.8, 0.32 * len(terms) + 1.2))
+    for j, (model, color) in enumerate((("with geometry", ROLE_COLORS["llm"]),
+                                        ("order only", INK_MUTED))):
+        g = fe[fe.model == model].set_index("term")
+        y = [terms.index(t) + (j - 0.5) * 0.25 for t in g.index]
+        # a percentile interval need not contain the estimate: clip the bars at the point
+        lo = (g.estimate - g.boot_ci_low).clip(lower=0)
+        hi = (g.boot_ci_high - g.estimate).clip(lower=0)
+        ax.errorbar(g.estimate, y, xerr=[lo, hi], fmt="o", color=color, ms=4, capsize=0,
+                    label=model)
+    ax.axvline(0, color=INK_MUTED, lw=0.6)
+    ax.set_yticks(range(len(terms)), terms, fontsize=7)
+    ax.invert_yaxis()
+    ax.set(xlabel="Log-odds (estimate, category-bootstrap 95% CI)",
+           title="Exp 1: logistic model of the LLM's answers")
+    ax.legend(fontsize=7)
+    fig.tight_layout()
+    return fig
+
+
 def theory_vs_prototype_synthetic(runs):
     df = pd.read_parquet(runs["t022"] / "theory_vs_mc.parquet")
     ms = sorted(df.m.unique())
@@ -605,7 +700,7 @@ def h5_auroc(runs):
 FIGURES = {f.__name__: f for f in (
     exp1_rho_by_layer, exp1_scatter, exp1_learning_curves, exp1_prompt_level, exp1_order,
     exp1_incontext, readout_alignment, context_geometry, exp1_label_readout,
-    exp1_sequence_theory, exp1_lens_geometry,
+    exp1_sequence_theory, exp1_lens_geometry, patching, exp1_human_geometry, exp1_logit,
     theory_vs_prototype_synthetic,
     theory_vs_prototype_neutral, h2_profile, h2_by_cue, h3_auroc, h4_readout, h5_auroc)}
 

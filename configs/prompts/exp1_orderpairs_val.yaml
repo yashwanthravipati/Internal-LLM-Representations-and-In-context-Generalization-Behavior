@@ -1,0 +1,21 @@
+# Order-patching pairs for the causal test of the demo-order effect (T-044, D-026): for every
+# demo set and query, the same demos in an alternating order where the answer breaks the
+# pattern (target) and in a non-alternating order that also ends on the correct label (source).
+# m = 2, where the order effect is largest. Val only, exploratory.
+name: exp1_orderpairs_val
+experiment: exp1
+split: val
+template: arrow
+seed: 4
+min_confidence: high
+knowledge: qwen3.5-2b-base   # D-020 filter
+val_frac: 0.4
+m: [2]
+label_sets: [foo_bar, zip_zap]
+label_maps: [0, 1]
+max_pairs: 120
+n_demo_sets: 2
+n_orders: 1
+n_queries_per_class: 1
+order_design: patch_pairs
+conditions: [main]

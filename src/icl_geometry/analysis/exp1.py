@@ -248,6 +248,28 @@ def permutation_null(tasks: pd.DataFrame, x: str, y: str, by: str = "m", n_perm:
     return np.array(out)
 
 
+def category_permutation_null(tasks: pd.DataFrame, x: str, y: str, by: str = "m",
+                              n_perm: int = 1000, seed: int = 0) -> np.ndarray:
+    """Null distribution of spearman_within(x, y) that keeps the category structure of both
+    variables (Mantel-style; review B2, D-016 update 2026-11-29): the categories on the x side
+    are relabelled by a random permutation pi, so task (a, b, m) gets x(pi(a), pi(b), m). Tasks
+    share categories, and category main effects explain much of both variables, so shuffling
+    tasks (`permutation_null`) gives a null that is too narrow. Tasks whose relabelled
+    counterpart does not exist are dropped from that draw."""
+    rng = np.random.default_rng(seed)
+    df = tasks[["a", "b", by, x, y]].reset_index(drop=True)
+    cats = np.array(sorted(set(df.a) | set(df.b)))
+    lookup = dict(zip(zip(df.a, df.b, df[by], strict=True), df[x], strict=True))
+    out = []
+    for _ in range(n_perm):
+        pi = dict(zip(cats, rng.permutation(cats), strict=True))
+        xp = np.array([lookup.get((pi[a], pi[b], v), np.nan)
+                       for a, b, v in zip(df.a, df.b, df[by], strict=True)], dtype=float)
+        d = df.assign(_x=xp)
+        out.append(spearman_within(d[np.isfinite(xp)], "_x", y, by))
+    return np.array(out)
+
+
 def fit_snr_gain(snr, err) -> float:
     """Least-squares alpha in err ~ H(alpha * snr). alpha = 1: the LLM errs like the prototype
     learner on its neutral representations; alpha > 1: it does better (as if SNR were higher);
@@ -291,7 +313,8 @@ def incremental_r2(fit: pd.DataFrame, ev: pd.DataFrame, base: list[str], added: 
     return {"base": base, "added": added, "r2_base": r2_base, "r2_full": r2_full,
             "gain": r2_full - r2_base,
             "ci95": [float(np.percentile(gains, 2.5)), float(np.percentile(gains, 97.5))],
-            "p_le_0": float(np.mean(gains <= 0)), "n_fit": len(f), "n_eval": len(e)}
+            "p_le_0": float((1 + np.sum(gains <= 0)) / (1 + len(gains))), "n_fit": len(f),
+            "n_eval": len(e)}
 
 
 def learning_slopes(tasks: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
@@ -307,7 +330,7 @@ def learning_slopes(tasks: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
             v = g[c].to_numpy(dtype=float)
             row[c] = float(np.polyfit(x, v, 1)[0]) if np.isfinite(v).all() else np.nan
         rows.append(row)
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=["a", "b", "n_m", *cols])  # columns even when empty
 
 
 def learning_curve_table(tasks: pd.DataFrame, cols: list[str], n_boot: int = 1000,

@@ -86,7 +86,8 @@ def incremental(df: pd.DataFrame, baseline: list[str], added: list[str], outcome
     boots = [b for b in boots if np.isfinite(b)]
     return {"gain": gain, "ci_low": float(np.percentile(boots, 2.5)),
             "ci_high": float(np.percentile(boots, 97.5)),
-            "p_le_0": float(np.mean(np.array(boots) <= 0))}
+            "p_le_0": float((1 + np.sum(np.array(boots) <= 0)) / (1 + len(boots))),
+            "n_boot": len(boots)}
 
 
 def mixed_effects(df: pd.DataFrame, formula: str, item: str = "query_item",

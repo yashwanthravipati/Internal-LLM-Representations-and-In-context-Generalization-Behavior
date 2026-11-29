@@ -27,17 +27,13 @@ from sklearn.preprocessing import StandardScaler
 
 from icl_geometry import io
 from icl_geometry.geometry.sorscher import manifold_stats
+from icl_geometry.models.neutral import find_neutral_cache
 from icl_geometry.plotting import SERIES, apply_style, plt, save
 from icl_geometry.tasks.prompts import load_domains
 
 
 def load_neutral(model: str):
-    base = io.CACHE_DIR / io.model_short_name(model)
-    dirs = sorted(base.glob("neutral_*"))
-    dirs = [d for d in dirs if not d.name.endswith(".partial")]
-    if not dirs:
-        raise FileNotFoundError(f"no neutral cache under {base}; run scripts/run_neutral.py")
-    d = dirs[-1]
+    d = find_neutral_cache(model)
     states = np.load(d / "states.npy", mmap_mode="r")
     index = pd.read_parquet(d / "index.parquet")
     return states, index, d

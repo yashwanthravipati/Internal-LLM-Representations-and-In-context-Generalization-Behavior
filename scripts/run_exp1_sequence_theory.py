@@ -18,8 +18,10 @@ theory_alpha (SNR gain and label intercepts), order (order and labels, no geomet
 theory + order. Reported: log-likelihood, Brier score, AUROC and answer agreement per prompt;
 predicted vs observed error by m and pattern answer (calibration); task-level Spearman rho
 within m and absolute error of the predicted task error; parameters of the full-data fit with
-category-bootstrap CIs; the log-likelihood gain of theory + order over theory_alpha (the
-proposed statistic for D-023 P6).
+category-bootstrap CIs; the log-likelihood gain of theory + order over order alone (D-023 P6-B,
+as amended 2026-11-29 after review B5: does geometry add anything once the order is known?), and
+of theory + order over theory_alpha (secondary; mostly the order effect, which P2 tests). Both
+gains get a category-bootstrap CI and p = (1 + #{bootstrap gains <= 0}) / (1 + n_boot).
 
 Outputs: cv.csv, params.csv, calibration.csv, task_link.csv, prompts.parquet, summary.json,
 REPORT.md and a figure.
@@ -75,7 +77,7 @@ def theory_snr(path: str, split: str, representation: str | None,
 
 
 def load_prompts(behavior: list[str], theory: str, representation: str | None,
-                 layer: int | None) -> tuple[pd.DataFrame, dict]:
+                 layer: int | None, drop_missing: bool = False) -> tuple[pd.DataFrame, dict]:
     prompts, beh = load_behavior(behavior)
     df = add_order_columns(_merged(prompts[prompts.experiment == "exp1"], beh)
                            .reset_index(drop=True))
@@ -84,9 +86,12 @@ def load_prompts(behavior: list[str], theory: str, representation: str | None,
         raise SystemExit(f"behavior spans several splits: {split}")
     th, source = theory_snr(theory, split[0], representation, layer)
     df = df.merge(th, on=TASK, how="left", validate="many_to_one")
-    if df.snr.isna().any():
-        raise SystemExit("tasks without SNR: the theory run does not match the behavior")
-    return df, source | {"split": split[0]}
+    missing = int(df.snr.isna().sum())
+    if missing and not drop_missing:
+        raise SystemExit("tasks without SNR: the theory run does not match the behavior "
+                         "(--drop-missing keeps only the covered tasks, e.g. for THINGS)")
+    df = df[df.snr.notna()].reset_index(drop=True)
+    return df, source | {"split": split[0], "prompts_without_snr_dropped": missing}
 
 
 def main() -> None:
@@ -96,19 +101,24 @@ def main() -> None:
     ap.add_argument("--fit-behavior", nargs="+", default=None,
                     help="fit on this run, evaluate on --behavior (confirmatory mode)")
     ap.add_argument("--fit-theory", default=None, help="theory run for --fit-behavior")
+    ap.add_argument("--drop-missing", action="store_true",
+                    help="keep only prompts whose task has an SNR (subset theories)")
     ap.add_argument("--representation", default=None)
     ap.add_argument("--layer", type=int, default=None)
     ap.add_argument("--n-folds", type=int, default=5)
-    ap.add_argument("--n-boot", type=int, default=200)
+    ap.add_argument("--n-boot", type=int, default=2000, help="bootstrap draws for the gains")
+    ap.add_argument("--n-boot-params", type=int, default=200,
+                    help="bootstrap refits for the parameter CIs")
     ap.add_argument("--desc", default=None)
     args = ap.parse_args()
 
     fit_df, layer = None, args.layer
     if args.fit_behavior:  # the layer comes from the fit (val) run, never from the eval run
         fit_df, fit_source = load_prompts(args.fit_behavior, args.fit_theory or args.theory,
-                                          args.representation, args.layer)
+                                          args.representation, args.layer, args.drop_missing)
         layer = fit_source["layer"]
-    df, source = load_prompts(args.behavior, args.theory, args.representation, layer)
+    df, source = load_prompts(args.behavior, args.theory, args.representation, layer,
+                              args.drop_missing)
     split = [source["split"]]
     if fit_df is not None:
         source |= {"fit_split": fit_source["split"], "fit_theory_run": fit_source["theory_run"]}
@@ -124,11 +134,13 @@ def main() -> None:
     with io.Run(cfg) as run:
         if fit_df is None:
             preds = {name: cv_predict(df, name, labels, groups, args.n_folds) for name in MODELS}
-        else:
+        converged = {}
+        if fit_df is not None:
             preds = {}
             for name in MODELS:
                 Xf, of, _ = design_matrix(fit_df, name, labels)
-                w = fit_probit(Xf, fit_df.correct.to_numpy(float), of)
+                w, converged[name] = fit_probit(Xf, fit_df.correct.to_numpy(float), of,
+                                                return_success=True)
                 Xe, oe, _ = design_matrix(df, name, labels)
                 preds[name] = predict(Xe, w, oe)
         rows = []
@@ -140,24 +152,35 @@ def main() -> None:
         cv = pd.DataFrame(rows)
         cv.to_csv(run.path("cv.csv"), index=False)
 
-        # log-likelihood gain of theory + order over theory_alpha (proposed P6 statistic)
+        # per-prompt log-likelihood gains (D-023 P6-B: theory + order over order)
         ll = {k: y * np.log(np.clip(p, 1e-9, 1)) + (1 - y) * np.log(np.clip(1 - p, 1e-9, 1))
               for k, p in preds.items()}
-        diff = ll["theory + order"] - ll["theory_alpha"]
-        boots = [diff[i].mean() for i in category_resamples(df, args.n_boot)]
-        gain = {"gain": float(diff.mean()), "ci95": [float(np.percentile(boots, 2.5)),
-                                                     float(np.percentile(boots, 97.5))],
-                "p_le_0": float(np.mean(np.array(boots) <= 0))}
+        resamples = list(category_resamples(df, args.n_boot))
+
+        def gain_of(full, base):
+            diff = ll[full] - ll[base]
+            boots = np.array([diff[i].mean() for i in resamples])
+            return {"gain": float(diff.mean()), "ci95": [float(np.percentile(boots, 2.5)),
+                                                         float(np.percentile(boots, 97.5))],
+                    "p_le_0": float((1 + np.sum(boots <= 0)) / (1 + len(boots))),
+                    "n_boot": len(boots)}
+
+        gain = gain_of("theory + order", "order")
+        gain_alpha = gain_of("theory + order", "theory_alpha")
 
         # parameters (fitted on the fit run if given), with category-bootstrap CIs
         prow = []
         pdf = df if fit_df is None else fit_df
         py = pdf.correct.to_numpy(float)
+        boot_failures = {}
         for name in ("theory_alpha", "theory + order"):
             X, off, names = design_matrix(pdf, name, labels)
-            w = fit_probit(X, py, off)
-            bw = np.array([fit_probit(X[i], py[i], off[i])
-                           for i in category_resamples(pdf, args.n_boot)])
+            w, ok = fit_probit(X, py, off, return_success=True)
+            converged.setdefault(name, ok)
+            fits = [fit_probit(X[i], py[i], off[i], return_success=True)
+                    for i in category_resamples(pdf, args.n_boot_params)]
+            bw = np.array([f[0] for f in fits])
+            boot_failures[name] = int(sum(not f[1] for f in fits))
             for j, n in enumerate(names):
                 prow.append({"model": name, "parameter": n, "estimate": float(w[j]),
                              "ci_low": float(np.percentile(bw[:, j], 2.5)),
@@ -191,7 +214,9 @@ def main() -> None:
 
         summary = {"exploratory": fit_df is None, **source, "labels": labels,
                    "n_prompts": len(df), "cv": cv.set_index("model").to_dict("index"),
-                   "loglik_gain_order_over_theory_alpha": gain,
+                   "loglik_gain_theory_over_order": gain,
+                   "loglik_gain_order_over_theory_alpha": gain_alpha,
+                   "converged": converged, "param_bootstrap_failures": boot_failures,
                    "task_link": link.set_index("model").to_dict("index")}
         run.path("summary.json").write_text(json.dumps(summary, indent=2, default=float))
         apply_style()
@@ -208,8 +233,13 @@ def main() -> None:
              f"## Prediction of the LLM's answers (fitted on {source['fit_split']}, "
              f"evaluated on {split[0]})"), "",
             cv.round(4).to_markdown(index=False), "",
-            f"Log-likelihood gain per prompt, theory + order over theory_alpha: "
-            f"{gain['gain']:+.4f} [{gain['ci95'][0]:+.4f}, {gain['ci95'][1]:+.4f}].", "",
+            f"Log-likelihood gain per prompt, theory + order over order alone (D-023 P6-B): "
+            f"{gain['gain']:+.4f} [{gain['ci95'][0]:+.4f}, {gain['ci95'][1]:+.4f}], p = "
+            f"{gain['p_le_0']:.4f}. Theory + order over theory_alpha (secondary): "
+            f"{gain_alpha['gain']:+.4f} [{gain_alpha['ci95'][0]:+.4f}, "
+            f"{gain_alpha['ci95'][1]:+.4f}].", "",
+            f"Optimizer converged: {converged}; failed parameter-bootstrap refits: "
+            f"{boot_failures}.", "",
             "## Parameters (full-data fit, category-bootstrap 95% CI)", "",
             params.round(3).to_markdown(index=False), "",
             "## Calibration: observed vs predicted error", "",

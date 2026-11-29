@@ -9,7 +9,8 @@ see analysis/prompt_level.py) and relates it to the LLM's margin on the same pro
 rho within m, and within task (same pair, direction and m). No model is run.
 
 The layer reported is the one where the demo-prototype margin has the highest within-m rho on
-the same data, so every number here is EXPLORATORY.
+the same data (EXPLORATORY), unless `--layer` or `--layer-from` (a prompt-level run on val)
+fixes it in advance; then only that layer is computed (review B7).
 
 Outputs: layer_profile.csv, prompts.parquet (margins at the reported layer), summary.json,
 REPORT.md and a figure.
@@ -80,12 +81,23 @@ def main() -> None:
                     help="LLM margin toward the correct label")
     ap.add_argument("--n-boot", type=int, default=1000)
     ap.add_argument("--n-perm", type=int, default=200)
+    fix = ap.add_mutually_exclusive_group()
+    fix.add_argument("--layer", type=int, default=None, help="report this state (from val)")
+    fix.add_argument("--layer-from", default=None,
+                     help="prompt-level run on val: report its selected layer")
     ap.add_argument("--desc", default="prompt-level")
     args = ap.parse_args()
     y = args.outcome
+    fixed = args.layer
+    if args.layer_from:
+        fixed = int(json.loads((io.REPO_ROOT / args.layer_from / "summary.json").read_text())[
+            "selected_layer"])
 
     prompts, beh = load_behavior(args.behavior)
-    df = _merged(prompts[prompts.experiment == "exp1"], beh).reset_index(drop=True)
+    prompts = prompts[prompts.experiment == "exp1"]
+    if prompts.split.nunique() != 1:
+        raise SystemExit(f"behavior spans several splits: {sorted(prompts.split.unique())}")
+    df = _merged(prompts, beh).reset_index(drop=True)
     df = df.join(_prompt_features(df, item_features(args.model)))
     df["related"] = df.related.astype(float)
     states, row_of, cache = neutral_reps(args.model)
@@ -101,7 +113,7 @@ def main() -> None:
     with io.Run(cfg) as run:
         n_states = states.shape[2]
         prof, margins_by_layer = [], {}
-        for layer in range(n_states):
+        for layer in (range(n_states) if fixed is None else [fixed]):
             mg = prompt_margins(df, layer_reps(states, row_of, items, layer), pos,
                                 category_items)
             d = df[[*TASK, y, "correct"]].join(mg)
@@ -120,7 +132,8 @@ def main() -> None:
                   flush=True)
         prof = pd.DataFrame(prof)
         prof.to_csv(run.path("layer_profile.csv"), index=False)
-        best = int(prof.loc[prof.rho_within_m_proto_margin.idxmax(), "layer"])
+        best = (fixed if fixed is not None
+                else int(prof.loc[prof.rho_within_m_proto_margin.idxmax(), "layer"]))
         d = df.join(margins_by_layer[best])
 
         # ---------------- reported layer: CIs (category bootstrap) and nulls ----------------
@@ -142,7 +155,9 @@ def main() -> None:
                     for c in ("proto_margin", "centroid_margin")}
         bp = prof[prof.layer == best].iloc[0]
         summary = {
-            "exploratory": True, "outcome": y, "selected_layer": best,
+            "exploratory": fixed is None, "outcome": y, "selected_layer": best,
+            "layer_source": ("selected on these data" if fixed is None
+                             else args.layer_from or "--layer"),
             "n_layers_states": int(n_states), "n_prompts": int(len(d)),
             "n_tasks": int(d.groupby(TASK).ngroups),
             "null_95pct_within_m": float(np.percentile(null_m, 95)),
@@ -166,10 +181,11 @@ def main() -> None:
 
         lines = [
             f"# Experiment 1, prompt level: {args.model}", "",
-            "**EXPLORATORY (T-025): not a pre-specified test; the layer is the one with the "
-            "highest within-m rho on the same data.**", "",
+            ("**EXPLORATORY (T-025): not a pre-specified test; the layer is the one with the "
+             "highest within-m rho on the same data.**" if fixed is None else
+             f"Layer fixed in advance ({summary['layer_source']}); secondary analysis."), "",
             f"Behavior runs: {', '.join(f'`{b}`' for b in args.behavior)}; neutral cache "
-            f"`{cache.relative_to(io.REPO_ROOT)}`; LLM outcome: `{y}`; {len(d)} prompts in "
+            f"`{io.rel_path(cache)}`; LLM outcome: `{y}`; {len(d)} prompts in "
             f"{summary['n_tasks']} tasks.", "",
             f"## Spearman rho with the LLM margin at layer {best}", "",
             "Within m: across all prompts with the same m. Within task: among the prompts of "

@@ -1,38 +1,40 @@
 ---
 id: T-044
-title: (Stretch) Causal steering & lens-coordinate patching
-status: todo
+title: "Causal tests: activation patching (Exp 2 interchange, Exp 1 order), then J-lens steering"
+status: in-progress
 phase: 4
-priority: P2
-depends_on: [T-041]
-owner: unassigned
+priority: P1
+depends_on: [T-026, T-041]
+owner: claude
 estimate: M
-tags: [jlens, exp3, causal, stretch]
-updated: 2026-10-25
+tags: [causal, exp1, exp2, jlens]
+updated: 2026-11-29
 ---
 
-# T-044 — (Stretch) Causal steering & lens-coordinate patching
+# T-044 — Causal tests: activation patching (Exp 2 interchange, Exp 1 order), then J-lens steering
 
 ## Context
-Lenses are observational decoders: decodable ≠ used (course Project 10's theme; the neuroscience decoding-vs-perturbation debate). If adding or swapping the rule's concept vector **flips the model's grouping**, the J-lens features are causally involved, not just correlated. This is the analogue of optogenetic perturbation. **Start only after M2** (PLAN §8 scope rule).
+Promoted from a stretch goal by D-026: every result so far is correlational ("decodable is not used", the decoding-vs-perturbation debate in neuroscience). Interchange interventions turn the readout-vs-representation account into a test, the analogue of a perturbation experiment.
+
+- **Exp 2 (Mante vs Flesch):** for incongruent main-condition queries, replace the query item's states over the D-021 query window (states 5–14) with the same item's states from the shuffled-label twin or from a prompt cued on the other attribute; replace the answer position's states over the decision window (15–19) likewise. Selection at the readout (H2b) predicts: item patches barely change accuracy; decision patches from the other cue make the answer follow the source.
+- **Exp 1 (order effect):** targets whose answer breaks an alternating label sequence get the decision or query-item state, one state at a time, from the same demos in a non-alternating order that also ends on the correct label. The layer where accuracy recovers shows where the order takes over.
 
 ## Tasks
-- [ ] **Steering:** h ← h + α·v_word at the `query_item` / `decision` positions in the layer band where the rule readout peaks (T-041). Example: in a cue-A prompt, add v_"wild" (an attribute-B word); does the model start answering by attribute B? Measure the flip rate on incongruent queries vs α.
-- [ ] **Matched control:** random directions with the same norm, and an unrelated word's concept vector.
-- [ ] **Lens-coordinate patching** (paper method): swap the coordinates of v_s and v_t (e.g. "mammal" ↔ "wild"), leaving the orthogonal complement intact.
-- [ ] **Ablation:** project out v_cued words; does accuracy drop more than for random directions?
-- [ ] Dose-response plots and a short write-up in `results/exp3/CAUSAL.md`.
+- [x] `models/patching.py` (float32 capture, batched patched forward with per-row patches), `analysis/causal.py` (pairs, recovery, bootstrap over items), `scripts/run_patching.py` (exp2 and exp1-order designs), the `patch_pairs` order design in `tasks/prompts.py` and `configs/prompts/exp1_orderpairs_val.yaml` (3,840 prompts, 1,920 pairs), figure `patching`; tests with exact known answers on the tiny model (self-patch changes nothing; the last state at the final token transplants the source's answer) and end-to-end.
+- [ ] Runs on val (student's go): exp2 on `exp2_fixedctx_val` (~600 targets × 4 conditions, minutes); exp1-order on `exp1_orderpairs_val` with `--limit 1000` (~48k patched passes, ~20 min of A10G).
+- [ ] If clear, decide (DECISIONS) whether to confirm a patching result on test.
+- [ ] Optional, J-lens: steering with concept vectors (h ← h + α·v_word in the layers where the stated-rule readout peaks), matched random directions, ablation of the cued words' vectors; dose-response with label mass tracked.
 
 ## Acceptance criteria
-- [ ] Dose-response curves with controls; a clear statement of whether the effects exceed the controls.
-
-## Outputs
-- `src/icl_geometry/lens/interventions.py`, `results/exp3/CAUSAL.md`, `figures/exp3_causal_*`.
+- [ ] Patching results with item-bootstrap CIs on val, recorded in `results/INDEX.md`, with a statement of what they show for H2a/H2b and for the order effect.
 
 ## Notes & pitfalls
-- Large α breaks the model (label mass collapses). Track label mass alongside the flip rate.
+- Decision-position patches at late states copy the source's answer by construction; the informative part is where the effect starts.
+- Positions are matched by role (query item's last subtoken, final token), not by absolute index.
 
 ## References
-- `docs/background/jacobian_lens.md` (interventions); course Project 10 framing
+- D-021, D-023, D-026; Mante et al. 2013; Flesch et al. 2022; `docs/background/jacobian_lens.md`.
 
 ## Work log
+- 2026-11-29 (claude): Patching implemented and tested; no runs (the student said to wait).
+- 2026-11-29 (claude): Review C1/C2 (D-028): every margin, the source's included, is scored on the target's labels (for other-cue sources the source's own correct label is the target's wrong one); the other-cue source is now the new `swapped_cue` twin (same demos in the same order, relabelled by the other attribute), added to `exp2_fixedctx_val` (4,416 prompts). Tests updated. No runs.

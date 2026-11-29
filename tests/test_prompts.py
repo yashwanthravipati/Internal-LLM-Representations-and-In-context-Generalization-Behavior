@@ -150,12 +150,12 @@ def _balanced(**kw):
 
     cfg = dict(name="b", experiment="exp1", split="test",
                categories=["bird", "tool", "fruit", "vehicle", "mammal"], m=[2, 4],
-               label_sets=["foo_bar", "zip_zap"], label_maps=[0, 1], n_demo_sets=8,
+               label_sets=["foo_bar", "zip_zap"], label_maps=[0, 1], n_demo_sets=12,
                n_orders=1, order_design="balanced")
     return generate(PromptConfig(**(cfg | kw)))
 
 
-def _seqs(recs):
+def _seqs(recs, with_label=False):
     from collections import Counter
 
     from icl_geometry.analysis.order import label_sequence
@@ -163,7 +163,8 @@ def _seqs(recs):
     out = {}
     for r in recs:
         key = (r["query_attrs"]["category"], tuple(sorted(r["category_pair"])), r["m"])
-        out.setdefault(key, Counter())[label_sequence(r["demos"], r["correct_label"])] += 1
+        seq = label_sequence(r["demos"], r["correct_label"])
+        out.setdefault(key, Counter())[(seq, r["correct_label"]) if with_label else seq] += 1
     return out
 
 
@@ -173,9 +174,27 @@ def test_balanced_orders_give_every_task_the_same_label_sequences():
     for m in (2, 4):
         mixes = [c for (_, _, mm), c in by_task.items() if mm == m]
         assert len(mixes) == 20 and all(c == mixes[0] for c in mixes)  # 10 pairs x 2 directions
-        assert sum(mixes[0].values()) == 32  # 8 demo sets x 2 label sets x 2 label maps
-    # m = 2: all six sequences occur
-    assert len(next(c for (_, _, mm), c in by_task.items() if mm == 2)) == 6
+        assert sum(mixes[0].values()) == 48  # 12 demo sets x 2 label sets x 2 label maps
+    # m = 2: all six sequences occur, equally often
+    m2 = next(c for (_, _, mm), c in by_task.items() if mm == 2)
+    assert len(m2) == 6 and set(m2.values()) == {8}
+
+
+def test_balanced_orders_cross_the_label_sequence_with_the_label_word():
+    """Review A1: every task direction sees each label sequence with each of the four label
+    words equally often, in both halves of the split-half reliability."""
+    recs = _balanced()
+    for half in (0, 1, None):
+        rs = recs if half is None else [r for r in recs if r["demo_set"] % 2 == half]
+        by_task = _seqs(rs, with_label=True)
+        for m in (2, 4):
+            mixes = [c for (_, _, mm), c in by_task.items() if mm == m]
+            assert all(c == mixes[0] for c in mixes)
+            seqs = {seq for seq, _ in mixes[0]}
+            words = {w for _, w in mixes[0]}
+            assert words == {" foo", " bar", " zip", " zap"}
+            counts = {mixes[0][(sq, w)] for sq in seqs for w in words}
+            assert len(counts) == 1 and counts != {0}
 
 
 def test_balanced_orders_give_both_halves_the_same_label_sequences():
@@ -195,3 +214,56 @@ def test_balanced_orders_need_an_even_number_of_slots():
 
     with pytest.raises(ValueError):
         _balanced(label_sets=["foo_bar"], label_maps=[0], n_demo_sets=1)
+
+
+def test_patch_pairs_share_demos_and_differ_only_in_order():
+    from collections import defaultdict
+
+    from icl_geometry.analysis.order import label_sequence, pattern, pattern_answer
+
+    recs = _balanced(order_design="patch_pairs", m=[2, 4], n_demo_sets=2)
+    pairs = defaultdict(dict)
+    for r in recs:
+        pairs[r["pair_id"]][r["order_role"]] = r
+    assert all(set(v) == {"target", "source"} for v in pairs.values())
+    for v in pairs.values():
+        t, s = v["target"], v["source"]
+        assert t["query_item"] == s["query_item"] and t["correct_label"] == s["correct_label"]
+        assert sorted((d["item"], d["label"]) for d in t["demos"]) == \
+            sorted((d["item"], d["label"]) for d in s["demos"])
+        st, ss = label_sequence(t["demos"], t["correct_label"]), \
+            label_sequence(s["demos"], s["correct_label"])
+        assert pattern(st) == "alternating" and pattern_answer(st) == "breaks"
+        assert pattern(ss) == "other" and ss[-1] == st[-1] == "1"  # recency matched
+
+
+def test_test_items_are_never_val_anywhere():
+    """Review A2: the split is computed per bank after the confidence filter, so a string can be
+    val in one bank or threshold and test in another; such items leave the test split."""
+    from icl_geometry.tasks import prompts as P
+
+    domains = P.load_domains()
+    val = P.val_items_anywhere(0.4)
+    for conf in ("low", "medium", "high"):
+        cfg = P.PromptConfig(name="x", experiment="exp1", split="test", min_confidence=conf)
+        df = P.exp1_items(cfg, domains)
+        assert not set(df.item[df.split == "test"]) & val
+        for domain in domains["exp2"]:
+            df = P.exp2_items(cfg, domains, domain)
+            assert not set(df.item[df.split == "test"]) & val
+
+
+def test_no_item_is_in_both_a_val_and_a_test_prompt_set():
+    import pytest
+
+    from icl_geometry import io
+
+    files = [p for p in sorted((io.REPO_ROOT / "data" / "prompts").glob("*.jsonl"))
+             if not any(k in p.name for k in ("knowledge", "pilot", "smoke"))]
+    if not files:
+        pytest.skip("no prompt sets generated here")
+    items = {"val": set(), "test": set()}
+    for f in files:
+        for r in io.read_jsonl(f):
+            items[r["split"]] |= {r["query_item"]} | {d["item"] for d in r["demos"]}
+    assert not items["val"] & items["test"]
