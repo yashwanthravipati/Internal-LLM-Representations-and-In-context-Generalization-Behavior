@@ -1,0 +1,12 @@
+# T-051/T-027: no-demo baseline on 9B-Base (see nodemo_val_2b-base.yaml).
+exp: nodemo
+model: Qwen/Qwen3.5-9B-Base
+prompt_set: data/prompts/nodemo_val.jsonl
+desc: nodemo-val
+positions: [query_item]
+batch_size: 16
+dtype: float32     # D-017
+device: auto
+seed: 0
+calibrate: false
+cache_activations: true

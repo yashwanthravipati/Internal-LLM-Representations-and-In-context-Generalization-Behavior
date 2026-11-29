@@ -34,6 +34,9 @@ LENS_FILES = {
     ),
     "Qwen/Qwen3.5-2B": "qwen3.5-2b/jlens/Salesforce-wikitext/Qwen3.5-2B_jacobian_lens.pt",
     "Qwen/Qwen3.5-4B": "qwen3.5-4b/jlens/Salesforce-wikitext/Qwen3.5-4B_jacobian_lens.pt",
+    "Qwen/Qwen3.5-9B-Base": (
+        "qwen3.5-9b-pt/jlens/Salesforce-wikitext/Qwen3.5-9B-Base_jacobian_lens.pt"
+    ),
 }
 
 

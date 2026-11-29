@@ -117,8 +117,13 @@ def split_half_reliability(prompts: pd.DataFrame, behavior: pd.DataFrame,
     both label maps); task means per half; Spearman rho between the halves within m, averaged
     like the primary statistic; Spearman-Brown corrected to the full prompt count. A noiseless
     predictor reaches at most rho = sqrt(reliability)."""
-    df = _merged(prompts, behavior)
-    df["half"] = df.demo_set % 2
+    return split_half_frame(_merged(prompts, behavior), measure)
+
+
+def split_half_frame(df: pd.DataFrame, measure: str) -> dict:
+    """split_half_reliability on prompt rows already merged with behavior (columns a, b, m,
+    demo_set and `measure`), e.g. after an adjustment of the measure."""
+    df = df.assign(half=df.demo_set % 2)
     nan = float("nan")
     if df.half.nunique() < 2:
         return {"split_half": nan, "reliability": nan, "rho_ceiling": nan,

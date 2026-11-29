@@ -1,0 +1,15 @@
+# T-027/T-046: the Exp 1 val prompts of the midterm run (20261110-1811) again, now saving the
+# states the gap analyses need: query item, decision and every demo item (once per demo
+# context). Same prompts, model, dtype and GPU type; its behavior must match the original.
+exp: exp1
+model: Qwen/Qwen3.5-2B-Base
+prompt_set: data/prompts/exp1_prelim_val.jsonl
+desc: states-val
+positions: [query_item, decision, demo_items]
+batch_size: 16
+dtype: float32     # D-017
+device: auto
+seed: 0
+calibrate: true
+cache_activations: true
+demo_states: all

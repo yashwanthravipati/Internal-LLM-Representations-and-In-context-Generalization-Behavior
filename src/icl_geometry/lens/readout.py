@@ -36,6 +36,23 @@ def attribute_word_ids(tok, domains: dict, domain: str) -> dict[str, list[int]]:
 
 
 @torch.no_grad()
+def token_logits(lm: LoadedModel, lens: Lens, states: np.ndarray, layers: list[int],
+                 token_ids: list[int], batch: int = 256) -> np.ndarray:
+    """Lens logits of a few tokens: states [N, n_states, d] -> [N, len(layers), len(token_ids)].
+    Same as `readout(...)[:, token_ids]` (final norm, then the unembedding rows), without
+    computing the whole vocabulary."""
+    W = lm.model.lm_head.weight[token_ids].float()  # [T, d]
+    out = np.zeros((states.shape[0], len(layers), len(token_ids)), dtype=np.float32)
+    for j, layer in enumerate(layers):
+        for s in range(0, states.shape[0], batch):
+            h = torch.from_numpy(states[s : s + batch, state_index(layer)].astype(np.float32))
+            z = lens.transport(h.to(W.device), layer)
+            normed = lm.model.model.norm(z.to(W.dtype)).float()
+            out[s : s + batch, j] = (normed @ W.T).cpu().numpy()
+    return out
+
+
+@torch.no_grad()
 def percentile_ranks(lm: LoadedModel, lens: Lens, states: np.ndarray, layers: list[int],
                      token_ids: list[int], batch: int = 16) -> np.ndarray:
     """states [N, n_states, d] -> ranks [N, len(layers), len(token_ids)] in [0, 1]."""

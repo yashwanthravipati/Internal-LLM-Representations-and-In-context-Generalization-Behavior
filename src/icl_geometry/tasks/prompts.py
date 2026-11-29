@@ -11,6 +11,23 @@ value of the uncued attribute, so m must be even. Conditions:
   random_label  the same demo items, labels permuted so neither attribute predicts them
   explicit_rule main demos plus a stated rule before them
   ambiguous     cued and uncued attributes perfectly confounded in the demos (T-050)
+
+Fixed-context sets (T-027): `n_queries_per_class` (Exp 1) or `n_queries_per_cell` (Exp 2) = -1
+makes every split item not used as a demo a query of each demo context, so in-context geometry
+can be measured over many items under one context (as in Kirsanov et al. 2025).
+
+`order_design: balanced` (Exp 1; D-010 update, 2026-11-28): instead of a random permutation per
+demo set, the demos follow a fixed list of class-position patterns (which positions hold the
+pair's first category), the same list for every pair. The list is closed under complement, so
+both directions of a pair, and so every task, see the same multiset of label sequences; each
+pattern is used for one even and one odd demo set, so the two halves of the split-half
+reliability do too. Items keep a random order within the pattern. T-026 found that the label
+sequence drives much of the error at small m, so with random orders tasks differed partly by
+the orders they happened to draw.
+
+`experiment: nodemo` (T-027): every split item alone in the query format ("stork ->"), no
+demos, for a baseline of the query-item states in the prompt format. Its labels are
+placeholders; only the states matter.
 """
 
 from __future__ import annotations
@@ -75,9 +92,13 @@ class PromptConfig:
     # exp1
     categories: list[str] | None = None
     max_pairs: int | None = None
-    n_queries_per_class: int = 1
+    n_queries_per_class: int = 1  # -1: every item not used as a demo
+    order_design: str = "random"  # random | balanced (see the module docstring)
     # exp2
     domains: list[str] | None = None
+    n_queries_per_cell: int = 1  # -1: every item not used as a demo
+    # nodemo: which item banks to include
+    nodemo_banks: list[str] = field(default_factory=lambda: ["exp1", "exp2"])
     min_confidence_by_domain: dict[str, str] = field(default_factory=dict)
     # zero-shot knowledge filter (T-013): short model name, e.g. "qwen3.5-2b-base"; None = off
     knowledge: str | None = None
@@ -151,6 +172,36 @@ def _orders(rng: np.random.Generator, n: int, n_orders: int) -> list[list[int]]:
     return perms
 
 
+def balanced_patterns(seed: int, m: int, n: int) -> list[tuple[int, ...]]:
+    """n class-position patterns for 2m demos (1 = a demo of the pair's first category), the
+    same for every pair: each drawn pattern comes with its complement, and the complement pairs
+    are cycled in a fixed random order, so sequences are as evenly represented as n allows."""
+    if n % 2:
+        raise ValueError("order_design 'balanced' needs an even number of pattern slots")
+    reps = [p for p in itertools.product((0, 1), repeat=2 * m) if sum(p) == m and p[0] == 1]
+    rng = _rng(seed, "patterns", m)
+    reps = [reps[i] for i in rng.permutation(len(reps))]
+    out: list[tuple[int, ...]] = []
+    for j in range(n // 2):
+        p = reps[j % len(reps)]
+        out += [p, tuple(1 - b for b in p)]
+    return [out[i] for i in rng.permutation(n)]
+
+
+def _pattern_order(pattern: tuple[int, ...], m: int) -> list[int]:
+    """Indices into demos = [m first-category demos, m second-category demos] that put the
+    first category at the pattern's 1s, keeping each category's own (random) order."""
+    ia, ib, order = 0, m, []
+    for bit in pattern:
+        if bit:
+            order.append(ia)
+            ia += 1
+        else:
+            order.append(ib)
+            ib += 1
+    return order
+
+
 # ---------------------------------------------------------------------------
 # Exp 1
 # ---------------------------------------------------------------------------
@@ -174,20 +225,31 @@ def generate_exp1(cfg: PromptConfig, domains: dict) -> list[dict]:
     if cfg.max_pairs is not None and len(pairs) > cfg.max_pairs:
         idx = _rng(cfg.seed, "pairs").choice(len(pairs), cfg.max_pairs, replace=False)
         pairs = [pairs[i] for i in sorted(idx)]
+    if cfg.order_design not in ("random", "balanced"):
+        raise ValueError(f"unknown order_design {cfg.order_design!r}")
+    half = (cfg.n_demo_sets + 1) // 2
+    n_slots = len(cfg.label_sets) * len(cfg.label_maps) * half * cfg.n_orders
+    patterns = ({m: balanced_patterns(cfg.seed, m, n_slots) for m in cfg.m}
+                if cfg.order_design == "balanced" else {})
     records = []
     for (ca, cb), m, ls, lm in itertools.product(pairs, cfg.m, cfg.label_sets, cfg.label_maps):
         if min(len(by_cat[ca]), len(by_cat[cb])) <= m:
             continue  # not enough items for m demos plus a held-out query
         la, lb = _labels(domains, ls, lm)
+        combo = cfg.label_sets.index(ls) * len(cfg.label_maps) + cfg.label_maps.index(lm)
         for ds in range(cfg.n_demo_sets):
             rng = _rng(cfg.seed, "exp1", ca, cb, m, ls, lm, ds)
             pa = [str(x) for x in rng.permutation(by_cat[ca])]
             pb = [str(x) for x in rng.permutation(by_cat[cb])]
             demos = [(x, la, ca) for x in pa[:m]] + [(x, lb, cb) for x in pb[:m]]
-            queries = [(x, ca, la, lb) for x in pa[m : m + cfg.n_queries_per_class]] + [
-                (x, cb, lb, la) for x in pb[m : m + cfg.n_queries_per_class]
-            ]
-            for oi, order in enumerate(_orders(rng, len(demos), cfg.n_orders)):
+            nq = None if cfg.n_queries_per_class < 0 else m + cfg.n_queries_per_class
+            queries = [(x, ca, la, lb) for x in pa[m:nq]] + [(x, cb, lb, la) for x in pb[m:nq]]
+            if cfg.order_design == "balanced":
+                orders = [_pattern_order(patterns[m][(combo * half + ds // 2) * cfg.n_orders + oi],
+                                         m) for oi in range(cfg.n_orders)]
+            else:
+                orders = _orders(rng, len(demos), cfg.n_orders)
+            for oi, order in enumerate(orders):
                 d = [demos[i] for i in order]
                 for q, qcat, correct, incorrect in queries:
                     for cond in cfg.conditions:
@@ -299,7 +361,8 @@ def generate_exp2(cfg: PromptConfig, domains: dict) -> list[dict]:
                 for vc in values[cued]:
                     for vu in values[uncued]:
                         rest = [x for x in pools[cell(vc, vu)] if x not in used]
-                        queries.append((rest[0], vc, vu))
+                        nq = None if cfg.n_queries_per_cell < 0 else cfg.n_queries_per_cell
+                        queries += [(x, vc, vu) for x in rest[:nq]]
                 base = [(x, label_of[vc], vc, vu) for x, vc, vu in demo_items]
                 # ambiguous: m demos per label from the two "diagonal" cells only
                 amb_demos = None
@@ -359,12 +422,48 @@ def generate_exp2(cfg: PromptConfig, domains: dict) -> list[dict]:
     return records
 
 
+# ---------------------------------------------------------------------------
+# No-demo baseline
+# ---------------------------------------------------------------------------
+
+
+def generate_nodemo(cfg: PromptConfig, domains: dict) -> list[dict]:
+    template = TEMPLATES[cfg.template]
+    la, lb = _labels(domains, cfg.label_sets[0], 0)
+    records = []
+
+    def record(item, attrs, domain, superordinate=None):
+        text, span = template.render([], item)
+        return {"experiment": "nodemo", "domain": domain, "category_pair": None,
+                "superordinates": None if superordinate is None else [superordinate],
+                "related": None, "cued_attr": None, "uncued_attr": None, "m": 0,
+                "label_set": cfg.label_sets[0], "label_map": 0, "demos": [],
+                "query_item": item, "query_attrs": attrs, "congruent": None,
+                "condition": "no_demo", "correct_label": la, "incorrect_label": lb,
+                "template_id": cfg.template, "demo_set": 0, "order": 0, "seed": cfg.seed,
+                "split": cfg.split, "text": text, "query_span": list(span)}
+
+    if "exp1" in cfg.nodemo_banks:
+        items = exp1_items(cfg, domains)
+        for r in items[items.split == cfg.split].itertuples():
+            records.append(record(str(r.item), {"category": r.category}, None, r.superordinate))
+    if "exp2" in cfg.nodemo_banks:
+        for domain in cfg.domains or list(domains["exp2"]):
+            attrs = list(domains["exp2"][domain]["attributes"])
+            df = exp2_items(cfg, domains, domain)
+            for _, r in df[df.split == cfg.split].iterrows():
+                records.append(record(str(r["item"]), {a: r[a] for a in attrs}, domain))
+    return records
+
+
 def generate(cfg: PromptConfig) -> list[dict]:
     domains = load_domains()
     if cfg.experiment == "exp1":
         recs = generate_exp1(cfg, domains)
     elif cfg.experiment == "exp2":
         recs = generate_exp2(cfg, domains)
+    elif cfg.experiment == "nodemo":
+        recs = generate_nodemo(cfg, domains)
     else:
         raise ValueError(cfg.experiment)
     for i, r in enumerate(recs):

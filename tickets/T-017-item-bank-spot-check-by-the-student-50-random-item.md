@@ -5,10 +5,10 @@ status: todo
 phase: 1
 priority: P1
 depends_on: [T-011]
-owner: yashwanth
+owner: claude
 estimate: S
 tags: [data, human]
-updated: 2026-11-09
+updated: 2026-11-29
 ---
 
 # T-017 — Item bank spot-check by the student (50 random items)
@@ -37,3 +37,4 @@ The item banks (T-011) were curated by an agent, with no THINGS cross-check and 
 
 ## Work log
 <!-- Append dated entries: YYYY-MM-DD (who): what was done, decisions made (link docs/DECISIONS.md), where results live. -->
+- 2026-11-29 (claude): The student asked for the check to be done by an agent instead of by hand. Plan (not launched yet; the student said not to run anything until the decision updates are done): an independent agent, which did not build the banks, reviews **every** item rather than a sample of 50 — all 970 Exp 1 items against their category, and the factual Exp 2 attributes in `animals.csv` (class, domestic/wild) and `countries.csv` (continent, landlocked/coastal), with the thin cells read in full — and lists each item it judges wrong or ambiguous with a one-line reason. The student then looks only at the flagged items, and fixes go into `scripts/build_item_banks.py` as above. Limitation to state in the report: a second model-based rater, not a human one. `numbers.csv` and `words.csv` attributes are rule-based and were validated by `validate_items.py`.

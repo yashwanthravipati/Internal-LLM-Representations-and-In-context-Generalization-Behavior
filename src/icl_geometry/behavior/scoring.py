@@ -10,11 +10,18 @@ pad tokens cannot affect earlier positions (tested in tests/test_scoring.py).
 
 Contextual calibration (Zhao et al. 2021): the same demos with the content-free query "N/A";
 its label log-odds are subtracted from the prompt's margin.
+
+`demo_items` (T-027): states at the last subtoken of every demo item. Under a causal model
+they depend only on the tokens up to that item, so prompts that share the demo prefix (same
+demos, labels, order and header; about 2 to 6 queries per prefix in our prompt sets) share
+them exactly. They are stored once per *demo context* (`DemoStates`), optionally for a subset
+of states to bound memory on large models.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -23,9 +30,58 @@ from tqdm import tqdm
 
 from icl_geometry.models.loading import LoadedModel, ResidualRecorder
 from icl_geometry.tasks.templates import TEMPLATES
-from icl_geometry.tasks.tokenization import span_token_indices
+from icl_geometry.tasks.tokenization import last_token_indices, span_token_indices
 
 CONTENT_FREE = "N/A"
+
+
+@dataclass
+class DemoStates:
+    """`states[row]` is the state of demo `index.k[row]` (prompt order) of context
+    `index.context[row]`; `contexts` maps every prompt to its context."""
+
+    states: np.ndarray  # [n_rows, len(state_indices), d_model] float16
+    index: pd.DataFrame  # row, context, k, item, label
+    contexts: pd.DataFrame  # prompt_id, context
+    state_indices: list[int]
+
+
+def record_header(rec: dict) -> str | None:
+    """The explicit-rule preamble, if any (everything before the first blank line)."""
+    if rec.get("condition") == "explicit_rule":
+        return rec["text"][: rec["text"].index("\n\n") + 2]
+    return None
+
+
+def demo_spans(rec: dict) -> list[tuple[int, int]]:
+    """Char spans of the demo items in `rec["text"]`, by re-rendering the record."""
+    text, _, spans = TEMPLATES[rec["template_id"]].render_spans(
+        [(d["item"], d["label"]) for d in rec["demos"]], rec["query_item"], record_header(rec))
+    if text != rec["text"]:
+        raise ValueError(f"re-rendered text differs for {rec.get('prompt_id')}")
+    return spans
+
+
+def demo_contexts(tok, records: list[dict]) -> tuple[list[list[int] | None], list[int], dict]:
+    """Per record: demo token indices (None if its context was seen earlier, or it has no
+    demos), its context id (-1 without demos) and the first record of each context."""
+    idx, ctx, first, seen = [], [], {}, {}
+    for i, r in enumerate(records):
+        if not r["demos"]:
+            idx.append(None)
+            ctx.append(-1)
+            continue
+        ids, d = last_token_indices(tok, r["text"], demo_spans(r))
+        key = tuple(ids[: max(d) + 1])
+        if key in seen:
+            idx.append(None)
+            ctx.append(seen[key])
+        else:
+            seen[key] = len(seen)
+            first[seen[key]] = i
+            idx.append(d)
+            ctx.append(seen[key])
+    return idx, ctx, first
 
 
 def label_token_id(tok, label: str) -> int:
@@ -45,11 +101,8 @@ def encode_record(tok, text: str, span: tuple[int, int] | None) -> tuple[list[in
 
 def content_free_text(rec: dict) -> str:
     template = TEMPLATES[rec["template_id"]]
-    header = None
-    if rec["condition"] == "explicit_rule":
-        header = rec["text"][: rec["text"].index("\n\n") + 2]
     text, _ = template.render([(d["item"], d["label"]) for d in rec["demos"]], CONTENT_FREE,
-                              header=header)
+                              header=record_header(rec))
     return text
 
 
@@ -67,18 +120,29 @@ def run_forward(
     label_ids: list[tuple[int, int]] | None = None,
     positions: tuple[str, ...] = (),
     progress: bool = False,
+    demo_idx: list[list[int] | None] | None = None,
+    demo_rows: list[int | None] | None = None,
+    demo_state_idx: list[int] | None = None,
 ):
     """Runs all sequences (sorted by length for efficient batching).
 
     Returns (label_logps [N, 2] or None, label_mass [N] or None,
-             states {position: float16 array [N, n_layers + 1, d_model]}).
+             states {position: float16 array [N, n_layers + 1, d_model]}). With "demo_items" in
+    `positions`, states["demo_items"] is [n_demo_rows, len(demo_state_idx), d_model]: the
+    demo tokens `demo_idx[i]` of sequence i go to rows demo_rows[i], demo_rows[i] + 1, ...
+    (sequences with demo_idx[i] None contribute nothing).
     """
     n = len(seqs)
     order = sorted(range(n), key=lambda i: len(seqs[i]))
     pad = lm.tokenizer.pad_token_id
     logps = np.zeros((n, 2), dtype=np.float64) if label_ids else None
     mass = np.zeros(n, dtype=np.float64) if label_ids else None
-    states = {p: np.zeros((n, lm.n_layers + 1, lm.d_model), dtype=np.float16) for p in positions}
+    states = {p: np.zeros((n, lm.n_layers + 1, lm.d_model), dtype=np.float16)
+              for p in positions if p != "demo_items"}
+    keep = list(range(lm.n_layers + 1)) if demo_state_idx is None else list(demo_state_idx)
+    if "demo_items" in positions:
+        n_demo = sum(len(d) for d in demo_idx if d is not None)
+        states["demo_items"] = np.zeros((n_demo, len(keep), lm.d_model), dtype=np.float16)
     batches = list(_batches(order, batch_size))
     for b in tqdm(batches, disable=not progress, desc="forward"):
         lens = [len(seqs[i]) for i in b]
@@ -100,16 +164,29 @@ def run_forward(
                 logps[i] = (lp[r, a].item(), lp[r, c].item())
                 mass[i] = float(lp[r, a].exp() + lp[r, c].exp())
         for p in positions:
-            if p == "decision":
-                idx = last
+            if p == "demo_items":
+                rr, tt, dst = [], [], []
+                for r, i in enumerate(b):
+                    if demo_idx[i] is not None:
+                        rr += [r] * len(demo_idx[i])
+                        tt += demo_idx[i]
+                        dst += range(demo_rows[i], demo_rows[i] + len(demo_idx[i]))
+                if not rr:
+                    continue
+                rows_p, idx = torch.tensor(rr), torch.tensor(tt)
+                sel = keep
+            elif p == "decision":
+                rows_p, idx, sel = rows, last, None
             elif p == "query_item":
-                idx = torch.tensor([query_idx[i] for i in b])
+                rows_p, idx, sel = rows, torch.tensor([query_idx[i] for i in b]), None
             else:
                 raise ValueError(p)
-            emb = out.hidden_states[0][rows, idx]
-            layer_states = [emb] + [rec.outputs[j][rows, idx] for j in range(lm.n_layers)]
+            layer_states = [out.hidden_states[0][rows_p, idx]] + [
+                rec.outputs[j][rows_p, idx] for j in range(lm.n_layers)]
+            if sel is not None:
+                layer_states = [layer_states[s] for s in sel]
             st = torch.stack(layer_states, dim=1).float().cpu().numpy().astype(np.float16)
-            states[p][b] = st
+            states[p][dst if p == "demo_items" else b] = st
     return logps, mass, states
 
 
@@ -120,8 +197,10 @@ def score_records(
     calibrate: bool = True,
     positions: tuple[str, ...] = (),
     progress: bool = False,
-) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
-    """Behavior table (one row per record) and optional cached states per position."""
+    demo_state_idx: list[int] | None = None,
+) -> tuple[pd.DataFrame, dict]:
+    """Behavior table (one row per record) and optional cached states per position
+    (`DemoStates` for "demo_items", saving only `demo_state_idx` if given)."""
     tok = lm.tokenizer
     seqs, qidx, labs = [], [], []
     for r in records:
@@ -130,7 +209,25 @@ def score_records(
         qidx.append(qi)
         labs.append((label_token_id(tok, r["correct_label"]),
                      label_token_id(tok, r["incorrect_label"])))
-    logps, mass, states = run_forward(lm, seqs, qidx, batch_size, labs, positions, progress)
+    didx = drows = None
+    if "demo_items" in positions:
+        didx, ctx, first = demo_contexts(tok, records)
+        drows, nxt = [], 0
+        for d in didx:
+            drows.append(None if d is None else nxt)
+            nxt += 0 if d is None else len(d)
+    logps, mass, states = run_forward(lm, seqs, qidx, batch_size, labs, positions, progress,
+                                      didx, drows, demo_state_idx)
+    if "demo_items" in positions:
+        index = pd.DataFrame(
+            [{"row": drows[i] + k, "context": c, "k": k,
+              "item": records[i]["demos"][k]["item"], "label": records[i]["demos"][k]["label"]}
+             for c, i in first.items() for k in range(len(didx[i]))],
+            columns=["row", "context", "k", "item", "label"]).sort_values("row")
+        states["demo_items"] = DemoStates(
+            states["demo_items"], index.reset_index(drop=True),
+            pd.DataFrame({"prompt_id": [r["prompt_id"] for r in records], "context": ctx}),
+            list(range(lm.n_layers + 1)) if demo_state_idx is None else list(demo_state_idx))
     df = pd.DataFrame({
         "prompt_id": [r["prompt_id"] for r in records],
         "model": lm.model_id,

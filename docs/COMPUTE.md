@@ -55,8 +55,8 @@ Using MPS outside the sandbox should be several times faster; measure with `uv r
 `scripts/modal_app.py` runs any pipeline script in a Modal container. The image is built from
 `uv.lock` on Python 3.12 + CUDA torch 2.14.1. Volumes hold `results/` (`neuro240-results`),
 `data/cache/` (`neuro240-cache`) and `HF_HOME` (`neuro240-hf`), so model weights download
-once. The default GPU is an L4 (24 GB), which is ample for 2B-Base in float32 (about
-12 GB peak). Change it with `NEURO240_GPU`.
+once. The default GPU is an A10G (24 GB; an L4 until 2026-11-27), which is ample for 2B-Base
+in float32 (about 12 GB peak). Change it with `NEURO240_GPU`.
 
 Measured 2026-11-06 with `scripts/smoke_test.py` (T-008), Qwen3.5-2B-Base on one L4,
 ~100-token prompts:
@@ -83,6 +83,11 @@ float32 forward, fp16 cache, positions `query_item` + `decision`, 25 states each
 took 288 s of forward time including the calibration passes (34 s per 1k prompts) and 1.73 GB on
 the cache volume (205 MB per 1k prompts), matching the storage estimate above. The Exp 1
 preliminary run (27,872 prompts, no activation cache) took 625 s of forward time.
+
+**Demo-item states (T-027).** Stored once per demo context: the 27,872 Exp 1 val prompts have
+13,933 contexts and 81,716 demo items. With query-item and decision states, a states run on
+2B-Base is ~14 GB (5.7 + 8.4), all in memory before writing (the GPU container requests 48 GB);
+on 9B-Base ~27 GB (15.1 + 11.4 with demo states every 2nd layer; the large container has 96 GB).
 
 Transformers prints a warning that the Qwen3.5 linear-attention "fast path" is unavailable
 (`flash-linear-attention` / `causal-conv1d` aren't installed). The torch reference path is exact,

@@ -1,36 +1,41 @@
 ---
 id: T-051
-title: (Stretch) Scaling across model sizes
+title: "Larger model: Qwen3.5-9B-Base (scaling across model sizes)"
 status: todo
 phase: 5
-priority: P2
-depends_on: [T-024, T-033]
-owner: unassigned
+priority: P1
+depends_on: [T-026]
+owner: claude
 estimate: M
-tags: [stretch, scaling]
-updated: 2026-10-25
+tags: [scaling, feedback, model-run]
+updated: 2026-11-28
 ---
 
-# T-051 — (Stretch) Scaling across model sizes
+# T-051 — Larger model: Qwen3.5-9B-Base (scaling across model sizes)
 
 ## Context
-Does the link between geometry and behavior get stronger (or weaker) with scale? Do larger models shift their representations more? Pre-fitted lenses exist for Qwen3.5-0.8B, Qwen3.5-2B, Qwen3-4B and Qwen3.5-9B. **Start only after M2.**
+Promoted from a stretch goal by the midterm feedback (D-022): performance is low even on easy contrasts (T-026), so the TA suggested a larger model. Qwen3.5-9B-Base is the choice: same family and vocabulary (248,320) as 2B-Base, a base model, and a plain J-lens fit exists (`neuronpedia/jacobian-lens`, `qwen3.5-9b-pt/jlens`, 1.04 GB, 31 layers × 4096²). 32 layers, hidden size 4096, untied embeddings. Qwen3.5-4B-Base is optional for a third point (its only lens is for the post-trained 4B, so no lens analyses). The question: does a larger model follow demo order less, err less, and come closer to the theory?
 
 ## Tasks
-- [ ] Re-run the core analyses (Exp 1 primary metric, the H2 key figure, H3, and H4/H5 if feasible) on every available size the compute allows.
-- [ ] Plot each primary metric vs model size, with layers on normalized depth.
-- [ ] Note the confound: Qwen3 vs Qwen3.5 differ in family as well as size, so compare within one family where possible.
+- [x] Code prep (2026-11-28): lens file for 9B in `lens/jlens_wrapper.py::LENS_FILES`; `MODEL_LAYERS` in `make_figures.py`; a large-GPU Modal function (`make remote-large`, `NEURO240_GPU_LARGE`, default A100-80GB, 96 GB host memory) so 2B jobs stay on the A10G (D-017).
+- [ ] Wait for T-027's `demo_items` position, so the 9B Exp 1 run saves every state the analyses need in one pass.
+- [ ] Runs (student's go; time a small batch first and report the cost): `check_tokenization.py` (tokenizer only, writes `data/items/token_info_qwen3.5-9b-base.parquet`, needed by every Exp 1 analysis), `run_knowledge.py`, `run_neutral.py`, then the Exp 1 val behavior with states on the same prompt set as 2B (`data/prompts/exp1_prelim_val.jsonl`, items filtered by 2B's knowledge check, so the stimuli are identical).
+- [ ] Analyses on val: Exp 1 (D-016), prompt level (T-025), order (T-026), learners (T-027), lens readout (T-046).
+- [ ] If the result is a headline claim: the 9B test-split run too.
+- [ ] Exp 2 on 9B only if the Exp 1 result warrants it. The D-021 windows are 2B state indices: on 9B pass depth-matched windows (`query_item:7-19,decision:20-25`, 2B index × 32/24) and log them as a decision.
 
 ## Acceptance criteria
-- [ ] Scaling figure plus a short write-up in `results/scaling/REPORT.md`.
-
-## Outputs
-- `results/scaling/REPORT.md`, `figures/scaling_*`.
+- [ ] Exp 1 statistics, order effects and the gap for 2B and 9B side by side, on the same val prompts, in `results/INDEX.md`.
 
 ## Notes & pitfalls
-- 9B in bf16 likely exceeds a 16 GB GPU. Use 8-bit loading (the course list allows this for larger models), and check that activations and lens readouts aren't distorted by quantization.
+- float32 (D-017): ~36 GB of weights, so an 80 GB GPU (A100-80GB or H100). Not on the laptop (24 GB).
+- `--knowledge qwen3.5-2b-base` when analysing the shared prompt set; 9B's own knowledge table is reported as a check (does 9B know the items 2B knows?).
+- Never edit `knowledge:` in an existing prompt config: `make_prompts.py` would overwrite the JSONL the 2B runs point to. A 9B-filtered set needs a new prompt config name.
 
 ## References
-- PLAN §4.1, §4.5
+- PLAN §4.1, §4.5; D-017, D-022.
 
 ## Work log
+- 2026-11-28 (claude): Readiness audit (read-only) and code prep, no runs. Hard breaks fixed: missing 9B lens file and layer count. Remaining blockers are order-of-operations (token info, knowledge table and neutral cache must exist before the analyses).
+- 2026-11-28 (claude): Run configs, not launched: `configs/runs/exp1_timing_9b-base.yaml` (500 prompts, to time H100 vs A100-80GB first), `exp1_states_val_9b-base.yaml` (same val prompts as 2B, query/decision/demo states, demo states every 2nd layer: ~27 GB), `nodemo_val_9b-base.yaml`. `scripts/download_model.py` fetches the weights and the lens on a CPU container so no GPU is billed for the ~19 GB download. Run order in RUNBOOK §4b.
+- 2026-11-29 (claude): The student added the instruction-tuned Qwen3.5-2B as a comparison (D-025): configs `configs/runs/exp1_main_val_2b-instruct.yaml` and `nodemo_val_2b-instruct.yaml` (same prompts as 2B-Base, raw prompts), lens and figure registrations. It also needs `check_tokenization.py`, `run_neutral.py` and `make_lens_codes.py` with `--model Qwen/Qwen3.5-2B`. No runs yet (the student said to wait).

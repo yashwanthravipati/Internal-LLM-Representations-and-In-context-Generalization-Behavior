@@ -27,7 +27,7 @@ Format:
 - Why: Works for both humans and agents, lives in the repo, needs no external service, and diffs cleanly in git.
 
 ## D-003 — Primary model family: small Qwen3.5 models with pre-fitted lenses
-- Date: 2026-10-25, revised 2026-10-26 · Status: **proposed** (evidence from T-003/T-004; accept after the T-016 pilot) · Ticket: T-004
+- Date: 2026-10-25, revised 2026-10-26 · Status: **accepted** (user, 2026-11-29, with D-010, which names 2B-Base as the main model; scaling candidates now per T-051 and D-025) · Ticket: T-004
 - Decision (revised): **Main model: Qwen/Qwen3.5-2B-Base** with the plain Jacobian lens `qwen3.5-2b-pt/jlens/Salesforce-wikitext/Qwen3.5-2B-Base_jacobian_lens.pt` from `neuronpedia/jacobian-lens`. **Dev model: Qwen/Qwen3.5-0.8B** (post-trained; no base-model lens exists at this size) with `qwen3.5-0.8b/jlens/…/Qwen3.5-0.8B_jacobian_lens.pt`. **Scaling candidates (T-051):** Qwen3.5-4B (post-trained; jlens available) and Qwen3.5-9B-Base (`qwen3.5-9b-pt/jlens/…`), outside the sandbox on MPS or a GPU.
 - Why:
   - The HF lens repo now also hosts **original J-lens fits** (Anthropic's `jlens` code, WikiText-103, 1000-prompt budget with early stopping), not only J++. Using them removes the "J++ ≠ J-lens" risk for our claims; J++ becomes an optional robustness check.
@@ -122,6 +122,7 @@ Format:
 - Decision: Model stages run on Modal through `scripts/modal_app.py`, not on the student's laptop. The default GPU is an L4 (24 GB). **All model runs use float32**: `dtype: auto` now resolves to float32 on every device, and the main run configs say `float32` explicitly. The image is built from `uv.lock`, so it has the same package versions as local. `results/`, `data/cache/` and the HF cache live on Modal volumes, and results are pulled back after each run. Analyses that read activation caches run on Modal CPU containers next to the caches. **Consistency rule:** every run feeding one analysis shares the model checkpoint and dtype. `metadata.json` records the GPU and the launching checkout's commit and dirty flag.
 - **Why float32:** in the T-008 smoke test on an L4, bf16 changed real-token states by up to 0.25 under right padding, while fp32 changed them by 2e-5. fp32 matches the CPU runs (p(" foo") 0.688 vs 0.69) and still runs at ~19 prompts/s (~75 min of L4 time for every current prompt set), so fp32 GPU runs and the earlier fp32 CPU runs are directly comparable.
 - Why: The student doesn't want experiments on the laptop. The agent sandbox can't use MPS or SSH, and course compute is still unknown (T-001). Modal bills per second with no idle cost, has an HTTPS API, and builds from the lockfile. bf16 and fp32 give slightly different states and probabilities, which is fine within one analysis but adds noise across analyses.
+- Update 2026-11-27: the default GPU is now **A10G**, which every main-model run since 2026-11-10 used (L4 capacity was unavailable), so a test-split run can't land on a different GPU type by accident. Run metadata reports two chips: "NVIDIA A10G" (the Exp 1 and Exp 2 val runs, one pilot run) and "NVIDIA A10" (the knowledge filter, three pilot runs, the J-lens readouts). Both are 24 GB Ampere (GA102) parts; the consistency rule (checkpoint, dtype) holds across them.
 
 ## D-018 — H3 baseline includes neutral geometry
 - Date: 2026-11-09 · Status: **accepted** (user) · Ticket: T-035
@@ -149,7 +150,7 @@ Format:
 - Timing: this choice is being made after seeing the knowledge-check data on the main model, but before any main-model few-shot behavior or geometry exists. The filter only decides which items enter the task bank.
 
 ## D-010 — Final task parameters (template, m grid, label sets, prompts per task)
-- Date: 2026-11-10 · Status: **proposed** (the student confirms before the test-split runs) · Ticket: T-016
+- Date: 2026-11-10 · Status: **accepted** (user, 2026-11-29, with the 2026-11-28 update below) · Ticket: T-016
 - Recommendation, from the 2B-Base pilot and the preliminary val runs:
   - **Template:** `arrow`. Exp 2 incongruent accuracy 0.68 vs 0.61 for `io`; Exp 1 about equal.
   - **Main model:** Qwen3.5-2B-Base (D-003). 0.8B is the dev model and a possible scaling comparison (T-051).
@@ -158,13 +159,63 @@ Format:
   - **GPU:** A10G for every run (L4 capacity was unavailable); float32 (D-017).
 - Not yet done: `exp1_main_{val,test}.yaml` still have m ∈ {1, 2, 4, 8} and 8 prompts per task. If this is accepted, they change to the `exp1_prelim_val` design, and the existing prelim run becomes the val run.
 - Timing: these parameters were chosen after seeing val-split behavior only. No test-split data exists.
+- **Update 2026-11-28 (the student asked for these three changes; accepted with the rest of D-010 on 2026-11-29):** Exp 1 now uses
+  1. **balanced demo orders** (`order_design: balanced`, `tasks/prompts.py`): every pair follows the same complement-closed list of demo-label patterns, so every task and both split halves see the same label sequences (m = 2: 8 alternating, 12 blocked, 12 other per task; m = 4: 32 other). With random orders a task's m = 2 prompts held 1 to 12 alternating sequences, and T-026 showed the sequence drives much of the error;
+  2. **32 prompts per task direction** (8 demo sets × 2 label sets × 2 label maps): Spearman–Brown from the prelim val run predicts reliability 0.45 → 0.62 (noise ceiling ρ 0.67 → 0.79);
+  3. **two label pairs**, foo/bar and zip/zap, as in Exp 2.
+
+  `configs/prompts/exp1_main_{val,test}.yaml` implement this (val 55,744 prompts, test 59,520), with run configs that save query, decision and demo-item states. Because the design changed, **the val split is rerun** with `exp1_main_val`, and that run, not `exp1_prelim_val`, selects layers and fixes the confirmatory analyses (D-023). The prelim run stays as the midterm's exploratory data. Exp 2's design is unchanged.
 
 ## D-021 — H2 layer windows fixed from the val run
-- Date: 2026-11-10 · Status: **proposed** (the student confirms with D-010, before the test-split run) · Ticket: T-032
+- Date: 2026-11-10 · Status: **accepted** (user, 2026-11-29) · Ticket: T-032
 - Decision: The H2 statistics are computed over two fixed windows of states (0 = embeddings, 24 = last block): `query_item` states 5–14 and `decision` states 15–19 (`run_exp2_h2.py --windows`, the default). For each window: mean over its layers and over groups of ΔSNR_cued and of ΔSNR_cued − ΔSNR_uncued against the random-label control, with a 95% bootstrap CI over query items and a one-sided permutation test (main / random-label labels shuffled within groups).
 - Why these windows: `query_item` 5–14 is the middle band, where categories are best decodable from neutral reps and where the primary predictive claims are supposed to rest (PLAN §5); it was not chosen for an effect (the val effect there is zero). `decision` 15–19 is where the val run shows the largest cued gain, so it **was** chosen after seeing val data: on val its numbers are exploratory, and the test run is the confirmation.
 - Circularity: upper-layer `decision` states are close to the output (PLAN §5). A `decision` effect supports readout selection (H2b) only together with the absence of a `query_item` effect, and is reported with that caveat.
 - Alternatives considered: one statistic per layer with a multiple-comparison correction (25 × 2 tests, low power); the single best layer chosen on val (noisier than a window).
+
+## D-022 — After the midterm: explain the gap between theory and behavior
+- Date: 2026-11-28 · Status: **accepted** (user, 2026-11-28) · Tickets: T-026, T-027, T-046, T-047, T-051
+- Context: midterm feedback: focus on explaining why the model errs far more than the theory predicts, ideally with a better predictor of behavior (e.g. another learning rule); check whether easy contrasts fail too, and if so try a larger model; contextualized representations and nearest-neighbour learners make sense; read Kirsanov, Chou, Cho & Chung 2025. A val check the same day found strong demo-order effects at m = 2 (T-026).
+- Decision: until the final report the main line is the gap, in this order:
+  1. **Demo order (T-026):** the share of LLM error and of task-difficulty noise that comes from the order of the demo labels, and the theory comparison with it removed. No model run.
+  2. **Larger model (T-051):** Qwen3.5-9B-Base (same family and vocabulary, base model, plain J-lens fit). It runs the same prompt sets as 2B (items filtered by 2B's knowledge check), so the stimuli are identical; its own knowledge filter is reported as a check. float32 on an 80 GB GPU (`make remote-large`). 4B-Base is optional (no lens).
+  3. **In-context representations and learning rules (T-027):** prototype, exemplar, similarity-weighted and recency-weighted learners on the demos' and query's states inside the prompt. Needs one rerun of the Exp 1 val prompts with states saved (same prompts, model, dtype).
+  4. **J-lens on order conflicts (T-046):** which label the model is poised to say, layer by layer, when the demo pattern and the category disagree.
+  5. **J-space geometry as the Exp 1 predictor (T-047),** against full states and dimension-matched baselines.
+  6. **Test split:** the pre-specified tests (D-016, D-021) are unchanged. Any new statistic to be confirmed is frozen in its own DECISIONS entry before the test-split runs.
+- Lower priority: the H4 copying control (T-041), H5 on Exp 2 (T-042/T-043), the causal check (T-044).
+- Why: the feedback, and the order finding: with alternating demo labels at m = 2 the model is right 99% of the time when the answer continues the alternation and 5% when it breaks it, which no order-blind learner can predict. The J-lens work continues where it can predict behavior (items 4 and 5), and the corrected H4 numbers show the J-lens reads a stated rule better than the logit lens (T-041 log, 2026-11-28).
+- Held-out discipline: every new analysis is developed on val and labelled exploratory; GPU runs need the student's go.
+
+## D-023 — Confirmatory analysis plan for the test split
+- Date: 2026-11-28 · Status: **accepted** (user, 2026-11-29: the plan, δ = 25% for P4, and H4/H5 moved to secondary). The values marked *from val* are filled in from the new val runs before any test-split run · Tickets: T-024, T-026, T-032, T-033, T-036
+- Scope: Qwen3.5-2B-Base; the test runs `exp1_main_test` (D-010 as updated 2026-11-28) and `exp2_main_test`, each analysed once with everything below fixed in advance. Choices are made on the val runs `exp1_main_val` and `exp2_main_val`.
+- **Primary family** (six tests; Holm–Bonferroni at familywise α = 0.05; one-sided in the stated direction; every estimate with a 95% CI):
+  1. **P1, H1 (D-016, PLAN §6.9 item 1):** Spearman ρ within m, averaged over m, between Eq. 1 theory error from neutral reps (at the layer with the highest within-m ρ on `exp1_main_val`, *from val*) and the LLM's soft error per task. H: ρ > 0. Permutation null within m; category-bootstrap CI; reported next to the split-half noise ceiling.
+  2. **P2, demo-order effect (T-026):** at m = 2, accuracy when the correct answer continues an alternating or blocked label sequence minus when it breaks one. H: > 0. Within-task permutation p (`analysis.order.pattern_effect`); category-bootstrap CI. (On the prelim val run: +0.556, p at the floor.)
+  3. **P3, H2b selectivity at the readout (D-021):** decision window, states 15–19: ΔSNR_cued − ΔSNR_uncued against the random-label control. H: > 0. Permutation test as in D-021; bias-corrected CI (T-036).
+  4. **P4, no shift at the item, H2a (D-021):** query-item window, states 5–14: ΔSNR_cued against the random-label control lies within ±δ (equivalence, two one-sided tests; its p is the larger of the two; the 90% bias-corrected CI must sit inside ±δ). δ = 25% of the decision-window ΔSNR_cued on the val run (0.25 × 0.034 ≈ 0.0085 on `20261112-0048`; *from val*). A null at the item is only a finding if it is tested as an equivalence.
+  5. **P5, H3 (PLAN §6.9 item 2, D-018):** held-out gain in AUROC of the per-prompt shift score over the full baseline, for incongruent-query correctness (layer *from val*). H: gain > 0. Bootstrap over query items; p = bootstrap share of gains ≤ 0.
+  6. **P6, the new predictor of behavior (D-024):** the method frozen on val (A, B or A + B) against the theory baseline. For B or A + B: per-prompt log-likelihood gain of theory + order over theory_alpha on test, with every parameter fitted on val (`run_exp1_sequence_theory.py --fit-behavior <val> --behavior <test>`). For A alone: the P1 statistic with the chosen representation minus with full states, at the layers chosen on val (paired category bootstrap). H: gain > 0; category-bootstrap CI and p. Which method, representation and layer: *from val*.
+- **Secondary** (reported with CIs, no multiplicity claim): the out-of-fold R² gain of demo order over geometry for the LLM margin (T-026); the best in-context learner against the neutral prototype (T-027; learner and state *from val*); decoder vs model on prompts whose answer breaks the pattern (Kirsanov's readout account; state window *from val*); the J-lens stated rule (explicit − random label) and J-lens − logit lens at the decision window, and the inferred rule (T-041); the label-readout crossover (T-046); the same primary statistics on other models (9B-Base, an instruction-tuned 2B), as replications.
+- **Amendment to PLAN §6.9 (accepted 2026-11-29, before any test data):** H4 (rule-readout AUROC) and H5 (J-space vs matched baselines) move from primary to secondary, following D-022; the demo-order effect (P2), the equivalence form of H2a (P4) and the new predictor (P6) are added. PLAN §6.9 is updated.
+- **Before the test runs:** T-036 (bias-corrected H2 intervals); the item spot-check (T-017); the analysis code committed and its commit recorded here, so the test runs record `dirty: false`.
+- **Rules:** items filtered by D-020 (2B-Base); no prompt exclusions; a test run is repeated only for an infrastructure failure, logged here. Every primary result is reported whatever its outcome. Anything not listed here is exploratory, and test results never feed back into val choices.
+
+## D-024 — A better predictor of the model's behavior: methods A and B (midterm feedback)
+- Date: 2026-11-28 · Status: **accepted** (user: pursue A and B; the frozen version enters D-023 as P6) · Tickets: T-028, T-047
+- Context: the grader suggested finding a better way to predict the model's behavior than Sorscher's prototype learner on neutral representations, e.g. with another learning rule (D-022). Two methods, combinable:
+  - **A, geometry of what the model can verbalize** (`lens/codes.py`, `make_lens_codes.py`, `run_exp1_lens_geometry.py`): each item's neutral state is replaced by its J-lens code, either the J-space component (gradient pursuit over the concept vocabulary, k = 25) or its lens scores over a concept vocabulary that includes the category names. Eq. 1 and the prompt-level learners are computed in that space. Hypothesis: in-context learning runs on the concepts the model can broadcast and verbalize (the global-workspace reading of Gurnee et al. 2026), so their geometry predicts in-context difficulty better than full-state geometry. Controls: the same codes under the logit lens, and PCA and random subspaces of the neutral states matched in dimension.
+  - **B, Sorscher's theory with a sequence prior** (`analysis/sequence_theory.py`, `run_exp1_sequence_theory.py`): P(correct) = Φ(α·SNR + order terms + label intercepts) per prompt. In signal-detection terms the geometry sets discriminability and the demo-label sequence shifts the criterion, as in sequential effects in two-choice tasks (Yu & Cohen 2009). With α = 1 and nothing else it is Eq. 1 itself; theory_alpha (α and label intercepts) and order-only models are the baselines.
+  - **A + B:** B with the SNR from A's chosen representation (`--theory <lens-geometry run> --representation ... --layer ...`).
+- Selection on `exp1_main_val` (the fresh val run): A by the highest ρ within m against full states; B by out-of-fold log-likelihood; A + B if A's representation beats full. The choice and its parameters are frozen in D-023 before the test runs.
+- Status of evidence: none yet. The code was checked end to end on a tiny random model and the probit fits on the existing prelim val data (in memory, not a recorded run).
+
+## D-025 — Instruction-tuned comparison model: Qwen3.5-2B
+- Date: 2026-11-29 · Status: **accepted** (user) · Tickets: T-051
+- Decision: Qwen/Qwen3.5-2B, the post-trained version of the main model (same architecture and size; plain J-lens fit `qwen3.5-2b/jlens`), is added as a secondary comparison on Exp 1: the same prompt sets as 2B-Base (items filtered by 2B-Base's knowledge check), raw prompts without a chat template, float32 on the A10G. Reported as a replication (D-023 secondary), not in the primary family.
+- Why: tests whether post-training reduces order-following and the gap between theory and behavior, and answers the comparison with Xiong et al. 2026, who used instruction-tuned models. Costs about $1 for its val runs.
+- Configs: `configs/runs/exp1_main_val_2b-instruct.yaml`, `nodemo_val_2b-instruct.yaml`; it also needs `check_tokenization.py`, `run_neutral.py` and `make_lens_codes.py` for its own model id.
 
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)

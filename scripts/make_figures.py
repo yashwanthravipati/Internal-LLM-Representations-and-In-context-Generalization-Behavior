@@ -28,6 +28,7 @@ import yaml
 
 from icl_geometry import io
 from icl_geometry.plotting import (
+    GRID,
     INK_MUTED,
     ROLE_COLORS,
     SERIES,
@@ -41,7 +42,8 @@ from icl_geometry.plotting import (
 
 FIG_DIR = io.REPO_ROOT / "figures"
 # Transformer blocks per model; residual states = blocks + 1 (index 0 = embeddings).
-MODEL_LAYERS = {"Qwen/Qwen3.5-0.8B": 24, "Qwen/Qwen3.5-2B-Base": 24}
+MODEL_LAYERS = {"Qwen/Qwen3.5-0.8B": 24, "Qwen/Qwen3.5-2B-Base": 24, "Qwen/Qwen3.5-2B": 24,
+                "Qwen/Qwen3.5-9B-Base": 32}
 CONDITION_ORDER = ["main", "random_label", "explicit_rule", "ambiguous"]
 
 
@@ -180,6 +182,208 @@ def exp1_prompt_level(runs):
     axes[1].legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.01, 1))
     fig.suptitle("Exp 1, prompt level: which learner on neutral reps tracks the LLM?",
                  x=0.01, ha="left")
+    fig.tight_layout()
+    return fig
+
+
+def exp1_order(runs):
+    """T-026: accuracy by demo-label pattern per m (with the prototype learner and the theory
+    for reference), and the theory link before and after removing order effects."""
+    run = runs["order"]
+    eff = pd.read_csv(run / "order_effects.csv")
+    gap = pd.read_csv(run / "gap.csv")
+    link = pd.read_csv(run / "theory_link.csv")
+    ms = sorted(eff.m.unique())
+    bars = [("alternating", "continues"), ("alternating", "breaks"), ("blocked", "continues"),
+            ("blocked", "breaks"), ("other", "none")]
+    colors = {"continues": ROLE_COLORS["congruent"], "breaks": ROLE_COLORS["incongruent"],
+              "none": ROLE_COLORS["llm"]}
+    fig, axes = plt.subplots(1, len(ms) + 1, figsize=(3.1 * len(ms) + 3.0, 3.3),
+                             gridspec_kw={"width_ratios": [1.3] * len(ms) + [1]})
+    for ax, m in zip(axes[:-1], ms, strict=True):
+        e = eff[eff.m == m].set_index(["pattern", "pattern_answer"])
+        for x, key in enumerate(bars):
+            if key not in e.index:
+                continue
+            r = e.loc[key]
+            ax.bar(x, r.accuracy, color=colors[key[1]], width=0.7)
+            ax.errorbar(x, r.accuracy, yerr=[[r.accuracy - r.ci_low], [r.ci_high - r.accuracy]],
+                        color=INK_MUTED, lw=1)
+        ref = gap[(gap.m == m) & (gap.pattern_answer == "all")].iloc[0]
+        ax.axhline(ref.prototype_accuracy, color=ROLE_COLORS["prototype"], ls="--", lw=1,
+                   label="Prototype learner")
+        ax.axhline(ref.theory_accuracy, color=ROLE_COLORS["theory"], ls=":", lw=1.2,
+                   label="Theory (Eq. 1)")
+        ax.axhline(0.5, color=INK_MUTED, lw=0.6)
+        ax.set_xticks(range(len(bars)), ["alt.\ncont.", "alt.\nbreaks", "block\ncont.",
+                                         "block\nbreaks", "other"], fontsize=7)
+        ax.set(ylim=(0, 1.05), title=f"m = {m}: LLM accuracy by demo order")
+    axes[0].set_ylabel("Accuracy")
+    axes[0].legend(fontsize=7, loc="lower left")
+    ax = axes[-1]
+    for x, (_, r) in enumerate(link.iterrows()):
+        ax.errorbar(x, r.rho, yerr=[[r.rho - r.ci_low], [r.ci_high - r.rho]], fmt="o",
+                    color=ROLE_COLORS["theory"], ms=6, capsize=0, elinewidth=1.5)
+        ax.plot([x - 0.25, x + 0.25], [r.rho_ceiling] * 2, color=ROLE_COLORS["llm"], lw=1.5)
+        ax.plot([x - 0.25, x + 0.25], [r.null_95pct] * 2, color=INK_MUTED, lw=1, ls=":")
+    ax.set_xticks(range(len(link)), list(link.measure))
+    ax.set(xlim=(-0.6, len(link) - 0.4), ylim=(0, 1), ylabel="Spearman ρ within m",
+           title="Theory vs task error")
+    ax.text(0.98, 0.97, "— noise ceiling\n··· null 95%", transform=ax.transAxes, ha="right",
+            va="top", fontsize=7, color=INK_MUTED)
+    fig.tight_layout()
+    return fig
+
+
+def exp1_incontext(runs):
+    """T-027: each in-context learner's rho with the LLM margin by depth, and how well order +
+    in-context margins predict the LLM margin (out of fold) against order alone."""
+    run = runs["incontext"]
+    prof = pd.read_csv(run / "layer_profile.csv")
+    summ = json.loads((run / "summary.json").read_text())
+    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.3))
+    for color, c in zip(SERIES, summ["learners"], strict=False):
+        axes[0].plot(prof.depth, prof[f"rho_within_m_{c}"], color=color, label=c)
+    axes[0].axhline(0, color=INK_MUTED, lw=0.6)
+    axes[0].set(xlabel="Normalized depth (0 = embeddings)", ylabel="Spearman ρ within m",
+                title="In-context learners vs the LLM margin")
+    axes[0].legend(fontsize=7)
+    axes[1].plot(prof.depth, prof.r2_order_geometry, color=ROLE_COLORS["prototype"],
+                 label="order + in-context margins")
+    axes[1].plot(prof.depth, prof.r2_geometry, color=ROLE_COLORS["prototype"], ls="--",
+                 label="in-context margins alone")
+    axes[1].axhline(summ["r2_order"], color=ROLE_COLORS["llm"], lw=1, label="order alone")
+    axes[1].axhline(summ["r2_base"], color=INK_MUTED, lw=1, ls=":", label="m + label only")
+    axes[1].set(xlabel="Normalized depth (0 = embeddings)", ylabel="Out-of-fold R²",
+                title="Predicting the LLM margin")
+    axes[1].legend(fontsize=7)
+    fig.tight_layout()
+    return fig
+
+
+def readout_alignment(runs):
+    """Decoder vs model accuracy by depth per stratum (dashed: the LLM in the same stratum)."""
+    run = runs["align"]
+    prof = pd.read_csv(run / "profile.csv")
+    positions = list(dict.fromkeys(prof.position))
+    strata = [s for s in dict.fromkeys(prof.stratum) if s != "all"]
+    fig, axes = plt.subplots(1, len(positions), figsize=(4.6 * len(positions), 3.3),
+                             sharey=True, squeeze=False)
+    for ax, pos in zip(axes[0], positions, strict=True):
+        p = prof[prof.position == pos]
+        for color, s in zip(SERIES, strata, strict=False):
+            g = p[p.stratum == s]
+            ax.plot(g.depth, g.decoder_accuracy, color=color, label=s)
+            ax.axhline(g.llm_accuracy.iloc[0], color=color, ls="--", lw=0.9)
+        ax.axhline(0.5, color=INK_MUTED, lw=0.6)
+        ax.set(xlabel="Normalized depth (0 = embeddings)", title=f"{pos}", ylim=(0, 1.02))
+    axes[0][0].set_ylabel("Decoder accuracy (dashed: LLM)")
+    axes[0][-1].legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.01, 1))
+    fig.tight_layout()
+    return fig
+
+
+def context_geometry(runs):
+    """In-context minus no-demo separability of the query items, by depth (T-027)."""
+    run = runs["ctxgeom"]
+    prof = pd.read_csv(run / "profile.csv")
+    groups = list(prof.groupby(["condition", "attribute"]).groups)
+    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.3))
+    for color, (cond, attr) in zip(SERIES, groups, strict=False):
+        g = prof[(prof.condition == cond) & (prof.attribute == attr)]
+        label = f"{cond}, {attr}"
+        axes[0].plot(g.depth, g.signal_diff, color=color, label=label)
+        axes[0].fill_between(g.depth, g.signal_diff_ci_low, g.signal_diff_ci_high,
+                             color=color, alpha=0.15, lw=0)
+        axes[1].plot(g.depth, g.loo_accuracy_context, color=color, label=label)
+        axes[1].plot(g.depth, g.loo_accuracy_nodemo, color=color, ls="--", lw=0.9)
+    axes[0].axhline(0, color=INK_MUTED, lw=0.6)
+    axes[0].set(xlabel="Normalized depth (0 = embeddings)",
+                ylabel="Δ normalized centroid distance", title="In context minus no demos")
+    axes[1].set(xlabel="Normalized depth (0 = embeddings)", ylim=(0.4, 1.02),
+                ylabel="Leave-one-out accuracy", title="Nearest centroid (dashed: no demos)")
+    axes[1].legend(fontsize=7, loc="lower right")
+    fig.tight_layout()
+    return fig
+
+
+def exp1_label_readout(runs):
+    """T-046: readout margin of the correct label by lens layer, per pattern answer and m."""
+    run = runs["labels"]
+    prof = pd.read_csv(run / "profile.csv")
+    summ = json.loads((run / "summary.json").read_text())
+    ms = sorted(prof.m.unique())
+    colors = {"continues": ROLE_COLORS["congruent"], "breaks": ROLE_COLORS["incongruent"],
+              "none": ROLE_COLORS["llm"]}
+    fig, axes = plt.subplots(1, len(ms), figsize=(4.2 * len(ms), 3.2), sharey=True,
+                             squeeze=False)
+    n = summ["n_layers"] + 1
+    for ax, m in zip(axes[0], ms, strict=True):
+        for pa, color in colors.items():
+            g = prof[(prof.m == m) & (prof.pattern_answer == pa)]
+            if len(g):
+                ax.plot(depth(g.state, n), g.mean_margin, color=color, label=pa)
+        ax.axhline(0, color=INK_MUTED, lw=0.6)
+        ax.set(xlabel="Normalized depth (0 = embeddings)", title=f"m = {m} ({summ['lens']})")
+    axes[0][0].set_ylabel("Lens logit: correct − incorrect")
+    axes[0][-1].legend(fontsize=7, title="answer vs demo pattern", title_fontsize=7)
+    fig.tight_layout()
+    return fig
+
+
+def exp1_sequence_theory(runs):
+    """Method B: observed vs predicted error by m and pattern answer, per model."""
+    run = runs["seqtheory"]
+    cal = pd.read_csv(run / "calibration.csv")
+    ms = sorted(cal.m.unique())
+    models = [("theory", ROLE_COLORS["theory"], "Theory (Eq. 1)"),
+              ("theory_alpha", ROLE_COLORS["prototype"], "Theory, fitted gain"),
+              ("order", INK_MUTED, "Order only"),
+              ("theory + order", ROLE_COLORS["llm"], "Theory + order")]
+    fig, axes = plt.subplots(1, len(ms), figsize=(4.0 * len(ms), 3.2), sharey=True,
+                             squeeze=False)
+    for ax, m in zip(axes[0], ms, strict=True):
+        c = cal[cal.m == m].reset_index(drop=True)
+        x = np.arange(len(c))
+        ax.bar(x, c.observed_error, color=GRID, width=0.7, label="LLM (observed)")
+        for j, (k, color, label) in enumerate(models):
+            col = f"predicted_error_{k}"
+            if col in c:
+                ax.scatter(x + (j - 1.5) * 0.12, c[col], color=color, s=18, zorder=3,
+                           label=label)
+        ax.set_xticks(x, list(c.pattern_answer))
+        ax.set(title=f"m = {m}", xlabel="Answer vs demo pattern", ylim=(0, 1))
+    axes[0][0].set_ylabel("Error rate")
+    axes[0][-1].legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.01, 1))
+    fig.tight_layout()
+    return fig
+
+
+def exp1_lens_geometry(runs):
+    """Method A: theory-vs-LLM rho and order + geometry R^2 by layer, per representation."""
+    run = runs["lensgeom"]
+    comp = pd.read_csv(run / "comparison.csv")
+    summ = json.loads((run / "summary.json").read_text())
+    main = {"full": ROLE_COLORS["full"], "jspace": ROLE_COLORS["jspace"],
+            "jspace_logit": ROLE_COLORS["logit_span"], "concepts": SERIES[4],
+            "concepts_logit": SERIES[3]}
+    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.3))
+    for ax, col, title in ((axes[0], "rho_within_m", "Theory vs LLM error (ρ within m)"),
+                           (axes[1], "r2_order_geometry", "Order + learners (out-of-fold R²)")):
+        for rep, g in comp.groupby("representation"):
+            g = g.sort_values("layer")
+            if rep in main:
+                ax.plot(g.layer, g[col], color=main[rep], marker="o", ms=3, label=rep)
+            elif rep.startswith("pca"):
+                ax.plot(g.layer, g[col], color=INK_MUTED, ls="--", lw=1, label=rep)
+            else:
+                ax.plot(g.layer, g[col], color=GRID, lw=1)
+        ax.set(xlabel="Lens layer", title=title)
+    ceiling = summ.get("noise_ceiling", {}).get("rho_ceiling")
+    if ceiling is not None and np.isfinite(ceiling):
+        axes[0].axhline(ceiling, color=ROLE_COLORS["llm"], lw=1, ls="-.", label="noise ceiling")
+    axes[0].set_ylabel("Spearman ρ")
+    axes[1].legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.01, 1))
     fig.tight_layout()
     return fig
 
@@ -399,7 +603,9 @@ def h5_auroc(runs):
 
 
 FIGURES = {f.__name__: f for f in (
-    exp1_rho_by_layer, exp1_scatter, exp1_learning_curves, exp1_prompt_level,
+    exp1_rho_by_layer, exp1_scatter, exp1_learning_curves, exp1_prompt_level, exp1_order,
+    exp1_incontext, readout_alignment, context_geometry, exp1_label_readout,
+    exp1_sequence_theory, exp1_lens_geometry,
     theory_vs_prototype_synthetic,
     theory_vs_prototype_neutral, h2_profile, h2_by_cue, h3_auroc, h4_readout, h5_auroc)}
 

@@ -47,3 +47,4 @@ Before putting Exp 2 claims in the report, check that they don't hinge on incide
   - Smoke check: `results/20261027-1510_exp2robust_qwen3.5-0.8b_smoke/` (plumbing only; tiny set, nearly all cells weakens).
   - **Remaining:** run on the real val/test Exp 2 runs; second model size (needs model runs); student sign-off on D-015.
 - 2026-11-09 (claude): D-015 (robustness classification rules) accepted by the student.
+- 2026-11-27 (claude): Moved here from PROGRESS.md (open note for the student). The robustness script selects its H2 layer on val as the maximum ΔSNR_cued at `query_item`; on the smoke data that was the last state. It isn't circular (query position, not the decision readout), but with the D-021 windows now fixed it may be better to pass `--h2-layer` or restrict selection to the `query_item` window 5–14. If changed, log it in D-015.

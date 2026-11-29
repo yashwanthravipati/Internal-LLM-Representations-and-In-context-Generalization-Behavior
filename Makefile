@@ -6,12 +6,13 @@
 #   make remote DETACH=1 CMD="..."   # keeps running if the laptop disconnects; then remote-pull
 
 MODEL ?= Qwen/Qwen3.5-2B-Base
+MANIFEST ?= figures/manifest.yaml
 PY := uv run python
 REMOTE = uv run --group remote modal run $(if $(DETACH),--detach) scripts/modal_app.py
 
 .PHONY: help setup test test-all lint check figures figures-smoke theory-synthetic \
         theory-neutral neutral exp1 exp2-h2 exp2-h3 exp2-robustness exp3-readout exp3-jspace \
-        remote remote-cpu remote-pull
+        remote remote-large remote-cpu remote-pull
 
 help:  ## list targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -31,8 +32,8 @@ lint:  ## ruff
 check: lint test  ## lint + fast tests + ticket consistency
 	python3 scripts/tickets.py check
 
-figures:  ## report figures from figures/manifest.yaml (no model)
-	$(PY) scripts/make_figures.py
+figures:  ## report figures from MANIFEST (default figures/manifest.yaml; no model)
+	$(PY) scripts/make_figures.py --manifest $(MANIFEST)
 
 figures-smoke:  ## plumbing check on the smoke runs -> figures/smoke/
 	$(PY) scripts/make_figures.py --manifest figures/manifest_smoke.yaml
@@ -67,8 +68,11 @@ exp3-readout:  ## T-041: H4 J-lens + logit-lens readout (RUN=...; MODEL RUN)
 exp3-jspace:  ## T-042/T-043: H5 (VAL=..., TEST=...; MODEL RUN)
 	$(PY) scripts/run_exp3_jspace.py --val-run $(VAL) --test-run $(TEST)
 
-remote:  ## run CMD="scripts/<x>.py ..." on a Modal GPU (NEURO240_GPU=L4 default)
+remote:  ## run CMD="scripts/<x>.py ..." on a Modal GPU (NEURO240_GPU=A10G default)
 	$(REMOTE)::main --cmd "$(CMD)"
+
+remote-large:  ## run CMD on a large Modal GPU (NEURO240_GPU_LARGE=A100-80GB; 9B-Base)
+	$(REMOTE)::main --large --cmd "$(CMD)"
 
 remote-cpu:  ## run CMD on a Modal CPU container (analysis on remote activation caches)
 	$(REMOTE)::main --cpu --cmd "$(CMD)"

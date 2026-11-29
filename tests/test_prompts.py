@@ -143,3 +143,55 @@ def test_knowledge_filter_drops_items_without_moving_splits(monkeypatch):
     monkeypatch.setattr(prompts, "knowledge_table", lambda model: table.iloc[2:])
     with pytest.raises(ValueError, match="rerun scripts/run_knowledge.py"):
         prompts.exp2_items(on, domains, "words")
+
+
+def _balanced(**kw):
+    from icl_geometry.tasks.prompts import PromptConfig, generate
+
+    cfg = dict(name="b", experiment="exp1", split="test",
+               categories=["bird", "tool", "fruit", "vehicle", "mammal"], m=[2, 4],
+               label_sets=["foo_bar", "zip_zap"], label_maps=[0, 1], n_demo_sets=8,
+               n_orders=1, order_design="balanced")
+    return generate(PromptConfig(**(cfg | kw)))
+
+
+def _seqs(recs):
+    from collections import Counter
+
+    from icl_geometry.analysis.order import label_sequence
+
+    out = {}
+    for r in recs:
+        key = (r["query_attrs"]["category"], tuple(sorted(r["category_pair"])), r["m"])
+        out.setdefault(key, Counter())[label_sequence(r["demos"], r["correct_label"])] += 1
+    return out
+
+
+def test_balanced_orders_give_every_task_the_same_label_sequences():
+    recs = _balanced()
+    by_task = _seqs(recs)
+    for m in (2, 4):
+        mixes = [c for (_, _, mm), c in by_task.items() if mm == m]
+        assert len(mixes) == 20 and all(c == mixes[0] for c in mixes)  # 10 pairs x 2 directions
+        assert sum(mixes[0].values()) == 32  # 8 demo sets x 2 label sets x 2 label maps
+    # m = 2: all six sequences occur
+    assert len(next(c for (_, _, mm), c in by_task.items() if mm == 2)) == 6
+
+
+def test_balanced_orders_give_both_halves_the_same_label_sequences():
+    recs = _balanced()
+    halves = [_seqs([r for r in recs if r["demo_set"] % 2 == h]) for h in (0, 1)]
+    assert halves[0] == halves[1]
+
+
+def test_balanced_orders_keep_items_random_within_the_pattern():
+    recs = [r for r in _balanced() if r["m"] == 4]
+    firsts = {r["demos"][0]["item"] for r in recs if r["category_pair"] == ["bird", "fruit"]}
+    assert len(firsts) > 3
+
+
+def test_balanced_orders_need_an_even_number_of_slots():
+    import pytest
+
+    with pytest.raises(ValueError):
+        _balanced(label_sets=["foo_bar"], label_maps=[0], n_demo_sets=1)

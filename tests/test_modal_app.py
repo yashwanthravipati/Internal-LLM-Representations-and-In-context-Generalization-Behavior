@@ -44,3 +44,11 @@ def test_parse_cmd_accepts_runbook_lines():
         assert ma.parse_cmd(cmd) == want
     with pytest.raises(SystemExit):
         ma.parse_cmd("scripts/no_such_script.py")
+
+
+def test_function_name():
+    assert ma.function_name(cpu=False, large=False) == "run_gpu"
+    assert ma.function_name(cpu=False, large=True) == "run_gpu_large"
+    assert ma.function_name(cpu=True, large=False) == "run_cpu"
+    with pytest.raises(SystemExit):
+        ma.function_name(cpu=True, large=True)

@@ -35,6 +35,19 @@ def span_token_indices(tok, text: str, span: tuple[int, int]) -> tuple[list[int]
     return inside, ids, clean
 
 
+def last_token_indices(tok, text: str, spans: list[tuple[int, int]]) -> tuple[list[int], list[int]]:
+    """(input ids, index of the last token overlapping each span), tokenizing `text` once."""
+    enc = tok(text, add_special_tokens=False, return_offsets_mapping=True)
+    ids, offsets = enc["input_ids"], enc["offset_mapping"]
+    out = []
+    for start, end in spans:
+        inside = [i for i, (s, e) in enumerate(offsets) if s < end and e > start]
+        if not inside:
+            raise ValueError(f"span {(start, end)} covers no token in {text!r}")
+        out.append(inside[-1])
+    return ids, out
+
+
 def _suffix_ids(tok, template: Template, item: str) -> tuple[list[int], list[int], bool]:
     text, span = template.render(REFERENCE_DEMO, item)
     inside, ids, clean = span_token_indices(tok, text, span)

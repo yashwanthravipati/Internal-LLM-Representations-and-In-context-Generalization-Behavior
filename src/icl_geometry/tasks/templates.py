@@ -21,13 +21,24 @@ class Template:
         self, demos: list[tuple[str, str]], query_item: str, header: str | None = None
     ) -> tuple[str, tuple[int, int]]:
         """Returns (text, (start, end) char span of the query item)."""
+        text, span, _ = self.render_spans(demos, query_item, header)
+        return text, span
+
+    def render_spans(
+        self, demos: list[tuple[str, str]], query_item: str, header: str | None = None
+    ) -> tuple[str, tuple[int, int], list[tuple[int, int]]]:
+        """As `render`, plus the char span of each demo item, in prompt order."""
         text = header if header is not None else self.header
+        demo_spans = []
+        pre_d = self.demo.split("{item}")[0]
         for item, label in demos:
+            start = len(text) + len(pre_d)
+            demo_spans.append((start, start + len(item)))
             text += self.demo.format(item=item, label=label)
         pre, post = self.query.split("{item}")
         start = len(text) + len(pre)
         text += pre + query_item + post
-        return text, (start, start + len(query_item))
+        return text, (start, start + len(query_item)), demo_spans
 
 
 TEMPLATES = {

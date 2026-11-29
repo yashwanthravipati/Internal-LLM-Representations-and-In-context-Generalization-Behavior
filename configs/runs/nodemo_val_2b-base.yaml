@@ -1,0 +1,13 @@
+# T-027: no-demo baseline ("stork ->"), query-item states of every val item. Its labels are
+# placeholders, so calibration is off and the behavior is not analysed.
+exp: nodemo
+model: Qwen/Qwen3.5-2B-Base
+prompt_set: data/prompts/nodemo_val.jsonl
+desc: nodemo-val
+positions: [query_item]
+batch_size: 16
+dtype: float32     # D-017
+device: auto
+seed: 0
+calibrate: false
+cache_activations: true

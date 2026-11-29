@@ -1,0 +1,19 @@
+# Fixed-context Exp 1 set (T-027): one demo set per (pair, m, label map), and every val item
+# of the two categories not used as a demo is a query, so in-context geometry can be measured
+# over many items under one context (the design of Kirsanov et al. 2025). Exploratory, val only.
+name: exp1_fixedctx_val
+experiment: exp1
+split: val
+template: arrow
+seed: 3
+min_confidence: high
+knowledge: qwen3.5-2b-base   # D-020 filter, same items as exp1_prelim_val
+val_frac: 0.4
+m: [2, 4]
+label_sets: [foo_bar]
+label_maps: [0, 1]
+max_pairs: 120
+n_demo_sets: 1
+n_orders: 1
+n_queries_per_class: -1     # every remaining item
+conditions: [main]

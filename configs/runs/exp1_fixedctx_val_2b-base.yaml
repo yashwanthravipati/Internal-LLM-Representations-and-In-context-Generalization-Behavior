@@ -1,0 +1,13 @@
+# T-027: fixed-context Exp 1 set (configs/prompts/exp1_fixedctx_val.yaml), query-item and
+# decision states, for scripts/run_context_geometry.py.
+exp: exp1
+model: Qwen/Qwen3.5-2B-Base
+prompt_set: data/prompts/exp1_fixedctx_val.jsonl
+desc: fixedctx-val
+positions: [query_item, decision]
+batch_size: 16
+dtype: float32     # D-017
+device: auto
+seed: 0
+calibrate: true
+cache_activations: true

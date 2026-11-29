@@ -1,7 +1,7 @@
 # Progress report
 
-_Last updated 2026-11-13. The tickets (`tickets/`, `python3 scripts/tickets.py list`) and
-`docs/DECISIONS.md` hold the full detail; this page is the overview._
+_Last updated 2026-11-29. This page is the current state only. Run IDs: `results/INDEX.md`;
+history: the tickets' work logs (`python3 scripts/tickets.py list`), `docs/DECISIONS.md` and git._
 
 ## Where things stand
 
@@ -11,11 +11,22 @@ development model. On the main model (Qwen3.5-2B-Base), Exp 1, the Exp 2 represe
 section). **No test-split data exists, so there is no confirmatory result yet.** H3 (shift
 predicts accuracy) and H5 (J-space vs matched baselines) have only run as 0.8B smoke tests.
 
-**Current focus (2026-11-13): no new runs.** The test-split runs wait on your sign-off of D-010 and D-021.
+Following the midterm feedback, **the focus is explaining why the model errs far more than the
+theory predicts (D-022).**
 
-## Main-model results so far (2026-11-10 to 11-12)
+## Midterm feedback → work
 
-Everything below is Qwen3.5-2B-Base on Modal (A10G, float32, clean commits recorded), **validation split only**. The Exp 1 and Exp 2 numbers are **preliminary and exploratory**: layers were chosen and evaluated on the same split, and the test split has not been run.
+| Feedback point | Where it is addressed | Status |
+|---|---|---|
+| Read Kirsanov, Chou, Cho & Chung 2025 (arXiv:2502.08009) | `docs/background/related_work.md` (Exp 1 #3, Exp 2 #1); in-context vs neutral comparison in T-027 | Read (partly, see the note); consistent with our Exp 2 null at the query item |
+| Is the error (39% at m = 2) this high even for easy tasks like animate vs inanimate? | T-026 | **Answered on val:** yes (animate vs inanimate 63% correct at m = 2, 88% at m = 4), and demo order is a main cause |
+| If so, try a larger model | T-051: Qwen3.5-9B-Base, same prompts | Code ready; runs wait for your go |
+| Contextualized representations; nearest-neighbour and other learning rules | T-027 (in-context reps; prototype, exemplar, similarity- and recency-weighted learners) | Needs one GPU rerun of the Exp 1 val prompts with states saved |
+| Focus on explaining the gap; find a better predictor of behavior | T-026 (done on val), T-027, T-046 (J-lens on order conflicts), T-047 (J-space geometry for Exp 1) | Order explains much of the m = 2 gap, not all of it |
+
+## Main-model results so far (2026-11-10 to 11-28)
+
+Everything below is Qwen3.5-2B-Base, float32, **validation split only**, and **exploratory**: layers were chosen and evaluated on the same split. Model runs used Modal A10G/A10 GPUs; the 2026-11-28 analyses ran on the laptop from saved outputs.
 
 | What | Result | Source |
 |---|---|---|
@@ -24,135 +35,35 @@ Everything below is Qwen3.5-2B-Base on Modal (A10G, float32, clean commits recor
 | Neutral representations | 31 categories decodable at 0.94 from layer 3 on; top dimension ≤ 3.4% of variance | `results/neutral_reps/qwen3.5-2b-base/REPORT.md` |
 | Theory vs simulation | Eq. 1 matches a simulated prototype learner on 2B-Base geometry, MAE 0.032 | `results/20261110-1806_t023_qwen3.5-2b-base_theory-vs-mc` |
 | Exp 1, preliminary | Theory error vs LLM soft error within m: ρ = 0.25 [0.13, 0.36], ceiling 0.67, null 95th percentile 0.04 | `results/20261110-1836_exp1_qwen3.5-2b-base_prelim-soft` |
-| Exp 2, preliminary | Cue-specific geometry appears at the decision position (layers 15–19: cued ΔSNR +0.034, permutation p 0.005; cued − uncued +0.016, p 0.01), not at the query item in layers 5–14 (0.000, p 0.52) | `results/20261112-0048_exp2h2_qwen3.5-2b-base_h2` |
 | Exp 1, prompt level (T-025) | The LLM's margin tracks a prototype learner run on the prompt's own demos: ρ = 0.13 [0.10, 0.16] within m, 0.09 within task; the whole-category centroid adds nothing beyond it | `results/20261110-2003_exp1prompt_qwen3.5-2b-base_prompt-level` |
-| J-lens readout (H4, T-041) | A stated rule is readable at the decision position (+0.11); an inferred rule is not (+0.0005 vs +0.0019 random-label control) | `results/20261110-1958_exp3readout_qwen3.5-2b-base_jlens` |
+| **Exp 1, demo order (T-026)** | At m = 2 with alternating demo labels: 99% correct when the answer continues the alternation, 5% when it breaks it. Order explains R² 0.35 of the LLM's per-prompt margin beyond geometry; geometry adds 0.02 beyond order. Removing order raises the reliability of task difficulty (ceiling 0.67 → 0.78) but the theory's ρ only from 0.25 to 0.27 | `results/20261128-1605_exp1order_qwen3.5-2b-base_order` |
+| Exp 2, preliminary | Cue-specific geometry appears at the decision position (layers 15–19: cued ΔSNR +0.034, permutation p 0.005; cued − uncued +0.016, p 0.01), not at the query item in layers 5–14 (0.000, p 0.52) | `results/20261112-0048_exp2h2_qwen3.5-2b-base_h2` |
+| J-lens readout (H4, T-041) | A stated rule is readable at the decision position, better with the J-lens than the logit lens (+0.092 [0.080, 0.103] vs +0.057 [0.048, 0.065]); an inferred rule is not (−0.001). **Corrected 2026-11-28:** the midterm's +0.11 came from windows one state too deep | `results/20261128-1607_exp3readoutstats_qwen3.5-2b-base_h4-stats` |
 
-**What the Exp 1 and Exp 2 results say, and their limits:**
-- **Exp 1.** Geometry does predict which category pairs are harder, well above chance, at every layer from 5 up. But centroid distance alone does as well as the full theory (ρ = 0.28), the theory adds almost nothing over relatedness and frequency (R² gain 0.009 [−0.003, 0.023]), and the model makes far more errors than the theory predicts (0.39 vs 0.10 at m = 2). The model is not behaving like a prototype learner on its own representations at small m.
-- **Exp 2.** The model follows the demonstrated grouping (0.65 vs 0.48 control). Relative to the random-label control, the query item's representation does not change in layers 5–14 (ΔSNR_cued +0.000 [−0.001, 0.001], permutation p 0.52). At the decision position in layers 15–19 the cued attribute gains (+0.034, p 0.005), and gains more than the uncued one (cued − uncued +0.016 [0.009, 0.021], p 0.01). Subtracting the mean state of prompts with the same predicted label leaves the cued gain (+0.037, p 0.005), so it is not just the label word, but it cannot be separated from the model's decision (`results/20261112-0306_exp2h2label_qwen3.5-2b-base_label-control`). That favours selection at the readout (H2b) over a representational shift (H2a), with the caveat that upper-layer decision states are close to the output.
+**What the results say, and their limits:**
+- **Exp 1.** Geometry predicts which category pairs are harder, well above chance, but centroid distance alone does as well as the full theory, and the theory adds almost nothing over relatedness and frequency (R² gain 0.009 [−0.003, 0.023]). The model makes far more errors than the theory predicts (0.39 vs 0.10 at m = 2). Much of that gap at m = 2 is the model continuing the demo-label pattern instead of using the categories. A gap remains where order gives no simple cue (m = 4: LLM 0.88 correct, prototype learner 0.98, theory 0.96), and removing order leaves reliable task-level difficulty that the theory doesn't capture.
+- **Exp 2.** The model follows the demonstrated grouping (0.65 vs 0.48 control). Relative to the random-label control, the query item's representation does not change in layers 5–14 (ΔSNR_cued +0.000 [−0.001, 0.001], permutation p 0.52). At the decision position in layers 15–19 the cued attribute gains (+0.034, p 0.005), and gains more than the uncued one (cued − uncued +0.016 [0.009, 0.021], p 0.01). Subtracting the mean state of prompts with the same predicted label leaves the cued gain (+0.037, p 0.005), so it is not just the label word, but it cannot be separated from the model's decision (`results/20261112-0306_exp2h2label_qwen3.5-2b-base_label-control`). That favours selection at the readout (H2b) over a representational shift (H2a), with the caveat that upper-layer decision states are close to the output. Kirsanov et al. 2025 found shuffled and real labels reshape item geometry alike, so our null at the query item is what they would predict.
 
-**Known caveats (fixes need a run, deferred for now):**
-- **H2 bootstrap intervals are biased upward.** Resampling query items with repeats shrinks within-class spread, which inflates SNR-type statistics. The decision ΔSNR_cued interval [0.032, 0.045] sits mostly above its estimate (0.034), and the raw ΔSNR_uncued interval in the label-control run [0.018, 0.030] misses its estimate (0.0175). The H2 claims rest on the permutation tests; the midterm says so. A bias-corrected interval is T-036, to land before the test-split H2 run.
-- **Modal thread caps unverified.** `a52a764` caps math-library threads at the reserved cores, which should remove the 87-minute first layer profile in the last H2 run. Nothing has run on Modal since. The T-036 rerun is the check.
+**Known caveats (fixes need a run):**
+- **H2 bootstrap intervals are biased upward.** Resampling query items with repeats shrinks within-class spread, which inflates SNR-type statistics. The H2 claims rest on the permutation tests. A bias-corrected interval is T-036, before the test-split H2 run.
+- **Modal thread caps unverified.** `a52a764` should remove the 87-minute first layer profile in the last H2 run; the T-036 rerun is the check.
 
-## Next steps (updated 2026-11-13, most valuable first)
+## Next steps (D-022, most valuable first)
 
-Done from the earlier list: the prompt-level test (T-025), the J-lens readout with intervals (T-041, `496f096`), the Exp 2 window statistics (D-021, T-032) and the H2 label control. Long Modal jobs now go through `modal run scripts/modal_app.py::submit` on a deployed app (see the docstring of `scripts/modal_app.py`); `modal run` clients that lose their connection get the job cancelled.
+Signed off on 2026-11-29: D-010 (with balanced orders, 32 prompts per task, two label pairs), D-021, D-023 (the confirmatory plan: six primary tests, δ = 25% for the no-shift test, H4/H5 secondary), D-003, and D-025 (the instruction-tuned 2B as a comparison). **No runs until the student says go.**
 
-1. **Yours:** confirm D-010 and D-021 before the test-split runs; the item spot-check (T-017).
-2. **Bias-corrected H2 intervals (T-036),** which also checks the Modal thread caps. Before the test-split H2 run.
-3. **Exp 1 and Exp 2 on the test split, then H3 (T-024, T-030, T-033).** The pre-specified tests, with the layer windows fixed from val.
-4. **Explain the Exp 1 gap.** A prototype learner on neutral reps is 96–98% correct on the same prompts; the model is 61–86%. Next check: demo and query reps *in context* instead of neutral (needs demo-position activations, T-020).
-5. **H4 copying control.** A stated-rule control that names the attribute but not its values, so the stated-rule readout can't come from copying.
-6. **J-space geometry vs matched baselines (H5, T-042/T-043).** The last part of the lens extension.
-7. **Causal check (T-044, stretch)** and **second model size (T-051, stretch).**
+1. **Item check (T-017):** an independent agent reviews every Exp 1 item and the factual Exp 2 attributes; the student looks only at the flags. Before any main run, since item changes would force reruns.
+2. **Fresh val runs on 2B-Base** (RUNBOOK §4b): Exp 1 main val with the new design (with query, decision and demo states), the fixed-context sets, the no-demo baseline and the lens codes; about 1 hour of A10G, roughly $1–2. Then the analyses: order effects (T-026), learners in context (T-027), decoder vs model, in context vs no demos, J-lens label readout (T-046), methods A and B (D-024).
+3. **Comparison models:** the instruction-tuned 2B (D-025, ~$1) and 9B-Base (T-051; time 500 prompts on H100 and A100 first, then ~$5–10).
+4. **Freeze D-023:** fill in the *from val* values (layers, the chosen predictor for P6) and record the analysis commit; T-036 (bias-corrected H2 intervals) first.
+5. **Test split, once:** Exp 1 and Exp 2 on 2B-Base, the six primary tests with Holm correction, everything else secondary.
+6. Exp 2 order check (T-026); lower priority: H4 copying control, H5 on Exp 2, causal check (T-044).
 
-## Decisions and cleanup (2026-11-09)
+## Decisions waiting on you
 
-**Signed off by you:**
-- **D-016 (new entry) and D-005:** the Exp 1 primary statistic is Spearman ρ within m on soft error, with a noise ceiling, and the primary metrics are now locked. The code had cited D-016 since 2026-10-28 without a log entry. The entry records that the change followed 0.8B dev-model pilot data and came before any main-model data.
-- **D-007:** all four Exp 2 domains kept. The thin cells (6 domestic birds, 8 Asia-landlocked countries) are a stated limitation, and results are reported per domain.
-- **D-008, D-011, D-012, D-013, D-015:** accepted as proposed. D-012 still needs its variance re-check on 2B-Base.
-- **T-001:** closed as `wontfix`. Deadlines and deliverable format are not tracked in this repo.
-- **H3 baseline (D-018, T-035, done):** the shift score's incremental AUROC is now measured over a full baseline with neutral geometry, layer-0 geometry, word frequency and token count. Checked end to end on the 0.8B smoke runs (plumbing only).
+- **Go for the runs** (none started), and the T-017 agent review.
+- **T-026 review:** fold any order statistic beyond P2 into D-023 when it is frozen.
+- **T-034 note:** how the robustness script picks its H2 layer (see the ticket's 2026-11-27 log).
+- **T-006:** background reading notes (yours, open).
 
-**Tickets:** T-010, T-011, T-012, T-014 and T-015 are `done`. Your 50-item spot-check moved to its own ticket, T-017, so it no longer holds up the knowledge filter. If it changes items after runs exist, those runs must be redone.
-
-**Fixes:**
-- **`.gitignore`:** `results/*` only ignored top-level entries, so every file inside a run directory was untracked and the tree could never be clean. Run directories are now ignored except their markdown reports.
-- **Dirty flag:** run metadata's `git.dirty` now ignores `results/`, so a report pulled from one run doesn't mark the next run as dirty.
-- **PLAN matches the code** on the val/test split (D-009), the signal normalization tr(C_a) (D-013) and the concept-vector formula with the RMSNorm gain (also fixed in `CLAUDE.md` and `jacobian_lens.md`).
-- **T-008:** the "no `.git`" blocker is gone. The recorded commit will be confirmed on the next Modal launch.
-
-## Remote GPU runner on Modal (2026-11-06, T-008, D-017)
-
-Model stages now run on a Modal cloud GPU instead of the laptop.
-
-- **How:** `make remote CMD="scripts/<x>.py ..."`, with `make remote-cpu` for analysis on cached activations and `make remote-pull` after detached runs (`scripts/modal_app.py`).
-- **Image and storage:** the image is built from `uv.lock`. Results, activation caches and model weights live on Modal volumes. Results, plus any files a run writes elsewhere, are pulled back to the same paths locally.
-- **Traceability:** run metadata records the GPU and your local git commit and dirty flag.
-- **Verified:** lint clean; fast tests pass. The token exists (workspace `yashwanth-ravipati`), and two launches ran on 2026-11-06: `check_tokenization.py` on CPU and `smoke_test.py` on an L4 (T-008 Work log). The connection was re-checked on 2026-11-09 with read-only calls.
-
-## Done in this session (2026-10-27, no model runs)
-
-### Figure pipeline (T-060)
-
-Every report figure now comes from a script that reads saved run outputs. No figure is
-hand-made or built in a notebook.
-
-- **What was built:**
-  - `scripts/make_figures.py`: 9 figure functions, covering the theory validations, Exp 1 (ρ by layer, scatter, learning curves), H2, H3, H4 and H5.
-  - `figures/manifest.yaml`: maps each figure to the `results/<run_id>` directories it reads.
-  - Each figure is written as PNG + PDF, plus a `.source.json` file recording the source run IDs and git commits.
-- **Guardrail built in:** entries marked `status: smoke` go to the gitignored `figures/smoke/` with a diagonal "SMOKE TEST: NOT A RESULT" watermark, so they can't drift into the report (D-014). Entries whose runs don't exist yet print `PENDING`.
-- **Shared style** (`src/icl_geometry/plotting.py`): fixed colors per role (cued/uncued, conditions, representations, models), and layers on a normalized depth axis (0–100).
-- **Verified:**
-  - All 9 figures render from the 0.8B smoke runs, and I checked them for layout problems.
-  - `tests/test_figures.py` renders every figure from synthetic run directories, so CI covers it without real data.
-- **Your step:** after the real runs, paste their run paths into `figures/manifest.yaml` and run `make figures`.
-
-### Theory vs simulation on real LLM states (T-023)
-
-- **What it does:** `scripts/validate_theory_neutral.py` compares the Sorscher Eq. 1 prediction with Monte Carlo prototype and exemplar learners. It uses cached neutral item representations and runs no model.
-- **Dev-model math check** (0.8B; `results/20261027-1509_t023_qwen3.5-0.8b_dev/`; not a result). Setup: 300 category pairs × 5 depths × m ∈ {1, 2, 4, 8}.
-  - Theory and simulation agree well: Spearman ρ 0.85–0.99 and mean absolute gap 0.028.
-  - At the embeddings, the theory underestimates error by 0.01–0.04.
-  - At later layers with m = 1–2, it overestimates by 0.01–0.04.
-  - For m ≥ 4 the gap is at most 0.015.
-  - So the port of the theory behaves sensibly on real LLM geometry, not only on synthetic Gaussians.
-- **Next:** rerun on 2B-Base once its neutral cache exists.
-
-### Exp 2 controls and robustness (T-034, code only)
-
-- **What was built:**
-  - `src/icl_geometry/analysis/robustness.py`, `scripts/run_exp2_robustness.py` and `tests/test_robustness.py`.
-  - The script produces `ROBUSTNESS.md`: a table of claims (H2 ΔSNR_cued, H2 selectivity, H3 shift AUROC) × variations, with each cell marked holds / weakens / fails / n/a.
-  - Variations covered: label set, label mapping (counterbalancing), demo order, template, m, single carriers instead of the carrier mean (D-011), and outlier handling (D-012).
-- **New permutation null** for ΔSNR: main/random-label assignments are shuffled within each group.
-- **Classification rules** are proposed in **D-015** and need your sign-off.
-- **Tests:** a planted effect present only for label_map 0 is classified correctly.
-- **Smoke run:** `results/20261027-1510_exp2robust_qwen3.5-0.8b_smoke/` (plumbing only).
-- **Still needs model runs:** the second-model-size check.
-
-### Reproducibility (part of T-063)
-
-- **`.github/workflows/tests.yml`:** runs lint, fast tests and the ticket check on every push or PR. It hasn't run on GitHub yet: it's uncommitted, and pushing workflow files may need a token with the `workflow` scope.
-- **`Makefile`:** shortcuts for every RUNBOOK stage (`make help`). Targets that need a model are marked.
-
-### Fixes and doc cleanup
-
-- **Bug fixed:** `RunConfig.from_yaml` nested `extra` inside `extra` when it reloaded a saved run config. As a result, scripts that re-read a run's config couldn't see options such as `eval_split`, and `check_integrity.py` silently ignored `limit`. A regression test is in `tests/test_io.py`.
-- **New option:** `scripts/run_exp1_analysis.py` takes `--desc` (e.g. `smoke`). I ran it on the cached 0.8B pilot data as a plumbing check: `results/20261027-1507_exp1_qwen3.5-0.8b_smoke/`.
-- **Doc updates:**
-  - `docs/RUNBOOK.md` covers the new scripts.
-  - `CLAUDE.md` no longer says the package is "not created yet", and describes the plain J-lens fits now used (D-003).
-  - D-007 now lists dax/mip instead of dax/wug.
-
-### Verification
-
-- `ruff check src scripts tests`: clean.
-- `pytest -m "not slow"`: 74 passed.
-- `python3 scripts/tickets.py check`: ok (36 tickets).
-
-## Things that need your judgment
-
-**Decisions waiting on you:**
-- D-010 (template, m grid, label sets, prompts per task) and D-021 (H2 layer windows), both before the test-split runs;
-- the item spot-check (T-017).
-
-D-012's variance re-check on 2B-Base is done (2026-11-10: top-1 dimension ≤ 3.4% of variance at every layer).
-
-**PLAN vs code:** no known disagreements remain. Resolved on 2026-11-09: the split wording, the signal normalization and the concept-vector formula; the decoder, the H5 representation list, mixed effects and the Exp 2 m grid (PLAN updated to the code, D-019); the H3 baseline (T-035, D-018); the missing git commit in run metadata.
-
-**Other notes:**
-- The robustness script's H2 layer is selected on val as the maximum ΔSNR_cued at `query_item`, and on smoke data that was the last state. It isn't circular (it's the query position, not the decision readout), but you may prefer to pass `--h2-layer` or restrict selection to middle layers. If so, log it in D-015.
-- The linear-SVM learning rule (an optional part of T-023) is not implemented.
-
-## What runs where
-
-| Needs | Stages |
-|---|---|
-| Nothing (CPU, seconds to minutes) | `make test`, `make figures`, `make theory-synthetic`, `make theory-neutral` (after neutral cache), all `exp2-*` analysis on cached activations |
-| Model forward passes (GPU/MPS recommended) | knowledge filter (T-013), pilot (T-016), neutral reps (T-021), Exp 1/2 behavior + activation runs, H4 readout, H5 J-space (gradient pursuit) |
-| Infeasible on CPU | fitting our own lens (T-045, contingency only) |
+How to run anything: `docs/RUNBOOK.md` (model stages on Modal, §0b).

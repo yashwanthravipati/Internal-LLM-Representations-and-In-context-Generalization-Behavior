@@ -1,0 +1,32 @@
+---
+id: T-047
+title: J-space geometry as the Exp 1 predictor, against full states and matched random subspaces
+status: todo
+phase: 4
+priority: P1
+depends_on: [T-026]
+owner: claude
+estimate: L
+tags: [jlens, exp1, feedback]
+updated: 2026-11-28
+---
+
+# T-047 — J-space geometry as the Exp 1 predictor, against full states and matched random subspaces
+
+## Context
+The feedback asks for a better predictor of behavior (D-022). H5 asked whether J-space geometry predicts Exp 2 generalization better than full states at matched dimension; it only ran as a 0.8B smoke test. Here the same comparison feeds the main experiment: Sorscher's theory and the prompt-level learners computed in each item's J-space (sparse non-negative combination of ≤ 25 lens vectors, `lens/jspace.py`), in full states, in PCA subspaces and in random subspaces of the same dimension, at the middle layers where the J-space is coherent.
+
+## Tasks
+- [ ] J-space coordinates of the neutral reps (all Exp 1 items, carrier mean) at 3 middle layers (gradient pursuit; GPU-sized, `run_exp3_jspace.py` has the machinery).
+- [ ] Theory error and learner margins per representation (J-space, full, PCA-r, random-r × several draws); task-level D-016 statistic (raw and order-adjusted, T-026) and the prompt-level CV of T-026, with category-bootstrap CIs.
+- [ ] Freeze the comparison for the test split.
+
+## Notes & pitfalls
+- Lens fits exist only for 2B-Base and 9B-Base (and 0.8B dev); the 4B lens is for the post-trained model.
+- A J-space win only counts against the dimension-matched baselines.
+
+## References
+- D-022; T-042, T-043; Gurnee et al. 2026.
+
+## Work log
+- 2026-11-28 (claude): Implementation of method A (D-024), no runs. `lens/codes.py` (J-space component and concept-score code per item, J-lens or logit lens), `scripts/make_lens_codes.py` (step 1, needs the model: codes of every neutral item at 3 middle lens layers, category names always in the vocabulary) and `scripts/run_exp1_lens_geometry.py` (step 2, CPU: Eq. 1 and the prompt-level learners in each representation — full, jspace, jspace_logit, concepts, concepts_logit, PCA and random subspaces matched to the J-space rank and the concept-code size — the D-016 statistic and the order + learner CV per representation and layer, the paired ρ difference to full at the selected layers, and a tasks table for method B). Figure `exp1_lens_geometry`; end-to-end test on the tiny model. Lens fits exist for 2B-Base and 9B-Base.

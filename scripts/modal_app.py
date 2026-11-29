@@ -30,7 +30,9 @@ Files a run writes anywhere else in the tree (e.g. data/items/knowledge_<model>.
 copied to the results volume under _tree/ and restored to their own paths by the pull.
 
 The container has no .git, so the launcher passes the local commit and dirty flag to
-`io.git_state` (ICL_GIT_COMMIT, ICL_GIT_DIRTY). GPU type: NEURO240_GPU (default L4); cores of
+`io.git_state` (ICL_GIT_COMMIT, ICL_GIT_DIRTY). GPU type: NEURO240_GPU (default A10G, the GPU of
+every main-model run so far: keep it for runs that feed the same analysis, D-017); `--large`
+runs on NEURO240_GPU_LARGE (default A100-80GB) for Qwen3.5-9B-Base in float32; cores of
 the CPU container: NEURO240_CPU (default 8); NEURO240_NONPREEMPTIBLE=1 for long CPU jobs.
 """
 
@@ -48,7 +50,10 @@ from modal.types import FileEntryType
 
 REPO = Path(__file__).resolve().parents[1]
 REMOTE_REPO = Path("/repo")
-GPU = os.environ.get("NEURO240_GPU", "L4")
+GPU = os.environ.get("NEURO240_GPU", "A10G")
+# --large: Qwen3.5-9B-Base in float32 is ~36 GB of weights, which needs an 80 GB card and a
+# host big enough to hold the weights while they load (T-051)
+GPU_LARGE = os.environ.get("NEURO240_GPU_LARGE", "A100-80GB")
 GPU_CPUS = 4  # CPU cores reserved next to the GPU
 CPU = int(os.environ.get("NEURO240_CPU", "8"))  # cores for run_cpu (analysis on caches)
 # Long CPU analyses were preempted repeatedly and restarted from scratch; this opts run_cpu
@@ -127,8 +132,15 @@ def execute(argv: list[str], git: dict[str, str], n_threads: int) -> None:
         raise RuntimeError(f"{shlex.join(argv)} exited with code {proc.returncode}")
 
 
-@app.function(image=image, gpu=GPU, cpu=GPU_CPUS, memory=32768, volumes=VOLUMES, timeout=TIMEOUT)
+# 48 GB: an Exp 1 states run on 2B holds ~14 GB of states in memory before writing them (T-027)
+@app.function(image=image, gpu=GPU, cpu=GPU_CPUS, memory=49152, volumes=VOLUMES, timeout=TIMEOUT)
 def run_gpu(argv: list[str], git: dict[str, str]) -> None:
+    execute(argv, git, GPU_CPUS)
+
+
+@app.function(image=image, gpu=GPU_LARGE, cpu=GPU_CPUS, memory=98304, volumes=VOLUMES,
+              timeout=TIMEOUT)
+def run_gpu_large(argv: list[str], git: dict[str, str]) -> None:
     execute(argv, git, GPU_CPUS)
 
 
@@ -202,11 +214,19 @@ def pull_results() -> None:
     print(f"pulled {n} file(s) into {REPO}")
 
 
+def function_name(cpu: bool, large: bool) -> str:
+    if cpu and large:
+        raise SystemExit("--cpu and --large are exclusive")
+    return "run_cpu" if cpu else "run_gpu_large" if large else "run_gpu"
+
+
 @app.local_entrypoint()
-def main(cmd: str, cpu: bool = False, pull: bool = True) -> None:
+def main(cmd: str, cpu: bool = False, large: bool = False, pull: bool = True) -> None:
     argv = parse_cmd(cmd)
-    fn = run_cpu if cpu else run_gpu
-    print(f"running on Modal ({'cpu' if cpu else GPU}): python {shlex.join(argv)}")
+    name = function_name(cpu, large)
+    fn = {"run_cpu": run_cpu, "run_gpu": run_gpu, "run_gpu_large": run_gpu_large}[name]
+    where = "cpu" if cpu else GPU_LARGE if large else GPU
+    print(f"running on Modal ({where}): python {shlex.join(argv)}")
     try:
         fn.remote(argv, git_env())
     finally:
@@ -215,13 +235,13 @@ def main(cmd: str, cpu: bool = False, pull: bool = True) -> None:
 
 
 @app.local_entrypoint()
-def submit(cmd: str, cpu: bool = False) -> None:
+def submit(cmd: str, cpu: bool = False, large: bool = False) -> None:
     """Start `cmd` on the *deployed* app (`modal deploy scripts/modal_app.py`) and return at
     once. The call belongs to the deployed app, so it keeps running when this client exits."""
     argv = parse_cmd(cmd)
-    fn = modal.Function.from_name(app.name, "run_cpu" if cpu else "run_gpu")
-    call = fn.spawn(argv, git_env())
-    print(f"submitted to the deployed app ({'cpu' if cpu else 'gpu'}): python {shlex.join(argv)}")
+    name = function_name(cpu, large)
+    call = modal.Function.from_name(app.name, name).spawn(argv, git_env())
+    print(f"submitted to the deployed app ({name}): python {shlex.join(argv)}")
     print(f"function call {call.object_id}; fetch outputs later with `make remote-pull`")
 
 

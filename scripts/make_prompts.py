@@ -23,8 +23,8 @@ def main() -> None:
     out = io.REPO_ROOT / "data" / "prompts" / f"{cfg.name}.jsonl"
     io.write_jsonl(recs, out)
     print(f"{len(recs)} prompts -> {out} (hash {io.prompt_set_hash(recs)})")
-    keys = ["domain", "condition", "m", "congruent"] if cfg.experiment == "exp2" else [
-        "related", "m", "condition"]
+    keys = {"exp2": ["domain", "condition", "m", "congruent"], "nodemo": ["domain"]}.get(
+        cfg.experiment, ["related", "m", "condition"])
     for k in keys:
         print(f"  {k}: {dict(sorted(Counter(str(r[k]) for r in recs).items()))}")
     if recs:

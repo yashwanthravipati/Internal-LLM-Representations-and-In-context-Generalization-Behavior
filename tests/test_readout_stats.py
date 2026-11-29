@@ -54,6 +54,17 @@ def test_bootstrap_covers_the_planted_effect():
     assert r.ci_low < 0 < r.ci_high
 
 
+def test_windows_are_state_indices_not_lens_layers():
+    """Lens layer l reads state l + 1, so the state window 15-16 is lens layers 14-15."""
+    rows = [{"prompt_id": f"p{c}", "position": "decision", "layer": layer, "domain": "d",
+             "cued_attr": "A", "m": 4, "condition": c, "congruent": False, "correct": True,
+             "rule_readout": float(layer)}
+            for c in ("main", "random_label") for layer in range(13, 18)]
+    prompts = pd.DataFrame({"prompt_id": ["pmain", "prandom_label"], "query_item": ["x", "y"]})
+    p = rs.per_prompt(pd.DataFrame(rows), prompts, "decision", [15, 16])
+    assert np.allclose(p.rule_readout, 14.5)
+
+
 def test_parse_windows():
     assert rs.parse_windows("decision:15-17,query_item:2-2") == {
         "decision": [15, 16, 17], "query_item": [2]}

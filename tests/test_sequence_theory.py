@@ -1,0 +1,65 @@
+"""Sorscher theory with a sequence prior (method B): known-answer tests on simulated data."""
+
+import numpy as np
+import pandas as pd
+from scipy.stats import norm
+
+from icl_geometry.analysis.sequence_theory import (
+    cv_predict,
+    design_matrix,
+    fit_probit,
+    order_features,
+    predict,
+    scores,
+)
+
+SEQS = ["0101", "1010", "0011", "1100", "0110", "1001"]
+
+
+def simulate(seed=0, n_tasks=200, per_task=24, alpha=0.6, gamma_alt=1.5, beta_bar=-0.3):
+    from icl_geometry.analysis.order import pattern, pattern_answer
+
+    rng = np.random.default_rng(seed)
+    rows = []
+    for t in range(n_tasks):
+        snr = rng.uniform(0.5, 2.5)
+        for _ in range(per_task):
+            s = SEQS[rng.integers(6)]
+            lab = rng.choice([" foo", " bar"])
+            rows.append({"a": f"a{t}", "b": "b", "m": 2, "pair": f"p{t % 40}", "snr": snr,
+                         "seq": s, "pattern": pattern(s), "pattern_answer": pattern_answer(s),
+                         "last_correct": float(s[-1] == "1"), "correct_label": lab})
+    df = pd.DataFrame(rows)
+    of = order_features(df)
+    z = alpha * df.snr + gamma_alt * (of.alt_continues - of.alt_breaks) + \
+        beta_bar * (df.correct_label == " bar")
+    df["correct"] = rng.random(len(df)) < norm.cdf(z)
+    return df
+
+
+def test_probit_recovers_planted_parameters():
+    df = simulate()
+    X, off, names = design_matrix(df, "theory + order", [" foo", " bar"])
+    w = dict(zip(names, fit_probit(X, df.correct, off), strict=True))
+    assert abs(w["alpha"] - 0.6) < 0.1
+    assert abs(w["gamma_alt_continues"] - 1.5) < 0.3 and abs(w["gamma_alt_breaks"] + 1.5) < 0.3
+    assert abs(w["beta_bar"] + 0.3) < 0.15 and abs(w["beta_foo"]) < 0.2
+    assert abs(w["gamma_block_continues"]) < 0.25
+
+
+def test_plain_theory_is_phi_of_snr():
+    df = simulate(n_tasks=20)
+    X, off, names = design_matrix(df, "theory", [" foo", " bar"])
+    assert names == [] and X.shape[1] == 0
+    np.testing.assert_allclose(predict(X, np.zeros(0), off), norm.cdf(df.snr))
+
+
+def test_order_model_beats_theory_when_order_matters():
+    df = simulate()
+    labels = [" foo", " bar"]
+    y = df.correct.to_numpy(float)
+    s_theory = scores(y, cv_predict(df, "theory_alpha", labels, df.pair.to_numpy()))
+    s_full = scores(y, cv_predict(df, "theory + order", labels, df.pair.to_numpy()))
+    assert s_full["loglik"] > s_theory["loglik"] + 0.05
+    assert s_full["answer_agreement"] > s_theory["answer_agreement"]
+    assert np.isfinite(s_full["auroc"]) and s_full["brier"] < s_theory["brier"]

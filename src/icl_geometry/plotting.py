@@ -52,6 +52,8 @@ ROLE_COLORS = {
     # models
     "Qwen/Qwen3.5-0.8B": SERIES[5],
     "Qwen/Qwen3.5-2B-Base": SERIES[6],
+    "Qwen/Qwen3.5-9B-Base": SERIES[7],
+    "Qwen/Qwen3.5-2B": SERIES[4],  # instruction-tuned 2B (D-025)
 }
 
 

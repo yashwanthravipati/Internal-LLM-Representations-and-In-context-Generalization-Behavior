@@ -62,6 +62,14 @@ class RunConfig:
         return asdict(self)
 
 
+def rel_path(path: str | Path) -> str:
+    """`path` relative to the repo root when it is inside it, else as given."""
+    try:
+        return str(Path(path).resolve().relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
 def model_short_name(model_id: str) -> str:
     """'Qwen/Qwen3.5-0.8B' -> 'qwen3.5-0.8b' (used in run IDs and cache paths)."""
     return model_id.split("/")[-1].lower()
@@ -260,6 +268,16 @@ class ActivationWriter:
         self.arrays[position][rows] = values.astype(np.float16)
         self.written[rows] = True
 
+    def write_demo_states(self, states: np.ndarray, index: pd.DataFrame,
+                          contexts: pd.DataFrame, state_indices: list[int]) -> None:
+        """Demo-item states stored once per demo context (`behavior.scoring.DemoStates`):
+        demo_items.npy [n_rows, n_saved_states, d], demo_index.parquet (row, context, k, item,
+        label), demo_contexts.parquet (prompt_id, context), demo_states.json (saved states)."""
+        np.save(self.tmp_dir / "demo_items.npy", states.astype(np.float16, copy=False))
+        write_parquet(index, self.tmp_dir / "demo_index.parquet")
+        write_parquet(contexts, self.tmp_dir / "demo_contexts.parquet")
+        (self.tmp_dir / "demo_states.json").write_text(json.dumps(list(map(int, state_indices))))
+
     def close(self) -> Path:
         missing = int((~self.written).sum())
         if missing:
@@ -273,6 +291,17 @@ class ActivationWriter:
         )
         os.replace(self.tmp_dir, self.out_dir)
         return self.out_dir
+
+
+def load_demo_states(cache_dir: str | Path) -> tuple[np.ndarray, pd.DataFrame, pd.DataFrame,
+                                                     list[int]]:
+    """(read-only memmap [n_rows, n_saved_states, d], demo index, prompt -> context table,
+    saved state indices). Axis 1 of the memmap follows the saved state indices, not 0..L."""
+    cache_dir = Path(cache_dir)
+    states = np.load(cache_dir / "demo_items.npy", mmap_mode="r")
+    return (states, pd.read_parquet(cache_dir / "demo_index.parquet"),
+            pd.read_parquet(cache_dir / "demo_contexts.parquet"),
+            json.loads((cache_dir / "demo_states.json").read_text()))
 
 
 def load_activations(cache_dir: str | Path, position: str) -> tuple[np.ndarray, pd.DataFrame]:

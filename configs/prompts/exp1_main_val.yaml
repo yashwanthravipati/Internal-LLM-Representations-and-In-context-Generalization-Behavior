@@ -1,5 +1,8 @@
-# Exp 1 final sweep, val split. Parameters are provisional until the pilot fixes D-010
-# (template, m grid, label sets). All 31 categories -> 465 pairs.
+# Exp 1 main sweep, val split (D-010 as updated 2026-11-28; pending the student's sign-off).
+# m = 2, 4; two label pairs; 32 prompts per task direction (8 demo sets x 2 label sets x
+# 2 label maps), split-half reliability from even vs odd demo sets; demo-label orders balanced
+# so every task sees the same label sequences (T-026). All 31 categories -> 465 pairs. The val
+# run selects layers and fixes the confirmatory analyses (D-023); the test run confirms them.
 name: exp1_main_val
 experiment: exp1
 split: val
@@ -8,10 +11,11 @@ seed: 1
 min_confidence: high
 knowledge: qwen3.5-2b-base   # D-020 filter
 val_frac: 0.4
-m: [1, 2, 4, 8]
-label_sets: [foo_bar]
+m: [2, 4]
+label_sets: [foo_bar, zip_zap]
 label_maps: [0, 1]
-n_demo_sets: 4      # 8 prompts per task direction (D-016: noise ceiling)
+n_demo_sets: 8      # 32 prompts per task direction
 n_orders: 1
 n_queries_per_class: 1
+order_design: balanced
 conditions: [main]

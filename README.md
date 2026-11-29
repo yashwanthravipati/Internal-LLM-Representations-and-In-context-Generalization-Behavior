@@ -10,7 +10,7 @@ Final project for **Neuro 240 / Phys 240: Biological and Artificial Intelligence
 
 ## Status
 
-Experimental infrastructure built and smoke-tested end to end; no experiments have been run yet. How to run everything: [`docs/RUNBOOK.md`](docs/RUNBOOK.md). See [`tickets/BOARD.md`](tickets/BOARD.md).
+Preliminary results on the validation split for Exp 1, the Exp 2 representational test (H2) and the J-lens readout (H4), on Qwen3.5-2B-Base; no test-split (confirmatory) runs yet. Current results and next steps: [`PROGRESS.md`](PROGRESS.md). How to run everything: [`docs/RUNBOOK.md`](docs/RUNBOOK.md) (model stages run on Modal, §0b). Tickets: [`tickets/BOARD.md`](tickets/BOARD.md).
 
 ## Repo guide
 

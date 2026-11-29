@@ -1,14 +1,14 @@
 ---
 id: T-016
 title: Pilot behavioral sweep & difficulty tuning
-status: review
+status: done
 phase: 1
 priority: P0
 depends_on: [T-013, T-015]
 owner: claude
 estimate: M
 tags: [behavior, pilot, milestone]
-updated: 2026-11-10
+updated: 2026-11-29
 ---
 
 # T-016 — Pilot behavioral sweep & difficulty tuning
@@ -51,3 +51,4 @@ Geometry can only predict behavior if behavior **varies**. If every task is at c
   - **Problem for Exp 1 (the MVP):** with 4 prompts per task, the task-level error carries almost no reliable signal. Split-half reliability of the soft error is 0.06 (arrow) and 0.03 (io), i.e. a noise ceiling of ρ ≈ 0.24 and 0.18; for the 0/1 error it is ≤ 0. At m = 2 and m = 4 the variance of task means (0.007–0.008) equals what prompt noise alone predicts (0.008). The calibrated soft error is better: reliability 0.24 / 0.21 (ceiling ≈ 0.48). On 0.8B the uncalibrated figure was 0.29. The main sets have 8 prompts per task, which only projects to about 0.11 (uncalibrated).
   - Not done: D-010 (template, m grid, label sets, prompts per task) is the student's decision; `docs/COMPUTE.md` sweep estimate updated. Status → `review`.
 - 2026-11-10 (claude): Follow-up runs settle most of D-010's questions (see D-010, now `proposed` with a recommendation): 16 prompts per task raise the Exp 1 noise ceiling from 0.24 to 0.67, and m = 2 and 4 are where Exp 1 has range. Status stays `review` until the student confirms D-010.
+- 2026-11-29 (claude): The student accepted D-010 (with its 2026-11-28 update: balanced demo orders, 32 prompts per task, two label pairs for Exp 1) and, with it, D-003 (main model Qwen3.5-2B-Base). All criteria met; status → done.

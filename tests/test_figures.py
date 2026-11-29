@@ -101,6 +101,72 @@ def runs(tmp_path_factory):
         "null_95pct_within_task": 0.03}))
     out["prompt"] = d
 
+    d = _run(root, "order")
+    cells = [("alternating", "continues"), ("alternating", "breaks"), ("blocked", "continues"),
+             ("blocked", "breaks"), ("other", "none")]
+    pd.DataFrame([{"m": m, "pattern": p, "pattern_answer": a, "accuracy": rng.uniform(0.3, 1),
+                   "n": 50, "ci_low": 0.2, "ci_high": 1.0}
+                  for m in (2, 4) for p, a in cells]).to_csv(d / "order_effects.csv",
+                                                              index=False)
+    pd.DataFrame([{"m": m, "pattern_answer": "all", "llm_accuracy": 0.6,
+                   "prototype_accuracy": 0.95, "theory_accuracy": 0.9, "n": 100}
+                  for m in (2, 4)]).to_csv(d / "gap.csv", index=False)
+    pd.DataFrame([{"measure": k, "rho": 0.3, "ci_low": 0.2, "ci_high": 0.4, "null_95pct": 0.05,
+                   "rho_ceiling": 0.7} for k in ("raw", "order-adjusted")]
+                 ).to_csv(d / "theory_link.csv", index=False)
+    out["order"] = d
+
+    learners = ["prototype", "exemplar", "gcm_1"]
+    d = _run(root, "incontext")
+    pd.DataFrame([{"state": s, "depth": 100 * s / (N_STATES - 1),
+                   "r2_geometry": rng.uniform(0, 0.1), "r2_order_geometry": rng.uniform(0.5, 0.7),
+                   **{f"rho_within_m_{c}": rng.uniform(0, 0.3) for c in learners}}
+                  for s in range(0, N_STATES, 4)]).to_csv(d / "layer_profile.csv", index=False)
+    (d / "summary.json").write_text(json.dumps({"learners": learners, "r2_order": 0.58,
+                                                "r2_base": 0.23}))
+    out["incontext"] = d
+
+    d = _run(root, "align")
+    pd.DataFrame([{"position": p, "state": s, "depth": 100 * s / (N_STATES - 1), "stratum": st,
+                   "n": 50, "decoder_accuracy": rng.uniform(0.4, 1), "llm_accuracy": 0.6}
+                  for p in ("query_item", "decision") for s in range(0, N_STATES, 4)
+                  for st in ("all", "m=2 breaks", "m=2 continues")]
+                 ).to_csv(d / "profile.csv", index=False)
+    out["align"] = d
+
+    d = _run(root, "ctxgeom")
+    pd.DataFrame([{"condition": c, "attribute": a, "state": s, "depth": 100 * s / (N_STATES - 1),
+                   "signal_diff": rng.normal(), "signal_diff_ci_low": -1, "signal_diff_ci_high": 1,
+                   "loo_accuracy_context": rng.uniform(0.5, 1), "loo_accuracy_nodemo": 0.7}
+                  for c in ("main", "random_label") for a in ("cued", "uncued")
+                  for s in range(0, N_STATES, 4)]).to_csv(d / "profile.csv", index=False)
+    out["ctxgeom"] = d
+
+    d = _run(root, "labels")
+    pd.DataFrame([{"m": m, "pattern_answer": pa, "layer": l_, "state": l_ + 1,
+                   "mean_margin": rng.normal()}
+                  for m in (2, 4) for pa in ("continues", "breaks", "none")
+                  for l_ in range(0, N_STATES - 2, 3)]).to_csv(d / "profile.csv", index=False)
+    (d / "summary.json").write_text(json.dumps({"n_layers": N_STATES - 1, "lens": "J-lens"}))
+    out["labels"] = d
+
+    d = _run(root, "seqtheory")
+    pd.DataFrame([{"m": m, "pattern_answer": pa, "n": 40, "observed_error": rng.uniform(0, 0.7),
+                   **{f"predicted_error_{k}": rng.uniform(0, 0.7)
+                      for k in ("theory", "theory_alpha", "order", "theory + order")}}
+                  for m in (2, 4) for pa in ("breaks", "continues", "none")]
+                 ).to_csv(d / "calibration.csv", index=False)
+    out["seqtheory"] = d
+
+    d = _run(root, "lensgeom")
+    reps = ["full", "jspace", "jspace_logit", "concepts", "concepts_logit", "pca_30",
+            "random_30_0"]
+    pd.DataFrame([{"representation": r, "layer": l_, "dim": 30,
+                   "rho_within_m": rng.uniform(0, 0.4), "r2_order_geometry": rng.uniform(0.5, 0.7)}
+                  for r in reps for l_ in (8, 11, 13)]).to_csv(d / "comparison.csv", index=False)
+    (d / "summary.json").write_text(json.dumps({"noise_ceiling": {"rho_ceiling": 0.7}}))
+    out["lensgeom"] = d
+
     d = _run(root, "h3")
     pd.DataFrame([{"predictors": p, "metric": "auroc", "value": 0.6, "ci_low": 0.5,
                    "ci_high": 0.7, "n_fit": 10, "n_eval": 10}
@@ -136,7 +202,10 @@ def runs(tmp_path_factory):
 
 RUN_KEYS = {"exp1_rho_by_layer": ["exp1"], "exp1_scatter": ["exp1"],
             "exp1_learning_curves": ["exp1"], "theory_vs_prototype_synthetic": ["t022"],
-            "exp1_prompt_level": ["prompt"],
+            "exp1_prompt_level": ["prompt"], "exp1_order": ["order"],
+            "exp1_incontext": ["incontext"], "readout_alignment": ["align"],
+            "context_geometry": ["ctxgeom"], "exp1_label_readout": ["labels"],
+            "exp1_sequence_theory": ["seqtheory"], "exp1_lens_geometry": ["lensgeom"],
             "theory_vs_prototype_neutral": ["t023"], "h2_profile": ["h2"],
             "h2_by_cue": ["h2"],
             "h3_auroc": ["h3"], "h4_readout": ["jlens", "logit"], "h5_auroc": ["h5"]}

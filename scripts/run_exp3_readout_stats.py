@@ -30,6 +30,7 @@ from sklearn.metrics import roc_auc_score
 
 from icl_geometry import io
 from icl_geometry.analysis.prediction import _group_bootstrap
+from icl_geometry.lens.jlens_wrapper import state_index
 
 CELL = ["domain", "cued_attr", "m"]
 
@@ -44,8 +45,11 @@ def parse_windows(spec: str) -> dict[str, list[int]]:
 
 
 def per_prompt(readout: pd.DataFrame, prompts: pd.DataFrame, position: str,
-               layers: list[int]) -> pd.DataFrame:
-    d = readout[(readout.position == position) & readout.layer.isin(layers)]
+               states: list[int]) -> pd.DataFrame:
+    """Per-prompt readout averaged over a window of *state* indices. `readout.layer` holds lens
+    layers; lens layer l reads state l + 1 (`state_index`). Before 2026-11-28 the window was
+    compared with lens layers directly, one state too deep."""
+    d = readout[(readout.position == position) & readout.layer.map(state_index).isin(states)]
     p = (d.groupby(["prompt_id", *CELL, "condition", "congruent", "correct"]).rule_readout
          .mean().reset_index())
     p["congruent"] = p.congruent.astype(bool)

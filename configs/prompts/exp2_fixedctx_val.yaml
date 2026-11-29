@@ -1,0 +1,18 @@
+# Fixed-context Exp 2 set (T-027): as exp2_main_val, but every val item of each cell not used
+# as a demo is a query of the context, for main and random-label demos. m = 8 would leave too
+# few items per cell on val. Exploratory, val only.
+name: exp2_fixedctx_val
+experiment: exp2
+split: val
+template: arrow
+seed: 3
+min_confidence: high
+knowledge: qwen3.5-2b-base   # D-020 filter
+val_frac: 0.4
+m: [2, 4]
+label_sets: [foo_bar]
+label_maps: [0, 1]
+n_demo_sets: 2
+n_orders: 1
+n_queries_per_cell: -1      # every remaining item
+conditions: [main, random_label]
