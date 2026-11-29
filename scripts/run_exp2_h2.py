@@ -122,6 +122,9 @@ def main() -> None:
                                                  if position == "query_item" else None),
                               null=args.null)
                 print(f"{position} window: {time.time() - t0:.0f} s", flush=True)
+                if n_perm and (w.n_unpaired > 0).any():
+                    print(f"WARNING: {int(w.n_unpaired.iloc[0])} main/random-label prompts "
+                          "have no twin and keep their label in every permutation", flush=True)
                 w.insert(0, "layers", f"{windows[position][0]}-{windows[position][-1]}")
                 w.insert(0, "position", position)
                 wstats.append(w)

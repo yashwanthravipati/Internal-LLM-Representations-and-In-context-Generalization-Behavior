@@ -1,0 +1,38 @@
+# D-023: the choices frozen on val before any test run (RUNBOOK §4b, "Freeze"; second review).
+#
+# At the freeze: fill in every null from the val runs, set `frozen: true`, commit, and only then
+# launch the test runs. run_confirmatory.py reads this file from the git commit that the test
+# runs and their analyses recorded (not from the working tree), checks every input against it,
+# and refuses a mismatch, so the choices cannot move after the test data exist. Only one P6
+# method is named here, so running both on test and keeping the better one is refused too.
+frozen: false
+model: Qwen/Qwen3.5-2B-Base
+knowledge: qwen3.5-2b-base          # D-020 filter the prompt sets and manifolds use
+val_runs:
+  exp1: null                        # results/<exp1 main val run> (behavior)
+  exp2: null                        # results/<exp2 main val run> (behavior)
+
+p1:                                 # run_exp1_analysis.py --select-split val --eval-split test
+  layer: null                       # state selected on val (highest within-m rho)
+  error: soft_error                 # D-016
+  calib_error: error
+  geometry_items: all
+  min_perm: 1000
+p2:                                 # run_exp1_p2.py on the test behavior
+  m: 2
+  min_perm: 10000
+  min_boot: 2000
+h2:                                 # P3, P4: run_exp2_h2.py on the test run
+  windows: {query_item: "5-14", decision: "15-19"}   # D-021
+  delta: null                       # 0.25 x the val decision-window ΔSNR_cued (T-036 rerun)
+  perm_null: twin                   # the P3 permutation null (review B1)
+  min_perm: 2000
+p5:                                 # run_exp2_h3.py --val-run <val_runs.exp2> --test-run <test>
+  min_boot: 2000
+p6:
+  method: null                      # B (sequence theory: theory + order vs order) or A (lens
+                                    # geometry vs full states)
+  representation: null              # B: full, or a lens representation (A + B); A: e.g. jspace
+  layer: null                       # B: the theory layer; A: the representation's layer
+  select_from: null                 # A only: results/<val lens-geometry run>
+  min_boot: 2000

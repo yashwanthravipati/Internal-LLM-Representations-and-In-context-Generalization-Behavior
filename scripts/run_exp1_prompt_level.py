@@ -90,6 +90,7 @@ def main() -> None:
     y = args.outcome
     fixed = args.layer
     if args.layer_from:
+        io.require_val_source(args.layer_from, args.model, "--layer-from")
         fixed = int(json.loads((io.REPO_ROOT / args.layer_from / "summary.json").read_text())[
             "selected_layer"])
 

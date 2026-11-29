@@ -58,7 +58,15 @@ class Lens:
 
     @classmethod
     def load(cls, model_id: str, path: str | None = None) -> Lens:
-        path = path or hf_hub_download(LENS_REPO, LENS_FILES[model_id])
+        if path is None:
+            from transformers.utils.hub import extract_commit_hash
+
+            from icl_geometry.models.loading import LOADED_REVISIONS
+
+            path = hf_hub_download(LENS_REPO, LENS_FILES[model_id])
+            # the lens file's commit, recorded in run metadata like the model's
+            LOADED_REVISIONS[f"{LENS_REPO}/{LENS_FILES[model_id]}"] = extract_commit_hash(
+                path, None)
         ckpt = torch.load(path, map_location="cpu", weights_only=True)
         return cls(model_id, {int(k): v.float() for k, v in ckpt["J"].items()},
                    int(ckpt["n_prompts"]))

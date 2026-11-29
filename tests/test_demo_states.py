@@ -4,6 +4,8 @@ The model tests use the `tiny` fixture (conftest.py), so they check positions an
 exactly without downloading Qwen weights.
 """
 
+import json
+
 import numpy as np
 import pytest
 import torch
@@ -153,7 +155,8 @@ def test_streaming_states_to_the_cache_matches_memory(tiny, tmp_path):
                             ["query_item", "decision"], tiny.n_layers + 1, tiny.d_model)
     over = {}
     df_s, st_s = score_records(tiny, recs, batch_size=3, calibrate=False, positions=pos,
-                               demo_state_idx=[0, 3], allocate=w.allocate, overflow=over)
+                               demo_state_idx=[0, 3], allocate=w.allocate, overflow=over,
+                               on_write=w.mark)
     d = st_s["demo_items"]
     w.write_demo_states(d.states, d.index, d.contexts, d.state_indices)
     out = w.close()
@@ -172,11 +175,78 @@ def test_writer_with_demo_items_only(tiny, tmp_path):
     w = io.ActivationWriter(tmp_path / "c", [r["prompt_id"] for r in recs], [],
                             tiny.n_layers + 1, tiny.d_model)
     _, st = score_records(tiny, recs, batch_size=4, calibrate=False, positions=("demo_items",),
-                          allocate=w.allocate)
+                          allocate=w.allocate, on_write=w.mark)
     d = st["demo_items"]
     w.write_demo_states(None, d.index, d.contexts, d.state_indices)
     states, _, _, _ = io.load_demo_states(w.close())
     assert states.shape[0] == len(d.index)
+
+
+def test_streamed_cache_with_a_skipped_batch_is_refused(tiny, tmp_path):
+    """Second review: rows count as written per batch, so a forward pass that skipped a batch
+    cannot finalize a cache with zero rows in it."""
+    recs = exp1_records()
+    w = io.ActivationWriter(tmp_path / "c", [r["prompt_id"] for r in recs], ["decision"],
+                            tiny.n_layers + 1, tiny.d_model)
+    calls = []
+
+    def mark_some(position, rows):
+        calls.append(rows)
+        if len(calls) > 1:  # pretend later batches were never stored
+            return
+        w.mark(position, rows)
+
+    score_records(tiny, recs, batch_size=4, calibrate=False, positions=("decision",),
+                  allocate=w.allocate, on_write=mark_some)
+    with pytest.raises(RuntimeError, match="never written"):
+        w.close()
+
+
+def test_float32_cache_and_overflow_counting(tiny, tmp_path, monkeypatch):
+    """cache_dtype float32 stores float32 (no overflow possible); with float16, states beyond
+    the float16 range are counted per position (here with a lowered threshold)."""
+    from icl_geometry.behavior import scoring
+
+    recs = exp1_records()[:6]
+    w = io.ActivationWriter(tmp_path / "c32", [r["prompt_id"] for r in recs], ["decision"],
+                            tiny.n_layers + 1, tiny.d_model, dtype="float32")
+    over = {}
+    score_records(tiny, recs, batch_size=3, calibrate=False, positions=("decision",),
+                  allocate=w.allocate, overflow=over, on_write=w.mark)
+    acts, _ = io.load_activations(w.close(), "decision")
+    assert acts.dtype == np.float32 and over == {}
+    monkeypatch.setattr(scoring, "FP16_MAX", 0.0)  # every nonzero value "overflows"
+    over16 = {}
+    score_records(tiny, recs, batch_size=3, calibrate=False, positions=("decision",),
+                  overflow=over16)
+    assert over16.get("decision", 0) > 0
+
+
+def test_cache_reuse_is_refused_on_any_mismatch(tmp_path):
+    """Second review 1c and the cache key: format, model revision, dtypes, demo states and
+    float16 overflow are all checked before an existing cache is reused."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "run_behavior", io.REPO_ROOT / "scripts" / "run_behavior.py")
+    rb_ = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rb_)
+    w = io.ActivationWriter(tmp_path / "c", ["p0", "p1"], ["decision"], 3, 4)
+    w.write([0, 1], "decision", np.zeros((2, 3, 4)))
+    expect = {"model": "m", "model_revision": "abc", "dtype": "float32",
+              "cache_dtype": "float16"}
+    w.write_meta(expect | {"fp16_overflow": {}})
+    out = w.close()
+    assert rb_.cache_problems(out, ("decision",), None, 3, expect) == []
+    bad = rb_.cache_problems(out, ("decision",), None, 3, expect | {"model_revision": "def"})
+    assert any("model_revision" in b for b in bad)
+    assert any("missing query_item" in b
+               for b in rb_.cache_problems(out, ("query_item",), None, 3, expect))
+    meta = json.loads((out / "meta.json").read_text())
+    (out / "meta.json").write_text(json.dumps(meta | {"fp16_overflow": {"decision": 2}}))
+    assert any("overflow" in b for b in rb_.cache_problems(out, ("decision",), None, 3, expect))
+    (out / "meta.json").unlink()  # a pre-format-2 cache
+    assert rb_.cache_problems(out, ("decision",), None, 3, expect)
 
 
 def test_deduplicated_calibration_and_sliced_logits_match_a_direct_pass(tiny):
@@ -283,7 +353,12 @@ def test_compare_behavior():
     assert cb.failures(out, 1e-4)  # over tolerance
     # review D: NaN must fail (pandas max would skip it), and so must a partial overlap
     b_nan = b.assign(margin=[np.nan, 0.2])
-    assert any("NaN" in f for f in cb.failures(cb.compare(a, b_nan), 0.01))
+    assert any("non-finite" in f for f in cb.failures(cb.compare(a, b_nan), 0.01))
+    # second review 1b: +-inf in the same row of both runs, and a column only one run has
+    a_inf, b_inf = a.assign(margin=[1.0, np.inf, 0.2]), b.assign(margin=[np.inf, 0.2])
+    assert any("non-finite" in f for f in cb.failures(cb.compare(a_inf, b_inf), 0.01))
+    assert any("only one run" in f
+               for f in cb.failures(cb.compare(a.assign(cf_margin=0.1), b), 0.01))
     b_short = pd.DataFrame({"prompt_id": ["p2", "p9"], "margin": [-0.5, 0.1],
                             "correct": [False, True]})
     assert any("shared" in f for f in cb.failures(cb.compare(a, b_short), 0.01))

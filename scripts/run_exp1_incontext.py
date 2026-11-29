@@ -106,6 +106,7 @@ def main() -> None:
         states.append(kept[-1])
     fixed_state = args.state
     if args.state_from:
+        io.require_val_source(args.state_from, cfg.model, "--state-from")
         prev = json.loads((io.REPO_ROOT / args.state_from / "summary.json").read_text())
         fixed_state = int(prev["selected_state"])
     if fixed_state is not None:

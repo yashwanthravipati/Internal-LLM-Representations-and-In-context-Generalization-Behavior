@@ -43,6 +43,7 @@ from collections.abc import Callable
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed, effective_n_jobs
+from scipy.stats import t as student_t
 from sklearn.metrics import roc_auc_score
 
 from icl_geometry.analysis.exp2 import attr_values, shift_feature_from
@@ -334,6 +335,10 @@ def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_per
                                 else np.nan),
                      "null": null if n_perm else "none",
                      "n_twins": 0 if pairs is None else len(pairs),
+                     # main / random-label rows outside any twin pair keep their label in
+                     # every permutation; the confirmatory runner requires 0 (second review)
+                     "n_unpaired": (0 if pairs is None
+                                    else int(len(meta) - 2 * len(pairs))),
                      "n_boot": len(b), "n_perm": len(n), "n_jack": len(j),
                      "n_layers": len(Xs)})
     return pd.DataFrame(rows)
@@ -343,9 +348,10 @@ def h2_jackknife(Xs: list[np.ndarray], meta: pd.DataFrame,
                  group_cols=("domain", "cued_attr", "m"), n_blocks: int | None = 20,
                  seed: int = 0) -> pd.DataFrame:
     """`h2_delta_snr_cued` and `h2_selectivity` averaged over the layers in Xs (one array per
-    layer, rows aligned with meta), with 95% jackknife CIs over query items: leave one item out,
-    or one of `n_blocks` random blocks of items (grouped jackknife; the same SE formula with
-    the number of blocks as n)."""
+    layer, rows aligned with meta), with 95% jackknife CIs over query items: leave one item out
+    (estimate +/- 1.96 SE, as D-027), or one of `n_blocks` random blocks of items (grouped
+    jackknife: the same SE formula with the number of blocks G as n, and a t(G - 1) quantile,
+    about 6% wider than 1.96 at G = 20)."""
     meta = meta.reset_index(drop=True)
     keep = meta.condition.isin(["main", "random_label"]).to_numpy()
     meta = meta[keep].reset_index(drop=True)
@@ -361,11 +367,13 @@ def h2_jackknife(Xs: list[np.ndarray], meta: pd.DataFrame,
     blocks = np.array([block_of[i] for i in items])
     jacks = [_claims_over_layers(Xr, meta, np.flatnonzero(blocks != b), None, group_cols)
              for b in np.unique(blocks)]
+    grouped = len(jacks) < len(uniq)
+    q = float(student_t.ppf(0.975, len(jacks) - 1)) if grouped else 1.959964
     rows = []
     for k in ("h2_delta_snr_cued", "h2_selectivity"):
         se = jackknife_se(np.array([j[k] for j in jacks]))
-        rows.append({"claim": k, "estimate": point[k], "ci_low": point[k] - 1.959964 * se,
-                     "ci_high": point[k] + 1.959964 * se, "n": len(meta)})
+        rows.append({"claim": k, "estimate": point[k], "ci_low": point[k] - q * se,
+                     "ci_high": point[k] + q * se, "n": len(meta)})
     return pd.DataFrame(rows)
 
 
@@ -443,7 +451,7 @@ def neutral_variants(df: pd.DataFrame, neutral, row_of, state: int) -> dict[str,
 def robustness_table(df: pd.DataFrame, X_h2, X_h3: np.ndarray,
                      Xn_h3: np.ndarray, fit_mask: np.ndarray, eval_mask: np.ndarray,
                      neutral_alts: dict[str, np.ndarray] | None = None,
-                     transforms: dict[str, Callable] | None = None,
+                     transforms: Callable[[np.ndarray], dict[str, Callable]] | None = None,
                      variation_cols=VARIATION_COLUMNS, n_boot: int = 200, seed: int = 0,
                      min_n: int = 16, X_dec=None, n_blocks: int | None = 20) -> pd.DataFrame:
     """Long table: one row per (claim, variation, level) with estimate, CI, n and cell.
@@ -455,11 +463,17 @@ def robustness_table(df: pd.DataFrame, X_h2, X_h3: np.ndarray,
     rows (val); claims are evaluated on `eval_mask` rows (test). Prompt-subset variations
     restrict evaluation rows only; analysis variations (neutral_alts, transforms) recompute the
     inputs and refit the axes.
+
+    `transforms(X_ref) -> {name: f}` fits the D-012 alternatives on reference rows (val
+    main-condition rows) of one layer, e.g. `transform_variants`. Each layer gets its own fit
+    (second review: one fit at the H3 layer was applied to every H2 layer); the neutral reps at
+    the H3 layer use the H3 layer's fit, so in-context and neutral reps stay in one space.
     """
     df = df.reset_index(drop=True)
     fit_mask, eval_mask = np.asarray(fit_mask, bool), np.asarray(eval_mask, bool)
     X_h2 = X_h2 if isinstance(X_h2, list) else [X_h2]
     X_dec = None if X_dec is None else (X_dec if isinstance(X_dec, list) else [X_dec])
+    ref = fit_mask & (df.condition == "main").to_numpy()
 
     def evaluate(mask, Xq, Xd, Xb, Xn):
         score = shift_feature_from(df, Xb, Xn, fit_mask)
@@ -471,8 +485,8 @@ def robustness_table(df: pd.DataFrame, X_h2, X_h3: np.ndarray,
         parts.append(h3_bootstrap(sub, score[mask], n_boot, seed))
         return pd.concat(parts, ignore_index=True)
 
-    def each(f, Xs):
-        return None if Xs is None else [f(X) for X in Xs]
+    def each(name, Xs):  # transform `name` fitted on each layer's own reference rows
+        return None if Xs is None else [transforms(X[ref])[name](X) for X in Xs]
 
     frames = []
     full = evaluate(eval_mask, X_h2, X_dec, X_h3, Xn_h3).assign(variation="all", level="all")
@@ -489,9 +503,10 @@ def robustness_table(df: pd.DataFrame, X_h2, X_h3: np.ndarray,
         sub = df[eval_mask].reset_index(drop=True)
         frames.append(h3_bootstrap(sub, score[eval_mask], n_boot, seed)
                       .assign(variation="neutral", level=name))
-    for name, f in (transforms or {}).items():
-        frames.append(evaluate(eval_mask, each(f, X_h2), each(f, X_dec), f(X_h3), f(Xn_h3))
-                      .assign(variation="transform", level=name))
+    h3_fits = transforms(X_h3[ref]) if transforms is not None else {}
+    for name, f in h3_fits.items():
+        frames.append(evaluate(eval_mask, each(name, X_h2), each(name, X_dec), f(X_h3),
+                               f(Xn_h3)).assign(variation="transform", level=name))
     out = pd.concat(frames, ignore_index=True)
 
     ref = {}

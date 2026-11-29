@@ -38,3 +38,4 @@ Promoted from a stretch goal by D-026: every result so far is correlational ("de
 ## Work log
 - 2026-11-29 (claude): Patching implemented and tested; no runs (the student said to wait).
 - 2026-11-29 (claude): Review C1/C2 (D-028): every margin, the source's included, is scored on the target's labels (for other-cue sources the source's own correct label is the target's wrong one); the other-cue source is now the new `swapped_cue` twin (same demos in the same order, relabelled by the other attribute), added to `exp2_fixedctx_val` (4,416 prompts). Tests updated. No runs.
+- 2026-11-29 (claude): Second review: noted for the write-up that the swapped-cue source's demo-label sequence always differs from the target's (so does the shuffled twin's); items and demo order are matched, the label sequence is not (D-028, `analysis/causal.py`).

@@ -50,14 +50,14 @@ Everything below is Qwen3.5-2B-Base, float32, **validation split only**, and **e
 
 ## Next steps: the run plan (D-022 to D-028; nothing runs without the student's go)
 
-Signed off on 2026-11-29: D-010, D-021, D-023 (six primary tests, Holm), D-003, D-024 to D-028. On 2026-11-29 a pre-run code review (`docs/REVIEW_2026-11-29_pre-run.md`) found design and statistics problems; all are fixed in D-028 (crossed order design with 48 prompts per task, no val items in test, twin and category-relabelling nulls, guarded confirmatory runner, P6-B against order alone, clustered logistic model, patching and robustness fixes, streaming caches). Code for every step is tested end to end on a tiny model (`tests/test_pipeline_exp1.py`; 211 tests pass). The full command sequence is `docs/RUNBOOK.md` §4b–§4c.
+Signed off on 2026-11-29: D-010, D-021, D-023 (six primary tests, Holm), D-003, D-024 to D-028. On 2026-11-29 a pre-run code review (`docs/REVIEW_2026-11-29_pre-run.md`) found design and statistics problems; all are fixed in D-028 (crossed order design with 48 prompts per task, no val items in test, twin and category-relabelling nulls, guarded confirmatory runner, P6-B against order alone, clustered logistic model, patching and robustness fixes, streaming caches). Code for every step is tested end to end on a tiny model (`tests/test_pipeline_exp1.py`); a second review the same day found gaps in the confirmatory guards, fixed by a frozen-choices file (D-028). The full command sequence is `docs/RUNBOOK.md` §4b–§4c.
 
 0. **Item check (T-017):** an agent reviews every item; you look at the flags. Before any main run. Then commit (test runs must record `dirty: false`).
 1. **GPU preflight in the new Modal workspace `yravipati`** (under $1): neutral cache; 2,000 midterm Exp 1 prompts must reproduce the midterm run (now also writing streamed states); the Exp 2 val run against the midterm; the main val config on 64 prompts.
 2. **2B val runs** (~1 h of A10G, ~$1–2): Exp 1 main val (83,616 prompts, with states, ~30 GB), fixed-context Exp 1 and Exp 2, no-demo, lens codes, the two patching designs.
 3. **Val analyses** (CPU): Exp 1 statistic and layer, prompt level, P2, order effects, in-context learners, decoder vs model, context geometry, J-lens label readout, methods A and B, THINGS geometry, logistic model; the H2 rerun (T-036) as a submitted job, which times one evaluation and gives δ.
 4. **Comparison models:** instruction-tuned 2B (~$1); 9B-Base (time 500 prompts on H100 and A100, then ~$3–8).
-5. **Freeze D-023:** the layers and states, δ, the P6 method; commit.
+5. **Freeze D-023:** the layers and states, δ, the one P6 method, written into `configs/confirmatory.yaml` (`frozen: true`) and D-023; commit. The confirmatory runner checks every test input against that file as of the test runs' commit.
 6. **Test split, once:** Exp 1 and Exp 2 on 2B-Base, P1–P6 with every choice from val, `run_confirmatory.py` (it refuses non-frozen inputs), then the secondary analyses with val-fixed layers and the io-template check (T-101).
 
 ## Decisions waiting on you

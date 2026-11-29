@@ -77,10 +77,16 @@ def design_matrix(df: pd.DataFrame, model: str, labels: list[str]) -> tuple[np.n
     return X, offset, names
 
 
+GRAD_TOL = 1e-6  # convergence: largest |gradient| of the summed NLL, per prompt
+
+
 def fit_probit(X: np.ndarray, y: np.ndarray, offset: np.ndarray | None = None,
                ridge: float = 1e-6, return_success: bool = False):
     """Maximum-likelihood probit coefficients for P(y = 1) = Phi(X w + offset); with
-    `return_success`, (w, whether the optimizer reported convergence)."""
+    `return_success`, (w, converged). Converged means the largest |gradient| of the summed
+    negative log-likelihood is below GRAD_TOL per prompt. BFGS's own `success` flag is not
+    used: it reports failure ("precision loss") at fits that have converged, as on 2 of 30
+    midterm refits with tiny gradients (second review)."""
     y = np.asarray(y, dtype=float)
     off = np.zeros(len(y)) if offset is None else offset
     if X.shape[1] == 0:
@@ -97,7 +103,11 @@ def fit_probit(X: np.ndarray, y: np.ndarray, offset: np.ndarray | None = None,
         return -X.T @ (s * lam) + 2 * ridge * w
 
     res = minimize(nll, np.zeros(X.shape[1]), jac=grad, method="BFGS")
-    return (res.x, bool(res.success)) if return_success else res.x
+    if not return_success:
+        return res.x
+    g = grad(res.x)
+    ok = bool(np.all(np.isfinite(res.x)) and np.max(np.abs(g)) <= GRAD_TOL * max(len(y), 1))
+    return res.x, ok
 
 
 def predict(X: np.ndarray, w: np.ndarray, offset: np.ndarray) -> np.ndarray:
@@ -106,13 +116,16 @@ def predict(X: np.ndarray, w: np.ndarray, offset: np.ndarray) -> np.ndarray:
 
 
 def cv_predict(df: pd.DataFrame, model: str, labels: list[str], groups: np.ndarray,
-               n_folds: int = 5) -> np.ndarray:
-    """Out-of-fold P(correct); folds keep groups (category pairs) together."""
+               n_folds: int = 5, converged: list[bool] | None = None) -> np.ndarray:
+    """Out-of-fold P(correct); folds keep groups (category pairs) together. Each fold fit's
+    convergence is appended to `converged` if given."""
     X, off, _ = design_matrix(df, model, labels)
     y = df.correct.to_numpy(float)
     out = np.full(len(df), np.nan)
     for tr, te in GroupKFold(n_splits=n_folds).split(X, y, groups):
-        w = fit_probit(X[tr], y[tr], off[tr])
+        w, ok = fit_probit(X[tr], y[tr], off[tr], return_success=True)
+        if converged is not None:
+            converged.append(ok)
         out[te] = predict(X[te], w, off[te])
     return out
 

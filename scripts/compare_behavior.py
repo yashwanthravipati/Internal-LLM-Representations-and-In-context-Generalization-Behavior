@@ -8,7 +8,8 @@ the answers (correct or not) agree. Exits with status 1 (review D) if
 
 * the runs share no prompt, or the shared prompts do not cover the smaller run (unless
   --allow-partial),
-* any compared value is NaN in either run, or
+* one run has a score column the other lacks (e.g. one was run without calibration),
+* any compared value is non-finite (NaN or +-inf) in either run, or
 * any largest difference exceeds --tol (default 0.01 for the log-odds margins; label masses
   are probabilities and use --tol / 10).
 
@@ -34,12 +35,15 @@ def compare(a: pd.DataFrame, b: pd.DataFrame) -> dict:
            "covers_smaller_run": len(j) == min(len(a), len(b)) and len(j) > 0,
            "answer_agreement": float((j.correct_a == j.correct_b).mean()) if len(j) else np.nan,
            "columns": {}}
+    out["unmatched_columns"] = sorted(c for c in COLUMNS if (c in a) != (c in b))
     for c in COLUMNS:
         if f"{c}_a" not in j or f"{c}_b" not in j:
             continue
         va, vb = j[f"{c}_a"].to_numpy(float), j[f"{c}_b"].to_numpy(float)
-        d = np.abs(va - vb)
-        out["columns"][c] = {"n_nan": int(np.isnan(va).sum() + np.isnan(vb).sum()),
+        with np.errstate(invalid="ignore"):  # inf - inf; counted as non-finite below
+            d = np.abs(va - vb)
+        out["columns"][c] = {"n_nonfinite": int((~np.isfinite(va)).sum()
+                                                + (~np.isfinite(vb)).sum()),
                              "max_abs_diff": float(np.max(d)) if len(d) else np.nan,
                              "mean_abs_diff": float(np.mean(d)) if len(d) else np.nan}
     return out
@@ -53,11 +57,13 @@ def failures(out: dict, tol: float, allow_partial: bool = False) -> list[str]:
         bad.append(f"only {out['shared_prompts']} shared prompts of {min(out['n_a'], out['n_b'])}")
     if "margin" not in out["columns"]:
         bad.append("no margin column")
+    if out["unmatched_columns"]:
+        bad.append(f"only one run has {out['unmatched_columns']}")
     for c, r in out["columns"].items():
         limit = tol / 10 if "mass" in c else tol
-        if r["n_nan"]:
-            bad.append(f"{c}: {r['n_nan']} NaN values")
-        elif r["max_abs_diff"] > limit:
+        if r["n_nonfinite"]:
+            bad.append(f"{c}: {r['n_nonfinite']} non-finite values")
+        elif not r["max_abs_diff"] <= limit:
             bad.append(f"{c}: max difference {r['max_abs_diff']:.3g} > {limit:.3g}")
     return bad
 

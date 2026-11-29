@@ -122,3 +122,57 @@ def test_git_state_dirty_ignores_run_outputs(tmp_path, monkeypatch):
     (tmp_path / "src" / "new.py").unlink()
     (tmp_path / "src" / "code.py").write_text("x = 2\n")
     assert io.git_state()["dirty"] is True
+
+
+def test_model_revision_is_resolved_from_the_hub_cache_and_recorded(tmp_path, monkeypatch):
+    """Second review 1a: transformers 5 drops config._commit_hash, so the sha is resolved from
+    the hub cache before loading; a run then records it (not None)."""
+    from icl_geometry.models import loading
+
+    sha = "0123456789abcdef0123456789abcdef01234567"
+    repo = tmp_path / "hub" / "models--org--tiny"
+    (repo / "refs").mkdir(parents=True)
+    (repo / "refs" / "main").write_text(sha)
+    (repo / "snapshots" / sha).mkdir(parents=True)
+    (repo / "snapshots" / sha / "config.json").write_text("{}")
+    got = loading.resolve_revision("org/tiny", cache_dir=str(tmp_path / "hub"),
+                                   local_files_only=True)
+    assert got == sha
+    assert loading.resolve_revision(str(tmp_path)) is None  # a local folder has no commit
+
+    monkeypatch.setitem(loading.LOADED_REVISIONS, "org/tiny", got)
+    cfg = io.RunConfig(exp="t", model="org/tiny", prompt_set="-")
+    with io.Run(cfg, root=tmp_path / "results") as run:
+        pass
+    meta = json.loads((run.dir / "metadata.json").read_text())
+    assert meta["model_revisions"]["org/tiny"] == sha
+
+
+def test_reused_selections_must_come_from_a_val_run_of_the_same_model(tmp_path):
+    """Second review (B7 sources): --layer-from / --state-from / --select-from runs."""
+    import pytest
+    import yaml
+
+    def run(name, split=None, behavior=None, model="m", summary=None):
+        d = tmp_path / name
+        d.mkdir()
+        pset = tmp_path / f"{name}.jsonl"
+        io.write_jsonl([{"split": split or "val"}], pset)
+        cfg = {"exp": "x", "model": model, "prompt_set": str(pset),
+               "extra": {"behavior": behavior} if behavior else {}}
+        (d / "config.yaml").write_text(yaml.safe_dump(cfg))
+        if summary is not None:
+            (d / "summary.json").write_text(json.dumps(summary))
+        return str(d)
+
+    val_b, test_b = run("vb", "val"), run("tb", "test")
+    ok = run("ok", behavior=[val_b], summary={})
+    assert io.run_splits(ok) == {"val"}
+    io.require_val_source(ok, "m", "--layer-from")
+    with pytest.raises(SystemExit, match="must be a val run"):
+        io.require_val_source(run("bad", behavior=[test_b]), "m", "--layer-from")
+    with pytest.raises(SystemExit, match="must be a val run"):
+        io.require_val_source(ok, "other-model", "--layer-from")
+    lens = run("lens", summary={"split": "test"})
+    with pytest.raises(SystemExit):
+        io.require_val_source(lens, "m", "--select-from")

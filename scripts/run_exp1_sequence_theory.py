@@ -132,9 +132,13 @@ def main() -> None:
                        prompt_set=",".join(args.behavior), desc=desc,
                        extra=vars(args) | source)
     with io.Run(cfg) as run:
-        if fit_df is None:
-            preds = {name: cv_predict(df, name, labels, groups, args.n_folds) for name in MODELS}
-        converged = {}
+        converged, fold_failures = {}, {}
+        if fit_df is None:  # out of fold: record every fold fit's convergence
+            preds = {}
+            for name in MODELS:
+                folds: list[bool] = []
+                preds[name] = cv_predict(df, name, labels, groups, args.n_folds, folds)
+                fold_failures[name] = int(sum(not ok for ok in folds))
         if fit_df is not None:
             preds = {}
             for name in MODELS:
@@ -179,12 +183,16 @@ def main() -> None:
             converged.setdefault(name, ok)
             fits = [fit_probit(X[i], py[i], off[i], return_success=True)
                     for i in category_resamples(pdf, args.n_boot_params)]
-            bw = np.array([f[0] for f in fits])
+            # failed refits are dropped from the CIs (as in clustered_logit; second review)
+            bw = np.array([f[0] for f in fits if f[1]]).reshape(-1, len(names))
             boot_failures[name] = int(sum(not f[1] for f in fits))
+            enough = len(bw) >= 20
             for j, n in enumerate(names):
                 prow.append({"model": name, "parameter": n, "estimate": float(w[j]),
-                             "ci_low": float(np.percentile(bw[:, j], 2.5)),
-                             "ci_high": float(np.percentile(bw[:, j], 97.5))})
+                             "ci_low": float(np.percentile(bw[:, j], 2.5)) if enough
+                             else float("nan"),
+                             "ci_high": float(np.percentile(bw[:, j], 97.5)) if enough
+                             else float("nan")})
         params = pd.DataFrame(prow)
         params.to_csv(run.path("params.csv"), index=False)
 
@@ -217,6 +225,7 @@ def main() -> None:
                    "loglik_gain_theory_over_order": gain,
                    "loglik_gain_order_over_theory_alpha": gain_alpha,
                    "converged": converged, "param_bootstrap_failures": boot_failures,
+                   "cv_fold_failures": fold_failures,
                    "task_link": link.set_index("model").to_dict("index")}
         run.path("summary.json").write_text(json.dumps(summary, indent=2, default=float))
         apply_style()
@@ -238,8 +247,9 @@ def main() -> None:
             f"{gain['p_le_0']:.4f}. Theory + order over theory_alpha (secondary): "
             f"{gain_alpha['gain']:+.4f} [{gain_alpha['ci95'][0]:+.4f}, "
             f"{gain_alpha['ci95'][1]:+.4f}].", "",
-            f"Optimizer converged: {converged}; failed parameter-bootstrap refits: "
-            f"{boot_failures}.", "",
+            f"Converged (largest gradient below 1e-6 per prompt): {converged}; failed "
+            f"parameter-bootstrap refits, dropped from the CIs: {boot_failures}"
+            + (f"; failed fold fits: {fold_failures}" if fold_failures else "") + ".", "",
             "## Parameters (full-data fit, category-bootstrap 95% CI)", "",
             params.round(3).to_markdown(index=False), "",
             "## Calibration: observed vs predicted error", "",

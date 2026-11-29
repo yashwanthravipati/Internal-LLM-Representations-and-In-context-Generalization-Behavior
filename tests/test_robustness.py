@@ -99,7 +99,8 @@ def test_h2_window_planted_effect_and_null():
 def test_robustness_table_planted_label_map_effect():
     df, X, Xn = synthetic_exp2()
     fit, ev = (df.split == "val").to_numpy(), (df.split == "test").to_numpy()
-    tr = rb.transform_variants(X[fit & (df.condition == "main").to_numpy()], k_drop=2)
+    def tr(X_ref):  # fitted per layer inside the table
+        return rb.transform_variants(X_ref, k_drop=2)
     t = rb.robustness_table(df, X, X, Xn, fit, ev, transforms=tr, n_boot=100, min_n=8,
                             X_dec=[X], n_blocks=10)
     cell = t.set_index(["claim", "variation", "level"]).cell
@@ -231,3 +232,21 @@ def test_h2_jackknife_matches_the_window_statistic_and_covers_it():
     blocks = rb.h2_jackknife(Xs, df, n_blocks=10).set_index("claim")
     r = blocks.loc["h2_delta_snr_cued"]
     assert r.ci_low < r.estimate < r.ci_high and r.ci_low > 0  # planted shift
+
+
+def test_transforms_are_fitted_on_each_layer():
+    """Second review: the D-012 transforms must be fitted on the layer they are applied to."""
+    df, X, Xn = synthetic_exp2()
+    fit, ev = (df.split == "val").to_numpy(), (df.split == "test").to_numpy()
+    seen = []
+
+    def tr(X_ref):
+        seen.append(float(np.abs(X_ref).mean()))
+        return {"standardized": rb.transform_variants(X_ref)["standardized"]}
+
+    X2 = 10 * X  # a second "layer" on another scale
+    rb.robustness_table(df, [X, X2], X, Xn, fit, ev, transforms=tr, n_boot=20, min_n=8,
+                        variation_cols=(), n_blocks=5)
+    main = fit & (df.condition == "main").to_numpy()
+    assert np.isclose(sorted(seen)[-1], np.abs(X2[main]).mean())  # X2 got its own fit
+    assert any(np.isclose(v, np.abs(X[main]).mean()) for v in seen)

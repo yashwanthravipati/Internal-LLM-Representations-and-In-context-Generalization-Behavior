@@ -70,7 +70,7 @@ def main() -> None:
                     "the model's latest neutral cache)")
     ap.add_argument("--knowledge", default=None, help="as for run_exp1_analysis.py")
     ap.add_argument("--n-random", type=int, default=2)
-    ap.add_argument("--n-boot", type=int, default=500)
+    ap.add_argument("--n-boot", type=int, default=2000)  # D-023 P6 needs >= 2000
     ap.add_argument("--n-folds", type=int, default=5)
     ap.add_argument("--select-from", default=None, help="a lens-geometry run on val: use its "
                     "selected layer per representation (confirmatory mode, D-023 P6)")
@@ -161,6 +161,7 @@ def main() -> None:
 
         # selected layer per representation, and the paired rho difference to full
         if args.select_from:  # layers fixed on val; nothing is chosen on these data
+            io.require_val_source(args.select_from, args.model, "--select-from")
             sel = json.loads((io.REPO_ROOT / args.select_from / "summary.json").read_text())[
                 "selected_layer_by_representation"]
             sel = {k: int(v) for k, v in sel.items() if k in set(comp.representation)}

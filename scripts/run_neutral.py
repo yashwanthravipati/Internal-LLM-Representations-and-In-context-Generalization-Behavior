@@ -41,7 +41,8 @@ def main() -> None:
     io.write_parquet(pd.DataFrame({"row": range(len(items)), "item": items}),
                      tmp / "index.parquet")
     (tmp / "meta.json").write_text(json.dumps({
-        "model": args.model, "carriers": list(CARRIERS), "shape": list(arr.shape),
+        "model": args.model, "model_revision": lm.revision, "carriers": list(CARRIERS),
+        "shape": list(arr.shape),
         "seconds": round(time.time() - t0, 1), "git": io.git_state(),
     }, indent=2))
     os.replace(tmp, out)

@@ -92,13 +92,27 @@ def test_exp1_confirmatory_path(tiny, tmp_path, monkeypatch):
     assert ss["split"] == "test" and ss["fit_split"] == "val"
     assert ss["layer"] == s1["selected_layer"]  # the layer comes from val
     assert "loglik_gain_theory_over_order" in ss and ss["converged"]
-    conf = run("run_confirmatory", ["--p1", exp1, "--p2", p2, "--p6", seq, "--dry-run"],
-               patch=False)
+    # frozen choices as they would be written at the freeze (small resample counts here)
+    import yaml
+
+    spec = yaml.safe_load((io.REPO_ROOT / "configs" / "confirmatory.yaml").read_text())
+    spec |= {"frozen": True, "model": "tiny", "knowledge": None, "val_runs": {"exp1": val,
+                                                                               "exp2": None}}
+    spec["p1"] |= {"layer": s1["selected_layer"], "min_perm": 20}
+    spec["p2"] |= {"min_perm": 50, "min_boot": 50}
+    spec["p6"] |= {"method": "B", "representation": "full", "layer": s1["selected_layer"]}
+    frozen = tmp_path / "frozen.yaml"
+    frozen.write_text(yaml.safe_dump(spec))
+    conf = run("run_confirmatory", ["--p1", exp1, "--p2", p2, "--p6", seq, "--frozen",
+                                    str(frozen), "--dry-run"], patch=False)
     fam = pd.read_csv(f"{conf}/family.csv")
     assert list(fam.test) == ["P1", "P2", "P3", "P4", "P5", "P6"]
     cs = json.loads(open(f"{conf}/summary.json").read())
-    assert cs["missing"] == ["P3", "P4", "P5"]
-    assert cs["problems"] == ["P6: fewer than 2000 bootstrap draws"]  # only the small n_boot
+    assert cs["missing"] == ["P3", "P4", "P5"] and not cs["confirmatory"]
+    # P1, P2 and P6 match the frozen choices; only P6's small n_boot is flagged (plus the
+    # provenance notes: the frozen file came from the command line, the tree may be dirty)
+    assert [p for p in cs["problems"] if p.startswith("P")] == \
+        ["P6: fewer than 2000 bootstrap draws"]
 
 
 def test_exp2_h2_with_jackknife_and_equivalence_feeds_the_family(tiny, tmp_path, monkeypatch):

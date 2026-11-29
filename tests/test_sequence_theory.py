@@ -63,3 +63,19 @@ def test_order_model_beats_theory_when_order_matters():
     assert s_full["loglik"] > s_theory["loglik"] + 0.05
     assert s_full["answer_agreement"] > s_theory["answer_agreement"]
     assert np.isfinite(s_full["auroc"]) and s_full["brier"] < s_theory["brier"]
+
+
+def test_convergence_flag_uses_the_gradient_not_the_optimizer_status():
+    """Second review: BFGS reports success=False ("precision loss") at converged fits, which
+    would make the confirmatory runner refuse a good P6-B fit."""
+    df = simulate()
+    X, off, _ = design_matrix(df, "theory + order", [" foo", " bar"])
+    w, ok = fit_probit(X, df.correct.to_numpy(float), off, return_success=True)
+    assert ok and np.allclose(w, fit_probit(X, df.correct.to_numpy(float), off))
+    from icl_geometry.analysis import sequence_theory as st
+
+    old_tol, st.GRAD_TOL = st.GRAD_TOL, 0.0  # no fit has an exactly zero gradient
+    try:
+        assert not fit_probit(X, df.correct.to_numpy(float), off, return_success=True)[1]
+    finally:
+        st.GRAD_TOL = old_tol

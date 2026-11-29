@@ -11,7 +11,9 @@ Targets are main-condition prompts whose query is incongruent (the two rules dis
   same demo items in the same order (its `swapped_cue` twin, review C2), so only the cue
   differs. If the item's representation is reshaped toward the cued attribute (H2a), accuracy
   drops. Prompt sets without swapped_cue prompts fall back to the main prompt of the other cue
-  (other demos too; source "other_cue_main").
+  (other demos too; source "other_cue_main"). Caveat for the write-up: relabelling changes the
+  demo-label sequence, so this source's label order always differs from the target's (as does
+  the shuffled twin's); the item and demo order are matched, the label sequence is not.
 * decision <- other cue: the answer position's states from that prompt. If the decision lives
   there, the target's answer follows the source's answer.
 * decision <- shuffled: the answer position's states from the random-label twin.

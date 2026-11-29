@@ -181,7 +181,10 @@ uv run python scripts/fetch_things.py        # T-029; uploaded with data/externa
 ```
 
 **Step 1, preflight** (minutes, under $1). Each comparison must print `OK`. The repro run also
-writes about 1 GB of streamed states, the first test of the cache writer on a Modal volume.
+writes about 1 GB of streamed states, the first test of the cache writer on a Modal volume and
+the first run to store demo states at token 0 (the attention sink): its `metadata.json` must show
+`"fp16_overflow": {}` and a non-null `model_revisions` entry before the main val run. If
+anything overflowed, set `cache_dtype: float32` in the states configs (double the cache size).
 
 ```bash
 make remote CMD="scripts/run_neutral.py --model Qwen/Qwen3.5-2B-Base"
@@ -246,8 +249,12 @@ uv run --group remote modal run scripts/modal_app.py::submit --cpu \
     --cmd "scripts/run_exp2_h2.py --run $V2 --n-perm 2000"
 ```
 
-**Freeze** (no model): write the selected P1 layer, learner and states, P6's method, δ and the
-commit into D-023; commit.
+**Freeze** (no model): fill in every `null` of `configs/confirmatory.yaml` from the val runs
+(the val behavior runs, P1's layer, δ, P6's one method with its representation and layer, and
+for method A the val lens-geometry run), set `frozen: true`, write the same choices and the
+commit into D-023, and commit. Every test run must start from a clean tree at or after that
+commit: `run_confirmatory.py` reads the frozen file from the commit the test runs recorded and
+refuses anything that differs from it.
 
 **Comparison models** (secondary replications, D-025, T-051). Instruction-tuned 2B (A10G):
 `check_tokenization.py`, `run_neutral.py` and `make_lens_codes.py` with `--model Qwen/Qwen3.5-2B`,
@@ -293,10 +300,12 @@ uv run python scripts/run_confirmatory.py --p1 results/<P1 run> --p2 results/<P2
     --h2 results/<H2 test run> --p5 results/<H3 run> --p6 results/<P6 run>
 ```
 
-For P6 with method A instead: `run_exp1_lens_geometry.py --behavior $T1 --select-from <val
-lens-geometry run>`, then `--p6 <that run> --p6-representation <name>`. `run_confirmatory.py`
-refuses inputs that are not the frozen test analysis and says why; `--dry-run` reports anyway,
-marked NOT CONFIRMATORY. A missing test counts as p = 1 (Holm over all six).
+If the frozen P6 method is A instead: `run_exp1_lens_geometry.py $M --behavior $T1 $K
+--select-from <val lens-geometry run>`, then `--p6 <that run>` (the representation comes from
+the frozen file). Run only the frozen method on test. `run_confirmatory.py` refuses inputs that
+are not the frozen test analysis and says why; `--dry-run` reports anyway, marked NOT
+CONFIRMATORY (`--frozen <file>` supplies the choices for a dry run before the freeze). A
+missing test counts as p = 1 (Holm over all six).
 
 **Secondary analyses on test**, with every layer and state from val (D-023):
 

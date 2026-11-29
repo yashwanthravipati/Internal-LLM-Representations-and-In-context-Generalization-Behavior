@@ -15,15 +15,32 @@ So `jlens` layer l  <->  our state index l + 1.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import torch
 import transformers
 
 from icl_geometry.models.fast_kernels import patch_qwen3_5_conv
 
-# model id -> HF commit hash of the weights loaded in this process (recorded in run metadata by
-# `io.Run`; a J-lens is valid only for the exact checkpoint it was fitted on)
+# HF repo (model id, or "<lens repo>/<file>") -> commit sha of what this process loaded,
+# recorded in run metadata by `io.Run`: a J-lens is valid only for the exact checkpoint it was
+# fitted on. (transformers 5 no longer keeps `config._commit_hash`, so the sha is resolved
+# from the hub cache before loading; second review 1a.)
 LOADED_REVISIONS: dict[str, str | None] = {}
+
+
+def resolve_revision(repo_id: str, filename: str = "config.json", **kw) -> str | None:
+    """Commit sha that `repo_id` resolves to now (from the local hub cache, downloading
+    `filename` if needed); None for a local folder or when it cannot be resolved."""
+    if Path(repo_id).is_dir():
+        return None
+    from transformers.utils import hub
+
+    try:
+        path = hub.cached_file(repo_id, filename, **kw)
+    except OSError:
+        return None
+    return hub.extract_commit_hash(path, None) if path else None
 
 
 def resolve_device(device: str = "auto") -> torch.device:
@@ -49,6 +66,7 @@ class LoadedModel:
     tokenizer: transformers.PreTrainedTokenizerBase
     device: torch.device
     dtype: torch.dtype
+    revision: str | None = None  # HF commit sha of the weights and tokenizer
 
     @property
     def text_config(self):
@@ -76,18 +94,19 @@ def load_model(model_id: str, dtype: str = "auto", device: str = "auto") -> Load
     dev = resolve_device(device)
     dt = resolve_dtype(dtype, dev)
     patch_qwen3_5_conv()  # exact; ~15x faster forward passes on CPU (see fast_kernels.py)
-    model = transformers.AutoModelForCausalLM.from_pretrained(model_id, dtype=dt)
-    LOADED_REVISIONS[model_id] = getattr(model.config, "_commit_hash", None)
+    rev = resolve_revision(model_id)  # pin weights and tokenizer to one commit, and record it
+    model = transformers.AutoModelForCausalLM.from_pretrained(model_id, dtype=dt, revision=rev)
+    LOADED_REVISIONS[model_id] = rev
     model.to(dev).eval()
     for p in model.parameters():
         p.requires_grad_(False)
-    tok = transformers.AutoTokenizer.from_pretrained(model_id)
+    tok = transformers.AutoTokenizer.from_pretrained(model_id, revision=rev)
     # Right padding: with a causal model, pad tokens after a sequence cannot affect it, which
     # is also safe for the linear-attention (Gated DeltaNet) blocks in Qwen3.5.
     tok.padding_side = "right"
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
-    return LoadedModel(model_id, model, tok, dev, dt)
+    return LoadedModel(model_id, model, tok, dev, dt, rev)
 
 
 class ResidualRecorder:

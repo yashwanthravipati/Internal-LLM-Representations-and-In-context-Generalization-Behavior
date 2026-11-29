@@ -67,6 +67,8 @@ def main() -> None:
     if args.states:
         fixed = {p: int(v) for p, v in (x.split(":") for x in args.states.split(","))}
     elif args.state_from:
+        src_model = io.RunConfig.from_yaml(io.REPO_ROOT / args.run / "config.yaml").model
+        io.require_val_source(args.state_from, src_model, "--state-from")
         prev = json.loads((io.REPO_ROOT / args.state_from / "summary.json").read_text())
         fixed = {p: int(b["state"]) for p, b in prev["best_state_by_position"].items()}
     if fixed is not None and set(args.positions) - set(fixed):

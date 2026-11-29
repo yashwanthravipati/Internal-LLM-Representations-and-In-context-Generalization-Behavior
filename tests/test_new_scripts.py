@@ -326,3 +326,32 @@ def test_h3_cross_fit_scores_fit_rows_out_of_fold():
 
     out = h3.cross_fit(feature, both, fit, n_folds=5)
     assert (out[fit] == 0).all() and (out[~fit] == 2).all()
+
+
+def test_exp2_robustness_script_on_the_val_groups(tiny, tmp_path, results_root, monkeypatch):
+    """T-034 end to end (second review): only the val groups are evaluated, P3's statistic is
+    in the table, and the per-layer transforms run."""
+    from icl_geometry.models.neutral import neutral_states
+
+    def cfg(split, m):
+        return PromptConfig(name=f"r{split}", experiment="exp2", split=split, m=m,
+                            domains=["numbers"], label_sets=["foo_bar"], n_demo_sets=2,
+                            n_orders=1, conditions=["main", "random_label"])
+
+    val = make_run(tmp_path, tiny, "rval", cfg("val", [2]), ("query_item", "decision"))
+    test = make_run(tmp_path, tiny, "rtest", cfg("test", [2, 4]), ("query_item", "decision"))
+    items = sorted({r["query_item"] for f in ("rval", "rtest")
+                    for r in io.read_jsonl(tmp_path / f"{f}.jsonl")})
+    fake = (neutral_states(tiny, items, batch_size=64), {it: i for i, it in enumerate(items)})
+    mod = load_script("run_exp2_robustness")
+    monkeypatch.setattr(mod, "neutral_lookup", lambda model: fake)
+    run_main(mod, monkeypatch, ["--val-run", val, "--test-run", test, "--windows",
+                                "query_item:1-2,decision:2-3", "--h3-layer", "2",
+                                "--n-boot", "20", "--n-blocks", "5", "--min-n", "4"])
+    out = only_run(results_root)
+    summ = json.loads((out / "summary.json").read_text())
+    assert summ["test_groups"] == 4 and summ["groups_evaluated"] == 2  # m = 4 only on test
+    table = pd.read_csv(out / "robustness.csv")
+    assert "h2_decision_selectivity" in set(table.claim)
+    assert {"drop_top5_dims", "standardized"} <= set(table[table.variation == "transform"].level)
+    assert set(table[table.variation == "m"].level.astype(str)) <= {"2"}

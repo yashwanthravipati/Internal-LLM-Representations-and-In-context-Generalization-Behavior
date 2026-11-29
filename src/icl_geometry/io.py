@@ -29,6 +29,9 @@ RESULTS_DIR = REPO_ROOT / "results"
 CODE_PATHSPEC = ("src", "scripts", "configs", "pyproject.toml", "uv.lock")
 DATA_PATHSPEC = ("data/items",)
 CACHE_DIR = REPO_ROOT / "data" / "cache"
+# Activation-cache format: 2 = streamed writer, demo positions in demo_index, meta.json with
+# the model revision, dtypes, saved demo states and fp16 overflow counts (second review).
+CACHE_FORMAT = 2
 
 
 # ---------------------------------------------------------------------------
@@ -237,6 +240,38 @@ def read_parquet(path: str | Path) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
+# Where a run's numbers come from
+# ---------------------------------------------------------------------------
+
+
+def run_splits(run_dir: str | Path) -> set[str]:
+    """The data splits a results run is based on: its summary's `split`, else the splits of
+    the behavior runs it read (`extra.behavior`), else of its own prompt set."""
+    run_dir = REPO_ROOT / run_dir
+    summ = run_dir / "summary.json"
+    if summ.exists():
+        split = json.loads(summ.read_text()).get("split")
+        if split is not None:
+            return set(split) if isinstance(split, list) else {split}
+    cfg = RunConfig.from_yaml(run_dir / "config.yaml")
+    behavior = cfg.extra.get("behavior")
+    if behavior:
+        return set().union(*(run_splits(b) for b in
+                             (behavior if isinstance(behavior, list) else [behavior])))
+    return {r["split"] for r in read_jsonl(REPO_ROOT / cfg.prompt_set)}
+
+
+def require_val_source(source: str, model: str, what: str) -> None:
+    """Stops unless `source` (a run whose selection is reused) is a val run of `model`
+    (second review: B7 sources)."""
+    cfg = RunConfig.from_yaml(REPO_ROOT / source / "config.yaml")
+    splits = run_splits(source)
+    if splits != {"val"} or cfg.model != model:
+        raise SystemExit(f"{what} {source} is a {sorted(splits)} run of {cfg.model}; it must be "
+                         f"a val run of {model}")
+
+
+# ---------------------------------------------------------------------------
 # Activation caches
 # ---------------------------------------------------------------------------
 
@@ -262,6 +297,7 @@ class ActivationWriter:
         positions: list[str],
         n_states: int,
         d_model: int,
+        dtype: str = "float16",
     ):
         self.out_dir = Path(out_dir)
         if self.out_dir.exists():
@@ -272,32 +308,42 @@ class ActivationWriter:
         self.tmp_dir.mkdir(parents=True)
         self.prompt_ids = list(prompt_ids)
         self.shape = (len(prompt_ids), n_states, d_model)
+        self.dtype = np.dtype(dtype)
         self.arrays = {
             pos: np.lib.format.open_memmap(
-                self.tmp_dir / f"{pos}.npy", mode="w+", dtype=np.float16, shape=self.shape
+                self.tmp_dir / f"{pos}.npy", mode="w+", dtype=self.dtype, shape=self.shape
             )
             for pos in positions
         }
-        self.written = np.zeros(len(prompt_ids), dtype=bool)
+        # rows written per position (and per demo row), so `close` refuses a cache with gaps
+        self.written = {pos: np.zeros(len(prompt_ids), dtype=bool) for pos in positions}
         self.demo_array: np.ndarray | None = None
+        self.demo_written: np.ndarray | None = None
 
     def write(self, rows: np.ndarray | list[int], position: str, values: np.ndarray) -> None:
         """values: [len(rows), n_states, d_model]."""
-        self.arrays[position][rows] = values.astype(np.float16, copy=False)
-        self.written[rows] = True
+        self.arrays[position][rows] = values.astype(self.dtype, copy=False)
+        self.written[position][rows] = True
 
     def allocate(self, position: str, shape: tuple[int, ...]) -> np.ndarray:
-        """The memmap a forward pass fills directly: a per-prompt position (every row counts as
-        written, since the caller fills them all or fails before `close`), or `demo_items`
-        (finish with `write_demo_states(None, ...)`)."""
+        """The memmap a forward pass fills directly, a per-prompt position or `demo_items`
+        (finish those with `write_demo_states(None, ...)`). The forward pass reports each
+        batch it wrote through `mark`."""
         if position == "demo_items":
             self.demo_array = np.lib.format.open_memmap(
-                self.tmp_dir / "demo_items.npy", mode="w+", dtype=np.float16, shape=shape)
+                self.tmp_dir / "demo_items.npy", mode="w+", dtype=self.dtype, shape=shape)
+            self.demo_written = np.zeros(shape[0], dtype=bool)
             return self.demo_array
         if tuple(shape) != self.shape:
             raise ValueError(f"{position}: shape {shape} != {self.shape}")
-        self.written[:] = True
         return self.arrays[position]
+
+    def mark(self, position: str, rows) -> None:
+        """Rows of `position` (demo rows for `demo_items`) that a forward pass has written."""
+        if position == "demo_items":
+            self.demo_written[rows] = True
+        else:
+            self.written[position][rows] = True
 
     def write_demo_states(self, states: np.ndarray | None, index: pd.DataFrame,
                           contexts: pd.DataFrame, state_indices: list[int]) -> None:
@@ -308,17 +354,26 @@ class ActivationWriter:
         if states is None or states is self.demo_array:
             if self.demo_array is None:
                 raise ValueError("no demo_items array was allocated")
+            missing = int((~self.demo_written).sum())
+            if missing:
+                raise RuntimeError(f"{missing} demo rows were never written; refusing to finalize")
             self.demo_array.flush()
         else:
-            np.save(self.tmp_dir / "demo_items.npy", states.astype(np.float16, copy=False))
+            np.save(self.tmp_dir / "demo_items.npy", states.astype(self.dtype, copy=False))
         write_parquet(index, self.tmp_dir / "demo_index.parquet")
         write_parquet(contexts, self.tmp_dir / "demo_contexts.parquet")
         (self.tmp_dir / "demo_states.json").write_text(json.dumps(list(map(int, state_indices))))
 
+    def write_meta(self, meta: dict[str, Any]) -> None:
+        """`meta.json` of the cache (see CACHE_FORMAT), written before `close`."""
+        (self.tmp_dir / "meta.json").write_text(json.dumps(
+            {"format": CACHE_FORMAT, "cache_dtype": str(self.dtype)} | meta, indent=2,
+            default=str))
+
     def close(self) -> Path:
-        missing = int((~self.written).sum()) if self.arrays else 0
+        missing = {p: int((~w).sum()) for p, w in self.written.items() if (~w).any()}
         if missing:
-            raise RuntimeError(f"{missing} rows were never written; refusing to finalize")
+            raise RuntimeError(f"rows never written {missing}; refusing to finalize")
         for arr in self.arrays.values():
             arr.flush()
         self.arrays.clear()
@@ -331,11 +386,29 @@ class ActivationWriter:
         return self.out_dir
 
 
+def cache_meta(cache_dir: str | Path) -> dict[str, Any]:
+    """A cache's `meta.json` ({} for caches written before CACHE_FORMAT 2)."""
+    f = Path(cache_dir) / "meta.json"
+    return json.loads(f.read_text()) if f.exists() else {}
+
+
+_WARNED: set[str] = set()
+
+
+def _warn_overflow(cache_dir: str | Path) -> None:
+    over = cache_meta(cache_dir).get("fp16_overflow") or {}
+    if over and str(cache_dir) not in _WARNED:
+        _WARNED.add(str(cache_dir))
+        print(f"WARNING: {cache_dir} holds states outside the float16 range, stored as inf "
+              f"({over}); analyses of those rows will see inf/NaN", flush=True)
+
+
 def load_demo_states(cache_dir: str | Path) -> tuple[np.ndarray, pd.DataFrame, pd.DataFrame,
                                                      list[int]]:
     """(read-only memmap [n_rows, n_saved_states, d], demo index, prompt -> context table,
     saved state indices). Axis 1 of the memmap follows the saved state indices, not 0..L."""
     cache_dir = Path(cache_dir)
+    _warn_overflow(cache_dir)
     states = np.load(cache_dir / "demo_items.npy", mmap_mode="r")
     return (states, pd.read_parquet(cache_dir / "demo_index.parquet"),
             pd.read_parquet(cache_dir / "demo_contexts.parquet"),
@@ -345,6 +418,7 @@ def load_demo_states(cache_dir: str | Path) -> tuple[np.ndarray, pd.DataFrame, p
 def load_activations(cache_dir: str | Path, position: str) -> tuple[np.ndarray, pd.DataFrame]:
     """Returns (read-only memmap [n_prompts, n_states, d_model], index dataframe)."""
     cache_dir = Path(cache_dir)
+    _warn_overflow(cache_dir)
     acts = np.load(cache_dir / f"{position}.npy", mmap_mode="r")
     index = pd.read_parquet(cache_dir / "index.parquet")
     return acts, index

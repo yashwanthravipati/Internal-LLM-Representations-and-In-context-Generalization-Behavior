@@ -41,6 +41,9 @@ def main() -> None:
     ap.add_argument("--n-blocks", type=int, default=20,
                     help="H2 grouped jackknife: blocks of query items")
     ap.add_argument("--min-n", type=int, default=16, help="min prompts per cell, else n/a")
+    ap.add_argument("--all-test-groups", action="store_true",
+                    help="also evaluate test groups the val run lacks (default: only the val "
+                    "groups, as P3/P4 with --groups-from)")
     ap.add_argument("--desc", default="robustness")
     args = ap.parse_args()
     cfg_v, dv, av = load_run(args.val_run)
@@ -58,6 +61,14 @@ def main() -> None:
     n_states = acts.shape[1]
     fit = (df.split == "val").to_numpy()
     ev = (df.split == "test").to_numpy()
+    group_cols = ["domain", "cued_attr", "m"]
+    val_groups = set(dv[dv.condition.isin(["main", "random_label"])][group_cols]
+                     .itertuples(index=False, name=None))
+    in_val = np.array([g in val_groups for g in df[group_cols].itertuples(index=False,
+                                                                          name=None)])
+    n_test_groups = df[ev][group_cols].drop_duplicates().shape[0]
+    if not args.all_test_groups:  # second review: the same groups as P3/P4
+        ev = ev & in_val
     val = df[fit].reset_index(drop=True)
 
     def X_at(layer):
@@ -85,8 +96,9 @@ def main() -> None:
         X3 = X_at(h3_layer)
         alts = rb.neutral_variants(df, neutral, row_of, h3_layer)
         Xn = alts.pop("carrier_mean")
-        transforms = rb.transform_variants(X3[fit & (df.condition == "main").to_numpy()])
-        transforms.pop("raw")
+        def transforms(X_ref):  # D-012 alternatives, fitted per layer on val main rows
+            return {k: f for k, f in rb.transform_variants(X_ref).items() if k != "raw"}
+
         table = rb.robustness_table(df, Xq, X3, Xn, fit, ev, neutral_alts=alts,
                                     transforms=transforms, n_boot=args.n_boot,
                                     min_n=args.min_n, X_dec=Xd, n_blocks=args.n_blocks)
@@ -94,7 +106,9 @@ def main() -> None:
         table.to_csv(run.path("robustness.csv"), index=False)
         wide.to_csv(run.path("robustness_wide.csv"))
         full = table[table.variation == "all"].set_index("claim").estimate.to_dict()
+        n_groups = df[ev][group_cols].drop_duplicates().shape[0]
         summary = {"windows": windows, "h3_layer": h3_layer, "n_states": n_states,
+                   "groups_evaluated": n_groups, "test_groups": n_test_groups,
                    "full_data_estimates": full,
                    "cell_counts": table.cell.value_counts().to_dict()}
         run.path("summary.json").write_text(json.dumps(summary, indent=2, default=float))
@@ -113,8 +127,13 @@ def main() -> None:
                  f"(< {args.min_n}) or no CI. The reference side is the side of the full-data "
                  "estimate when its CI excludes the null, else the hypothesized direction (+). "
                  "Nulls: ΔSNR 0, AUROC 0.5. CIs: jackknife over blocks of query items for H2 "
-                 f"({args.n_blocks} blocks, D-027), item bootstrap for H3 ({args.n_boot} draws). "
-                 "The tests of P3/P4 themselves are in the H2 run (run_exp2_h2.py).", "",
+                 f"({args.n_blocks} blocks, SE as D-027, t quantile with {args.n_blocks - 1} df), "
+                 f"item bootstrap for H3 ({args.n_boot} draws). "
+                 "The tests of P3/P4 themselves are in the H2 run (run_exp2_h2.py). "
+                 f"Groups (domain x cue x m): {n_groups} of the test run's {n_test_groups}"
+                 + ("" if args.all_test_groups else ", those the val run has, as P3/P4")
+                 + ". D-012 transforms are fitted on each layer's val main-condition rows.",
+                 "",
                  "## Table", "", wide.T.to_markdown(), "",
                  "## Estimates and CIs", "", table.round(3).to_markdown(index=False)]
         run.path("ROBUSTNESS.md").write_text("\n".join(lines) + "\n")

@@ -69,7 +69,8 @@ def prompt_margins(df: pd.DataFrame, R: np.ndarray, pos: dict[str, int],
             out.loc[g.index, "proto_margin"] = _unit_margin(x, Ra.mean(1), Rb.mean(1))
             da = ((Ra - x[:, None]) ** 2).sum(-1).min(1)
             db = ((Rb - x[:, None]) ** 2).sum(-1).min(1)
-            out.loc[g.index, "exemplar_margin"] = (db - da) / (db + da)
+            # + eps: the query can coincide with its nearest demo of each class (sparse codes)
+            out.loc[g.index, "exemplar_margin"] = (db - da) / (db + da + 1e-12)
             # category centroids; the query is left out of its own category's centroid
             own = np.array([qi in member[a] for qi, a in zip(g.query_item, g.a, strict=True)])
             na = np.array([sizes[a] for a in g.a]) - own

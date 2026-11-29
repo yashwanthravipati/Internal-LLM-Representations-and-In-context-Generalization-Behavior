@@ -143,6 +143,7 @@ def run_forward(
     demo_state_idx: list[int] | None = None,
     allocate: Allocator | None = None,
     overflow: dict[str, int] | None = None,
+    on_write: Callable[[str, list[int]], None] | None = None,
 ):
     """Runs all sequences (sorted by length for efficient batching).
 
@@ -153,10 +154,12 @@ def run_forward(
     (sequences with demo_idx[i] None contribute nothing).
 
     `allocate` creates the state arrays (default: zeros in memory); pass one that returns
-    memmaps to stream states to disk batch by batch. Logits are computed only at the positions
-    scored (`logits_to_keep`), which gives the same values with less work. States outside the
-    float16 range are counted per position in `overflow` (they are stored as +-inf); a
-    non-finite float32 state raises.
+    memmaps to stream states to disk batch by batch; `on_write(position, rows)` is called after
+    each batch is stored (rows of the array: prompts, or demo rows for "demo_items"). States
+    are cast to each array's dtype. Logits are computed only at the positions scored
+    (`logits_to_keep`), which gives the same values with less work. States outside the float16
+    range are counted per position in `overflow` when stored as float16 (they become +-inf);
+    a non-finite float32 state raises.
     """
     n = len(seqs)
     order = sorted(range(n), key=lambda i: len(seqs[i]))
@@ -222,10 +225,14 @@ def run_forward(
             st = torch.stack(layer_states, dim=1).float()
             if not torch.isfinite(st).all():
                 raise FloatingPointError(f"non-finite {p} states in a batch")
-            n_over = int((st.abs() > FP16_MAX).sum())
-            if n_over:
-                overflow[p] = overflow.get(p, 0) + n_over
-            states[p][dst if p == "demo_items" else b] = st.cpu().numpy().astype(np.float16)
+            out_rows = dst if p == "demo_items" else b
+            if states[p].dtype == np.float16:
+                n_over = int((st.abs() > FP16_MAX).sum())
+                if n_over:
+                    overflow[p] = overflow.get(p, 0) + n_over
+            states[p][out_rows] = st.cpu().numpy().astype(states[p].dtype)
+            if on_write is not None:
+                on_write(p, list(out_rows))
     return logps, mass, states
 
 
@@ -239,10 +246,11 @@ def score_records(
     demo_state_idx: list[int] | None = None,
     allocate: Allocator | None = None,
     overflow: dict[str, int] | None = None,
+    on_write: Callable[[str, list[int]], None] | None = None,
 ) -> tuple[pd.DataFrame, dict]:
     """Behavior table (one row per record) and optional cached states per position
-    (`DemoStates` for "demo_items", saving only `demo_state_idx` if given). `allocate` and
-    `overflow` as in `run_forward`.
+    (`DemoStates` for "demo_items", saving only `demo_state_idx` if given). `allocate`,
+    `overflow` and `on_write` as in `run_forward`.
 
     Contextual calibration runs each distinct content-free prompt once: the queries of one demo
     context share it (their label pairs differ only in order)."""
@@ -262,7 +270,7 @@ def score_records(
             drows.append(None if d is None else nxt)
             nxt += 0 if d is None else len(d)
     logps, mass, states = run_forward(lm, seqs, qidx, batch_size, labs, positions, progress,
-                                      didx, drows, demo_state_idx, allocate, overflow)
+                                      didx, drows, demo_state_idx, allocate, overflow, on_write)
     if "demo_items" in positions:
         index = pd.DataFrame(
             [{"row": drows[i] + k, "context": c, "k": k, "pos": didx[i][k],
