@@ -37,6 +37,7 @@ checked against the hypothesis, not against the sign of noise.
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable
 
@@ -45,6 +46,7 @@ import pandas as pd
 from joblib import Parallel, delayed, effective_n_jobs
 from scipy.stats import t as student_t
 from sklearn.metrics import roc_auc_score
+from threadpoolctl import threadpool_limits
 
 from icl_geometry.analysis.exp2 import attr_values, shift_feature_from
 from icl_geometry.analysis.intervals import jackknife_se, tost_p
@@ -251,8 +253,17 @@ def _claims_over_layers(Xs: list[np.ndarray], meta: pd.DataFrame, idx: np.ndarra
 
 def _claims_batch(Xs, meta, jobs, group_cols, tag: int,
                   residualize: str | None = None) -> tuple[int, list[dict[str, float]]]:
-    return tag, [_claims_over_layers(Xs, meta, idx, cond, group_cols, residualize)
-                 for idx, cond in jobs]
+    with threadpool_limits(1):  # one BLAS thread per worker, whatever the inherited env says
+        return tag, [_claims_over_layers(Xs, meta, idx, cond, group_cols, residualize)
+                     for idx, cond in jobs]
+
+
+# BLAS/OpenMP thread variables. joblib's inner_max_num_threads does not override a value the
+# parent already set, and the Modal runner sets them to the reserved cores for the main process,
+# so every loky worker started a 16-thread OpenBLAS pool on 16 cores: the H2 workers ran 30-100x
+# slower than one evaluation in the main process (2026-11-30). Workers are started with 1.
+_THREAD_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
+                "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS")
 
 
 def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_perm: int = 2000,
@@ -308,14 +319,25 @@ def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_per
     # (group-span reduced, ~0.1 GB) arrays to the workers in memory instead of as memmaps:
     # under Modal's gVisor sandbox the memmapped path ran >100x slower than one evaluation in
     # the main process (2026-11-30: no batch done in 2.7 h; ~10 min expected).
-    with Parallel(n_jobs=n_workers, backend="loky", inner_max_num_threads=1,
-                  max_nbytes=None, return_as="generator_unordered") as pool:
-        for tag, b in pool(delayed(_claims_batch)(Xs, meta, batch, group_cols, i, residualize)
-                           for i, batch in enumerate(batches)):
-            res[tag::n_batches] = b
-            done += len(b)
-            if verbose:
-                print(f"  {done}/{len(jobs)} resamples, {time.time() - t0:.0f} s", flush=True)
+    saved = {v: os.environ.get(v) for v in _THREAD_VARS}
+    os.environ.update({v: "1" for v in _THREAD_VARS})  # inherited by the workers at spawn
+    try:
+        with Parallel(n_jobs=n_workers, backend="loky", inner_max_num_threads=1,
+                      max_nbytes=None, return_as="generator_unordered") as pool:
+            for tag, b in pool(delayed(_claims_batch)(Xs, meta, batch, group_cols, i,
+                                                      residualize)
+                               for i, batch in enumerate(batches)):
+                res[tag::n_batches] = b
+                done += len(b)
+                if verbose:
+                    print(f"  {done}/{len(jobs)} resamples, {time.time() - t0:.0f} s",
+                          flush=True)
+    finally:
+        for v, val in saved.items():
+            if val is None:
+                os.environ.pop(v, None)
+            else:
+                os.environ[v] = val
     boots, nulls = res[:n_boot], res[n_boot:n_boot + n_perm]
     jacks = res[n_boot + n_perm:]
     rows = []
