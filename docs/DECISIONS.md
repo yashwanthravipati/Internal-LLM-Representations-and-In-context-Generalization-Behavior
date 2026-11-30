@@ -207,6 +207,14 @@ Format:
 - **Amendment to PLAN §6.9 (accepted 2026-11-29, before any test data):** H4 (rule-readout AUROC) and H5 (J-space vs matched baselines) move from primary to secondary, following D-022; the demo-order effect (P2), the equivalence form of H2a (P4) and the new predictor (P6) are added. PLAN §6.9 is updated.
 - **Collected and corrected by** `scripts/run_confirmatory.py` (reads each run's saved statistics, applies Holm, lists any missing test).
 - **Before the test runs:** T-036 (H2 intervals, done in code: D-027); the item spot-check (T-017); the analysis code committed and its commit recorded here, so the test runs record `dirty: false`; the *from val* values written into `configs/confirmatory.yaml` with `frozen: true` and committed (D-028), which `run_confirmatory.py` checks every input against.
+- **Frozen 2026-11-30 (the student's sign-off), before any test-split run.** Recorded in `configs/confirmatory.yaml` (`frozen: true`; the runner reads it from the test runs' commits).
+  - Val runs: `results/20261130-0339_exp1_qwen3.5-2b-base_main-val` (Exp 1, the D-029 items) and `results/20261129-2358_exp2_qwen3.5-2b-base_main-val` (Exp 2).
+  - P1: state 9. On val: ρ within m 0.348 [0.196, 0.474]; category-relabelling null 95th percentile 0.122, p 0.001; split-half 0.675; `results/20261130-0421_exp1_qwen3.5-2b-base_exploratory`.
+  - P2: as specified. On val: +0.524 [0.500, 0.548] (`results/20261130-0421_exp1p2_qwen3.5-2b-base_p2`).
+  - P4: δ = 0.00840137 = 0.25 × the val decision-window ΔSNR_cued 0.0336055 (`results/20261130-1645_exp2h2_qwen3.5-2b-base_h2-491ee6`, a point-estimate run on the T-036 code; the full rerun with resampling was cancelled for cost and is exploratory).
+  - P6: method B (theory + order vs order alone), full states at state 9, chosen by the D-024 rule. Method A did not beat full states for any lens representation: J-space −0.217 [−0.360, −0.068] (`results/20261130-0422_exp1lensgeom_qwen3.5-2b-base_lens-geometry`). On val, out of fold, B's gain over order alone was +0.0106 nats/prompt [0.0081, 0.0131] (`…seqtheory-full-d0f711`), against +0.0031 for A + B (J-space).
+  - P5: the H3 layer is selected on val inside the val → test run, as D-018 specifies.
+  - Secondary analyses on test take their layer or state from these val runs: prompt level `results/20261130-0424_exp1prompt_qwen3.5-2b-base_prompt-level`, in-context `results/20261130-0442_exp1incontext_qwen3.5-2b-base_incontext-d43a26`, decoder vs model `results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8`.
 - **Rules:** items filtered by D-020 (2B-Base); no prompt exclusions; a test run is repeated only for an infrastructure failure, logged here. Every primary result is reported whatever its outcome. Anything not listed here is exploratory, and test results never feed back into val choices.
 
 ## D-024 — A better predictor of the model's behavior: methods A and B (midterm feedback)

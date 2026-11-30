@@ -229,13 +229,22 @@ def test_runner_accepts_a_few_nan_draws(tmp_path, monkeypatch):
     assert json.loads((out / "summary.json").read_text())["confirmatory"]
 
 
-def test_frozen_template_is_not_frozen():
-    """The committed template must not pass as frozen before the freeze."""
+def test_frozen_file_is_complete_once_frozen():
+    """Before the freeze the committed file must not pass as frozen; once frozen (2026-11-30)
+    every choice the runner checks must be filled in, with the D-021 windows."""
     import yaml
 
     spec = yaml.safe_load((io.REPO_ROOT / "configs" / "confirmatory.yaml").read_text())
-    assert spec["frozen"] is False and spec["h2"]["windows"] == {"query_item": "5-14",
-                                                                 "decision": "15-19"}
+    assert spec["h2"]["windows"] == {"query_item": "5-14", "decision": "15-19"}
+    if not spec["frozen"]:
+        return
+    assert all(spec["val_runs"].values()) and spec["model"] and spec["knowledge"]
+    assert isinstance(spec["p1"]["layer"], int) and 0 < spec["h2"]["delta"] < 0.05
+    p6 = spec["p6"]
+    assert p6["method"] in ("A", "B") and p6["representation"] and isinstance(p6["layer"], int)
+    assert (p6["select_from"] is not None) == (p6["method"] == "A")
+    for run in spec["val_runs"].values():  # the val runs it names exist locally
+        assert (io.REPO_ROOT / run / "config.yaml").exists()
 
 
 def test_frozen_spec_is_read_from_the_runs_commits(tmp_path, monkeypatch):
