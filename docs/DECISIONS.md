@@ -268,6 +268,12 @@ Format:
   - A layer or state reused with `--layer-from`, `--state-from` or `--select-from` must come from a val run of the same model.
 - Design consequences for the write-up (not changed): every m = 4 task, in val and test, uses the same three complement pairs of demo-label sequences; in the other-cue patching, the source's demo-label sequence always differs from the target's (the labels follow the other attribute), and so does the shuffled source's, so the contrast between the two sources holds that difference roughly constant but neither source is order-matched to the target.
 
+## D-029 — Item check (T-017): 47 Exp 1 items leave the high-confidence bank
+- Date: 2026-11-29 · Status: **accepted** (user: "Recommended set") · Ticket: T-017
+- Decision: an independent model-based second rater checked every item of `categories.csv`, `animals.csv` and `countries.csv` (`results/item_check/T017_flags.md`): 2 wrong, 46 ambiguous and 56 minor in categories; 6 ambiguous domestic birds in animals; no factual errors in the animal classes or the country labels. Mouse pad and forest go to `low`. The other ambiguous Exp 1 items go to `medium`, so the main sets (`min_confidence: high`) exclude them: cross-category senses (jaguar, pike, axe, knife, keyboard, ...), main senses that are something else (saw, swallow, sake, bureau, ...), and bodies of water or vegetation under landform. Stiletto stays, because without it footwear has only 2 val items, too few for m = 2. Animals and countries are unchanged: the knowledge filter (D-020) already removes animal labels the model disagrees with (e.g. quail). Applied in `scripts/build_item_banks.py` (`DEBATABLE`).
+- Effect: the main Exp 1 prompt counts are unchanged (val 83,616, test 89,280, io 23,040), and no category has fewer val items than before. The Exp 2 prompt sets are byte-identical (`exp2_main_val` is still 28412d6c97ea). The neutral cache covers every bank item whatever its confidence, so its hash is unchanged. `exp1_prelim_val` now regenerates differently, so the step-1 repro run was launched from the deployment made before this change, which still holds the midterm prompts.
+- Limitation for the report: a second model-based rater, not a human one.
+
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)
 D-011 neutral-template aggregation (T-021) · D-012 outlier-dimension handling (T-021) -->

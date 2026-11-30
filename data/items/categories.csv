@@ -43,7 +43,7 @@ llama,mammal,animal,curated-v1,high,
 skunk,mammal,animal,curated-v1,high,
 mole,mammal,animal,curated-v1,medium,polysemous
 weasel,mammal,animal,curated-v1,high,
-jaguar,mammal,animal,curated-v1,high,
+jaguar,mammal,animal,curated-v1,medium,T-017: also the car (vehicle)
 antelope,mammal,animal,curated-v1,high,
 eagle,bird,animal,curated-v1,high,
 sparrow,bird,animal,curated-v1,high,
@@ -81,7 +81,7 @@ quail,bird,animal,curated-v1,high,
 kingfisher,bird,animal,curated-v1,high,
 albatross,bird,animal,curated-v1,high,
 puffin,bird,animal,curated-v1,high,
-swallow,bird,animal,curated-v1,high,
+swallow,bird,animal,curated-v1,medium,T-017: the verb is the main sense
 starling,bird,animal,curated-v1,high,
 blackbird,bird,animal,curated-v1,high,
 wren,bird,animal,curated-v1,high,
@@ -102,8 +102,8 @@ herring,fish,animal,curated-v1,high,
 sardine,fish,animal,curated-v1,high,
 mackerel,fish,animal,curated-v1,high,
 eel,fish,animal,curated-v1,high,
-perch,fish,animal,curated-v1,high,
-pike,fish,animal,curated-v1,high,
+perch,fish,animal,curated-v1,medium,T-017: main sense is a bird's perch / the verb
+pike,fish,animal,curated-v1,medium,T-017: also a polearm (weapon)
 bass,fish,animal,curated-v1,medium,also a musical instrument / voice
 halibut,fish,animal,curated-v1,high,
 swordfish,fish,animal,curated-v1,high,
@@ -138,7 +138,7 @@ moth,insect,animal,curated-v1,high,
 beetle,insect,animal,curated-v1,high,
 ladybug,insect,animal,curated-v1,high,
 grasshopper,insect,animal,curated-v1,high,
-cricket,insect,animal,curated-v1,high,
+cricket,insect,animal,curated-v1,medium,T-017: the sport is the main sense
 dragonfly,insect,animal,curated-v1,high,
 cockroach,insect,animal,curated-v1,high,
 termite,insect,animal,curated-v1,high,
@@ -157,7 +157,7 @@ earwig,insect,animal,curated-v1,high,
 aphid,insect,animal,curated-v1,high,
 midge,insect,animal,curated-v1,high,
 horsefly,insect,animal,curated-v1,high,
-silverfish,insect,animal,curated-v1,high,
+silverfish,insect,animal,curated-v1,medium,T-017: name suggests a fish; last subtoken is 'fish'
 stick insect,insect,animal,curated-v1,high,
 damselfly,insect,animal,curated-v1,high,
 snake,reptile,animal,curated-v1,high,
@@ -173,7 +173,7 @@ cobra,reptile,animal,curated-v1,high,
 python,reptile,animal,curated-v1,medium,also a programming language
 viper,reptile,animal,curated-v1,high,
 rattlesnake,reptile,animal,curated-v1,high,
-komodo,reptile,animal,curated-v1,high,
+komodo,reptile,animal,curated-v1,medium,T-017: the island; the animal is the Komodo dragon
 anaconda,reptile,animal,curated-v1,high,
 boa,reptile,animal,curated-v1,medium,also a scarf
 skink,reptile,animal,curated-v1,high,
@@ -234,7 +234,7 @@ celery,vegetable,plant,curated-v1,high,
 pea,vegetable,plant,curated-v1,high,
 bean,vegetable,plant,curated-v1,high,
 cucumber,vegetable,plant,curated-v1,high,
-garlic,vegetable,plant,curated-v1,high,
+garlic,vegetable,plant,curated-v1,medium,T-017: also treated as a herb
 radish,vegetable,plant,curated-v1,high,
 turnip,vegetable,plant,curated-v1,high,
 beet,vegetable,plant,curated-v1,high,
@@ -253,7 +253,7 @@ corn,vegetable,plant,curated-v1,medium,botanically a grain
 chard,vegetable,plant,curated-v1,high,
 shallot,vegetable,plant,curated-v1,high,
 rutabaga,vegetable,plant,curated-v1,high,
-fennel,vegetable,plant,curated-v1,high,
+fennel,vegetable,plant,curated-v1,medium,T-017: also a herb
 arugula,vegetable,plant,curated-v1,high,
 watercress,vegetable,plant,curated-v1,high,
 endive,vegetable,plant,curated-v1,high,
@@ -275,12 +275,12 @@ sequoia,tree,plant,curated-v1,high,
 cypress,tree,plant,curated-v1,high,
 poplar,tree,plant,curated-v1,high,
 sycamore,tree,plant,curated-v1,high,
-chestnut,tree,plant,curated-v1,high,
-walnut,tree,plant,curated-v1,high,
+chestnut,tree,plant,curated-v1,medium,T-017: main sense is the nut
+walnut,tree,plant,curated-v1,medium,T-017: main sense is the nut
 larch,tree,plant,curated-v1,high,
 yew,tree,plant,curated-v1,high,
-hemlock,tree,plant,curated-v1,high,
-magnolia,tree,plant,curated-v1,high,
+hemlock,tree,plant,curated-v1,medium,T-017: main sense is the poison plant
+magnolia,tree,plant,curated-v1,medium,T-017: commonly thought of as a flower
 eucalyptus,tree,plant,curated-v1,high,
 baobab,tree,plant,curated-v1,high,
 juniper,tree,plant,curated-v1,high,
@@ -303,7 +303,7 @@ daffodil,flower,plant,curated-v1,high,
 violet,flower,plant,curated-v1,medium,also a colour
 poppy,flower,plant,curated-v1,high,
 carnation,flower,plant,curated-v1,high,
-lavender,flower,plant,curated-v1,high,
+lavender,flower,plant,curated-v1,medium,T-017: also a herb and a colour
 jasmine,flower,plant,curated-v1,high,
 iris,flower,plant,curated-v1,medium,also part of the eye
 marigold,flower,plant,curated-v1,high,
@@ -351,12 +351,12 @@ sorrel,herb,plant,curated-v1,high,
 lovage,herb,plant,curated-v1,high,
 borage,herb,plant,curated-v1,high,
 cake,dessert,food,curated-v1,high,
-pie,dessert,food,curated-v1,high,
+pie,dessert,food,curated-v1,medium,T-017: savoury pies are dishes
 cookie,dessert,food,curated-v1,high,
 brownie,dessert,food,curated-v1,high,
 pudding,dessert,food,curated-v1,high,
 cupcake,dessert,food,curated-v1,high,
-muffin,dessert,food,curated-v1,high,
+muffin,dessert,food,curated-v1,medium,T-017: breakfast rather than dessert
 doughnut,dessert,food,curated-v1,high,
 tart,dessert,food,curated-v1,high,
 cheesecake,dessert,food,curated-v1,high,
@@ -364,7 +364,7 @@ custard,dessert,food,curated-v1,high,
 mousse,dessert,food,curated-v1,high,
 sorbet,dessert,food,curated-v1,high,
 fudge,dessert,food,curated-v1,high,
-trifle,dessert,food,curated-v1,high,
+trifle,dessert,food,curated-v1,medium,T-017: main sense is 'a trivial thing'
 macaron,dessert,food,curated-v1,high,
 eclair,dessert,food,curated-v1,high,
 pastry,dessert,food,curated-v1,medium,category rather than item
@@ -372,7 +372,7 @@ meringue,dessert,food,curated-v1,high,
 gelato,dessert,food,curated-v1,high,
 waffle,dessert,food,curated-v1,medium,breakfast rather than dessert
 pancake,dessert,food,curated-v1,medium,breakfast rather than dessert
-crumble,dessert,food,curated-v1,high,
+crumble,dessert,food,curated-v1,medium,T-017: the verb is the main sense
 souffle,dessert,food,curated-v1,high,
 tiramisu,dessert,food,curated-v1,high,
 parfait,dessert,food,curated-v1,high,
@@ -405,7 +405,7 @@ espresso,drink,food,curated-v1,high,
 cappuccino,drink,food,curated-v1,high,
 latte,drink,food,curated-v1,high,
 tequila,drink,food,curated-v1,high,
-sake,drink,food,curated-v1,high,
+sake,drink,food,curated-v1,medium,T-017: main sense is 'for the sake of'
 kombucha,drink,food,curated-v1,high,
 punch,drink,food,curated-v1,medium,polysemous
 liqueur,drink,food,curated-v1,high,
@@ -427,7 +427,7 @@ lasagna,dish,food,curated-v1,high,
 omelette,dish,food,curated-v1,high,
 risotto,dish,food,curated-v1,high,
 paella,dish,food,curated-v1,high,
-casserole,dish,food,curated-v1,high,
+casserole,dish,food,curated-v1,medium,T-017: also the cooking pot (kitchenware)
 noodle,dish,food,curated-v1,medium,ingredient rather than dish
 dumpling,dish,food,curated-v1,high,
 kebab,dish,food,curated-v1,high,
@@ -457,7 +457,7 @@ van,vehicle,artifact,curated-v1,high,
 tractor,vehicle,artifact,curated-v1,high,
 scooter,vehicle,artifact,curated-v1,high,
 tram,vehicle,artifact,curated-v1,high,
-subway,vehicle,artifact,curated-v1,high,
+subway,vehicle,artifact,curated-v1,medium,"T-017: a rail system, not a vehicle"
 yacht,vehicle,artifact,curated-v1,high,
 canoe,vehicle,artifact,curated-v1,high,
 kayak,vehicle,artifact,curated-v1,high,
@@ -480,13 +480,13 @@ caravan,vehicle,artifact,curated-v1,high,
 hammer,tool,artifact,curated-v1,high,
 screwdriver,tool,artifact,curated-v1,high,
 wrench,tool,artifact,curated-v1,high,
-saw,tool,artifact,curated-v1,high,
+saw,tool,artifact,curated-v1,medium,T-017: past tense of see is the main sense
 drill,tool,artifact,curated-v1,high,
 pliers,tool,artifact,curated-v1,high,
 chisel,tool,artifact,curated-v1,high,
 shovel,tool,artifact,curated-v1,high,
 rake,tool,artifact,curated-v1,high,
-axe,tool,artifact,curated-v1,high,
+axe,tool,artifact,curated-v1,medium,T-017: equally a weapon
 spade,tool,artifact,curated-v1,high,
 crowbar,tool,artifact,curated-v1,high,
 mallet,tool,artifact,curated-v1,high,
@@ -515,7 +515,7 @@ desk,furniture,artifact,curated-v1,high,
 shelf,furniture,artifact,curated-v1,high,
 cabinet,furniture,artifact,curated-v1,high,
 dresser,furniture,artifact,curated-v1,high,
-wardrobe,furniture,artifact,curated-v1,high,
+wardrobe,furniture,artifact,curated-v1,medium,T-017: also a person's clothes (clothing)
 stool,furniture,artifact,curated-v1,high,
 bench,furniture,artifact,curated-v1,high,
 couch,furniture,artifact,curated-v1,high,
@@ -523,7 +523,7 @@ bookcase,furniture,artifact,curated-v1,high,
 armchair,furniture,artifact,curated-v1,high,
 nightstand,furniture,artifact,curated-v1,high,
 cupboard,furniture,artifact,curated-v1,high,
-ottoman,furniture,artifact,curated-v1,high,
+ottoman,furniture,artifact,curated-v1,medium,T-017: main sense is the Ottoman Empire
 recliner,furniture,artifact,curated-v1,high,
 futon,furniture,artifact,curated-v1,high,
 crib,furniture,artifact,curated-v1,high,
@@ -533,9 +533,9 @@ credenza,furniture,artifact,curated-v1,high,
 chaise,furniture,artifact,curated-v1,high,
 cot,furniture,artifact,curated-v1,high,
 footstool,furniture,artifact,curated-v1,high,
-bureau,furniture,artifact,curated-v1,high,
+bureau,furniture,artifact,curated-v1,medium,T-017: main sense is an office or agency
 armoire,furniture,artifact,curated-v1,high,
-vanity,furniture,artifact,curated-v1,high,
+vanity,furniture,artifact,curated-v1,medium,T-017: main sense is pride
 divan,furniture,artifact,curated-v1,high,
 shirt,clothing,artifact,curated-v1,high,
 pants,clothing,artifact,curated-v1,high,
@@ -580,7 +580,7 @@ moccasin,footwear,artifact,curated-v1,high,
 flipflop,footwear,artifact,curated-v1,high,
 stiletto,footwear,artifact,curated-v1,high,
 pump,footwear,artifact,curated-v1,low,shoe sense is rare
-wader,footwear,artifact,curated-v1,high,
+wader,footwear,artifact,curated-v1,medium,T-017: singular is a wading bird; the footwear is waders
 espadrille,footwear,artifact,curated-v1,high,
 mule,footwear,artifact,curated-v1,low,animal and shoe
 oxford,footwear,artifact,curated-v1,low,proper noun sense dominates
@@ -591,7 +591,7 @@ heel,footwear,artifact,curated-v1,low,body part and shoe part; also listed under
 platform,footwear,artifact,curated-v1,low,shoe sense is rare
 spoon,kitchenware,artifact,curated-v1,high,
 fork,kitchenware,artifact,curated-v1,high,
-knife,kitchenware,artifact,curated-v1,high,
+knife,kitchenware,artifact,curated-v1,medium,T-017: also a weapon and a tool
 plate,kitchenware,artifact,curated-v1,high,
 bowl,kitchenware,artifact,curated-v1,high,
 cup,kitchenware,artifact,curated-v1,high,
@@ -610,7 +610,7 @@ wok,kitchenware,artifact,curated-v1,high,
 tongs,kitchenware,artifact,curated-v1,high,
 saucepan,kitchenware,artifact,curated-v1,high,
 teapot,kitchenware,artifact,curated-v1,high,
-jug,kitchenware,artifact,curated-v1,high,
+jug,kitchenware,artifact,curated-v1,medium,"T-017: equally a container (jar, bottle, flask)"
 pitcher,kitchenware,artifact,curated-v1,medium,also a baseball player
 sieve,kitchenware,artifact,curated-v1,high,
 rolling pin,kitchenware,artifact,curated-v1,high,
@@ -672,12 +672,12 @@ sabre,weapon,artifact,curated-v1,high,
 cutlass,weapon,artifact,curated-v1,high,
 javelin,weapon,artifact,curated-v1,high,
 catapult,weapon,artifact,curated-v1,high,
-slingshot,weapon,artifact,curated-v1,high,
+slingshot,weapon,artifact,curated-v1,medium,T-017: usually a toy
 harpoon,weapon,artifact,curated-v1,high,
 bayonet,weapon,artifact,curated-v1,high,
 trident,weapon,artifact,curated-v1,high,
 rapier,weapon,artifact,curated-v1,high,
-machete,weapon,artifact,curated-v1,high,
+machete,weapon,artifact,curated-v1,medium,T-017: mainly a cutting tool
 torpedo,weapon,artifact,curated-v1,high,
 doll,toy,artifact,curated-v1,high,
 ball,toy,artifact,curated-v1,high,
@@ -686,7 +686,7 @@ yoyo,toy,artifact,curated-v1,high,
 puzzle,toy,artifact,curated-v1,high,
 teddy,toy,artifact,curated-v1,high,
 rattle,toy,artifact,curated-v1,high,
-marble,toy,artifact,curated-v1,high,
+marble,toy,artifact,curated-v1,medium,T-017: main sense is the stone; the toy is marbles
 top,toy,artifact,curated-v1,low,spinning top; polysemous
 balloon,toy,artifact,curated-v1,high,
 frisbee,toy,artifact,curated-v1,high,
@@ -696,8 +696,8 @@ lego,toy,artifact,curated-v1,medium,brand name
 robot,toy,artifact,curated-v1,medium,not only a toy
 dollhouse,toy,artifact,curated-v1,high,
 pinwheel,toy,artifact,curated-v1,high,
-jigsaw,toy,artifact,curated-v1,high,
-skateboard,toy,artifact,curated-v1,high,
+jigsaw,toy,artifact,curated-v1,medium,T-017: also a power saw (tool)
+skateboard,toy,artifact,curated-v1,medium,T-017: transport; scooter is a vehicle
 trampoline,toy,artifact,curated-v1,high,
 playdough,toy,artifact,curated-v1,low,brand-like
 kaleidoscope,toy,artifact,curated-v1,high,
@@ -712,8 +712,8 @@ television,device,artifact,curated-v1,high,
 radio,device,artifact,curated-v1,high,
 camera,device,artifact,curated-v1,high,
 printer,device,artifact,curated-v1,high,
-keyboard,device,artifact,curated-v1,high,
-mouse pad,device,artifact,curated-v1,high,
+keyboard,device,artifact,curated-v1,medium,T-017: also a musical instrument
+mouse pad,device,artifact,curated-v1,low,T-017: not an electronic device; contains the item mouse
 microwave,device,artifact,curated-v1,high,
 refrigerator,device,artifact,curated-v1,high,
 toaster,device,artifact,curated-v1,high,
@@ -903,7 +903,7 @@ amethyst,gem,nature,curated-v1,high,
 garnet,gem,nature,curated-v1,high,
 jade,gem,nature,curated-v1,high,
 onyx,gem,nature,curated-v1,high,
-turquoise,gem,nature,curated-v1,high,
+turquoise,gem,nature,curated-v1,medium,T-017: the colour is the main sense
 quartz,gem,nature,curated-v1,high,
 amber,gem,nature,curated-v1,medium,"fossil resin, not a mineral"
 jasper,gem,nature,curated-v1,high,
@@ -919,12 +919,12 @@ lapis,gem,nature,curated-v1,high,
 mountain,landform,nature,curated-v1,high,
 hill,landform,nature,curated-v1,high,
 valley,landform,nature,curated-v1,high,
-river,landform,nature,curated-v1,high,
-lake,landform,nature,curated-v1,high,
-ocean,landform,nature,curated-v1,high,
+river,landform,nature,curated-v1,medium,"T-017: a body of water, not a landform"
+lake,landform,nature,curated-v1,medium,"T-017: a body of water, not a landform"
+ocean,landform,nature,curated-v1,medium,"T-017: a body of water, not a landform"
 island,landform,nature,curated-v1,high,
 desert,landform,nature,curated-v1,high,
-forest,landform,nature,curated-v1,high,
+forest,landform,nature,curated-v1,low,"T-017: vegetation, not a landform; overlaps tree"
 canyon,landform,nature,curated-v1,high,
 cliff,landform,nature,curated-v1,high,
 volcano,landform,nature,curated-v1,high,
@@ -938,11 +938,11 @@ marsh,landform,nature,curated-v1,high,
 peninsula,landform,nature,curated-v1,high,
 delta,landform,nature,curated-v1,high,
 dune,landform,nature,curated-v1,high,
-meadow,landform,nature,curated-v1,high,
+meadow,landform,nature,curated-v1,medium,"T-017: grassland, not a landform"
 prairie,landform,nature,curated-v1,high,
 gorge,landform,nature,curated-v1,high,
 ridge,landform,nature,curated-v1,high,
-lagoon,landform,nature,curated-v1,high,
+lagoon,landform,nature,curated-v1,medium,"T-017: a body of water, not a landform"
 fjord,landform,nature,curated-v1,high,
 crater,landform,nature,curated-v1,high,
 iron,metal,nature,curated-v1,high,
@@ -962,9 +962,9 @@ magnesium,metal,nature,curated-v1,high,
 tungsten,metal,nature,curated-v1,high,
 uranium,metal,nature,curated-v1,high,
 lithium,metal,nature,curated-v1,high,
-sodium,metal,nature,curated-v1,high,
-potassium,metal,nature,curated-v1,high,
-calcium,metal,nature,curated-v1,high,
+sodium,metal,nature,curated-v1,medium,T-017: everyday sense is a nutrient; not a typical metal
+potassium,metal,nature,curated-v1,medium,T-017: everyday sense is a nutrient; not a typical metal
+calcium,metal,nature,curated-v1,medium,T-017: everyday sense is a nutrient; not a typical metal
 steel,metal,nature,curated-v1,medium,alloy
 bronze,metal,nature,curated-v1,medium,alloy
 brass,metal,nature,curated-v1,medium,alloy; also instruments
