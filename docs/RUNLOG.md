@@ -1,0 +1,389 @@
+# Run log: the D-023 run plan (started 2026-11-29)
+
+The live state of RUNBOOK §4b–§4c. Jobs are **submitted** to the deployed Modal app
+(`neuro240-icl-geometry`, workspace `yravipati`), so they run with the laptop off. At each
+handoff:
+1. Open the laptop and start Claude in this folder.
+2. Say "continue the run plan".
+3. The agent reads this file, pulls results (`make remote-pull`), checks them, submits the next
+   batch, and updates this file.
+
+Job status without the laptop: modal.com → workspace `yravipati` → apps → neuro240-icl-geometry.
+
+**Conventions:**
+- **Submit:** `uv run --group remote modal run scripts/modal_app.py::submit [--cpu|--large] --cmd "<script> <args>"`.
+  Never `make remote*` while the laptop will be off; a dropped connection cancels the job.
+- **Deploy:** from a clean, committed tree only:
+  `NEURO240_CPU=16 NEURO240_NONPREEMPTIBLE=1 uv run --group remote modal deploy scripts/modal_app.py`.
+  The jobs record the deploy-time commit. Redeploy after any code change, and after the freeze.
+- **Shorthand in commands:** `M="--model Qwen/Qwen3.5-2B-Base"`, `K="--knowledge qwen3.5-2b-base"`.
+- **Commits:** the user authorised local commits whenever a clean tree is needed before a
+  deploy. Never push.
+
+## Deployments
+| When (UTC) | Commit | What it holds |
+|---|---|---|
+| 2026-11-29 23:4x | 2426a09 | pre-T-017 banks and the midterm prompts; used only for the preflight |
+| 2026-11-30 03:3x | 1e61636 | T-017 item changes (D-029), new prompt sets |
+| 2026-11-30 04:5x | 7c347ee | + unique run dirs per Modal job (`ICL_RUN_SUFFIX`) |
+| 2026-11-30 07:3x | be03934 | + H2 workers per reserved core, in-memory arrays; **current** |
+
+## Done
+- **Step 0:**
+  - prompt sets regenerated after T-017 (main Exp 1 counts unchanged; Exp 2 identical);
+  - THINGS fetched;
+  - T-017 done (D-029).
+- **Step 1, preflight (all passed):**
+  - Neutral cache `data/cache/qwen3.5-2b-base/neutral_bafed9d107e9` (1,194 items, 71 s).
+  - `results/20261129-2357_exp1_qwen3.5-2b-base_repro`: equals the midterm `20261110-1811` on
+    2,000 prompts (answers 100%, max margin diff 7e-5). `fp16_overflow` is {} with demo states,
+    and revision `b1485b2fa6dfa1287294f269f5fb618e03d52d7c` is recorded.
+  - `results/20261129-2358_exp2_qwen3.5-2b-base_main-val`: equals the midterm `20261110-1822`
+    on all 8,448 prompts (max diff 9e-5). **This is V2**, the Exp 2 val run for everything below;
+    its prompts are identical after T-017.
+  - `results/20261129-2358_exp1_qwen3.5-2b-base_main-val-limit64`: smoke test of the main val
+    config, ok.
+- **Step 2 (done; all `ok`, clean 1e61636, `fp16_overflow` {}):**
+  - **ND** = `results/20261130-0338_nodemo_qwen3.5-2b-base_nodemo-val` (408 prompts).
+  - **V1** = `results/20261130-0339_exp1_qwen3.5-2b-base_main-val` (83,616 prompts, 1,778 s).
+    Accuracy 0.608 at m = 2 and 0.879 at m = 4 (midterm 0.61 / 0.89).
+  - **FX1** = `results/20261130-0339_exp1_qwen3.5-2b-base_fixedctx-val` (6,030 prompts).
+  - **FX2** = `results/20261130-0340_exp2_qwen3.5-2b-base_fixedctx-val` (4,416 prompts).
+  - Lens codes: `results/20261130-0340_lenscodes_qwen3.5-2b-base_neutral`.
+  - Instruct neutral cache: `qwen3.5-2b/neutral_bafed9d107e9`. 9B weights are on the hf volume.
+
+## Running (handoff 2, submitted 2026-11-30 ~04:30 UTC from 1e61636)
+- **Step 3, layer A:** every command in the list below was submitted once (two needed a
+  retry after a client error before the spawn).
+- **H2 val rerun:** `run_exp2_h2.py --run $V2 --n-perm 2000`. Long.
+- **Instruct 2B:** check_tokenization, make_lens_codes, the exp1_main_val_2b-instruct and
+  nodemo_val_2b-instruct behavior runs.
+- **9B:**
+  - check_tokenization;
+  - the timing run (500 prompts, A100-80GB);
+  - run_knowledge and run_neutral (`--large`).
+- At the next pull, check for duplicate run folders; there should be none.
+
+## SECONDARY AND REPLICATION RUNS (2026-11-30 19:36–19:58 UTC, 94a75e3, all `ok`)
+- **H4 rule readout, Exp 2 test.**
+  Runs: `…1936_exp3readout…-jlens-c183ba`, `…-logitlens-af6863`; statistics
+  `…1956_exp3readoutstats…-h4-stats-aab5f0`.
+  - Decision window, explicit − random label: J-lens +0.096 [0.085, 0.107], logit lens +0.057
+    [0.050, 0.063].
+  - Inferred rule (main − random): J-lens −0.0003 [−0.0018, 0.0011].
+  - This repeats the val pattern: a stated rule is readable, an inferred one is not.
+- **H5 J-space, Exp 2 val → test:** `…1937_exp3jspace…-h5-9e7ef8`. Test AUROC of the shift
+  score: J-space 0.47–0.50 against full states 0.54–0.56 (lens layers 8, 11, 13), so J-space
+  doesn't beat full states.
+- **Exp 1 lens geometry on test** (layers from val): `…1940_exp1lensgeom…-8650c9`. J-space ρ 0.193
+  vs full 0.384, difference CI [−0.358, −0.027]. Concepts and logit variants are not different
+  from full.
+- **Label readout (T-046), Exp 1 test:** `…1937_exp1labelreadout…-jlens-4f7757`, `…-logitlens-4d3021`.
+  On m = 2 prompts whose answer breaks the pattern, the correct label leads in the lens up to
+  lens layer 13.
+- **Exp 2 decoder vs model, test:** `…1937_readoutalign…-77576f`.
+- **Exp 1 decoder vs model, test** (`…1726_readoutalign…-c8f273`, state 20): decoder 0.925 vs
+  LLM 0.745. On m = 2 "breaks" prompts, decoder 0.866 vs LLM 0.328.
+- **Order R² on test** (`…1746_exp1order…-60dc78`): order adds +0.189 [0.171, 0.209] over
+  geometry; geometry adds +0.028 [0.021, 0.035] over order.
+- **THINGS on test** (`…1727_exp1human…-c65074`): human geometry ρ 0.198 [−0.089, 0.431] vs the
+  LLM's 0.412 [0.219, 0.563], difference −0.213 [−0.383, −0.055].
+- **Template robustness (io):** P1 ρ 0.492 [0.289, 0.629]; P2 +0.649 [0.617, 0.680].
+- **Val H2 with intervals** (`…1937_exp2h2…-f91cd1`):
+  - query ΔSNR_cued +0.0001 [−0.0015, 0.0016], p 0.46;
+  - decision selectivity +0.0161 [0.0107, 0.0214], p 0.0005.
+- **Comparison models, Exp 1 val, exploratory:**
+  - 9B ρ 0.341 [0.173, 0.494] at state 20 (`…1939_exp1_qwen3.5-9b-base_exploratory-888cd3`);
+  - instruct 2B ρ 0.480 [0.332, 0.587] at state 14 (`…0728_exp1_qwen3.5-2b_exploratory-b6780d`);
+  - prompt level for both (`…1939_exp1prompt_qwen3.5-9b-base…-ea899d`,
+    `…1940_exp1prompt_qwen3.5-2b…-df2f23`).
+- **Cost:** juicy0785 metered $18.91 of $30 at the end.
+
+## CONFIRMATORY FAMILY DONE (2026-11-30 19:24 UTC): `results/20261130-1424_confirmatory_-_d023`
+All checks passed (`confirmatory: true`, no problems, none missing; 7 test-split runs, all
+clean, with the frozen file identical at their commits). Holm–Bonferroni over six tests,
+α = 0.05:
+
+| Test | Estimate | CI | p | Holm p | H0 rejected |
+|---|---|---|---|---|---|
+| P1 ρ within m | 0.384 | [0.221, 0.508] | 0.001 | 0.002 | yes |
+| P2 continues − breaks (m = 2) | +0.545 | [0.522, 0.569] | 0.0001 | 0.0005 | yes |
+| P3 decision selectivity | +0.0131 | [0.0076, 0.0185] | 0.0005 | 0.002 | yes |
+| P4 query ΔSNR_cued, equivalence within ±0.0084 | −0.0015 | 90% [−0.0029, −0.0001] | 4e-17 | ~0 | yes |
+| P5 H3 AUROC gain | +0.0009 | [−0.0002, 0.0020] | 0.062 | 0.062 | no |
+| P6-B theory + order vs order | +0.0119 nats/prompt | [0.0077, 0.0156] | 0.0005 | 0.002 | yes |
+
+**Notes:**
+- **P1:** ρ by m is 0.296 at m = 2 and 0.473 at m = 4. Null 95th percentile 0.122; split-half
+  0.618; ρ ceiling 0.874; 1,860 tasks.
+- **P3/P4** are from the repeated run `results/20261130-1916_exp2h2_qwen3.5-2b-base_h2-95e231`
+  (94a75e3; logged in D-023 as an infrastructure repeat). The first run, `…1657_exp2h2…-0d86b9`,
+  was abandoned and its outputs aren't used.
+- **P4's 90% CI** lies inside ±δ, but just below 0.
+- **P5** used the H3 layer selected on val (7).
+
+**Still open:**
+- the 9B and instruct-2B analyses (their caches are in yravipati; run after its credit renews);
+- the optional full val H2 rerun with CIs;
+- the PROGRESS and report write-up.
+
+juicy0785 metered $15.41 of its $30 credit by 19:24 UTC.
+
+## TEST PHASE (juicy0785, 2026-11-30 16:45 UTC onwards)
+- **Freeze:** δ point-estimate run `results/20261130-1645_exp2h2_qwen3.5-2b-base_h2-491ee6`;
+  decision ΔSNR_cued 0.0336055, so δ = 0.00840137. Frozen in commit **2208d11**
+  (`configs/confirmatory.yaml`, D-023). Later commits (f42996b: volume reload) keep the frozen
+  file byte-identical.
+- **Test behavior** (2208d11, clean, all `ok`, `fp16_overflow` {}):
+  - **T1** `results/20261130-1652_exp1_qwen3.5-2b-base_main-test-8faa7d` (89,280 prompts)
+  - **T2** `results/20261130-1652_exp2_qwen3.5-2b-base_main-test-bef3ae` (9,216 prompts)
+  - **IO** `results/20261130-1652_exp1_qwen3.5-2b-base_main-test-io-538f8b` (23,040 prompts)
+- **Primary family:**
+  - P1 `results/20261130-1726_exp1_qwen3.5-2b-base_analysis-c2be3d` (state 9 selected on val, as
+    frozen)
+  - P2 `results/20261130-1726_exp1p2_qwen3.5-2b-base_p2-1a8a17`
+  - P3/P4: H2 test `results/20261130-1657_exp2h2_qwen3.5-2b-base_h2-0d86b9` (`--long`; running)
+  - P5 `results/20261130-1658_exp2h3_qwen3.5-2b-base_h3-f49b0b`
+  - P6-B: the first try (1731, `…seqtheory-full-ab0f8c`) failed on a stale volume view (P1's
+    tasks.parquet not visible). It was resubmitted from f42996b (running).
+- **Secondary:**
+  - io P1 `…1706_exp1_qwen3.5-2b-base_analysis-io-fffcb5`
+  - io P2 `…1706_exp1p2_qwen3.5-2b-base_p2-io-f97434`
+  - prompt level `…1726_exp1prompt…-cfc547`
+  - decoder vs model `…1726_readoutalign…-c8f273`
+  - THINGS `…1727_exp1human…-c65074` (layer 15 from val)
+  - logistic model `…1731_exp1logit…-7db3bb`
+  - in-context `…1746_exp1incontext…-060837`
+  - order `…1746_exp1order…-60dc78` (running)
+  - robustness `…1748_exp2robust…-dc35ee` (preempted; Modal restarts it, under a new dir)
+- **Integrity:** `check_integrity.py --run T2` was submitted.
+- **Last step:** pull, then locally:
+  `uv run python scripts/run_confirmatory.py --p1 <P1> --p2 <P2> --h2 <H2 test> --p5 <P5> --p6 <P6-B>`
+
+## WORKSPACE SWITCH (2026-11-30 ~16:40 UTC): runs continue in `juicy0785`
+- **Why:** the `yravipati` credit ran out. This month it metered $40.59 against a $30 credit
+  ($10.05 billable), mostly CPU and memory: the stuck H2 job and the 3× non-preemptible CPU
+  jobs. `yashwanth-ravipati` is also past its $30 this month.
+- **Code (94aebf3):**
+  - `--cpu` jobs run preemptible on 8 cores;
+  - `--cpu --long` (16 cores, non-preemptible) is only for the H2 runs;
+  - the deploy needs no environment variables any more.
+- **juicy0785 holds:**
+  - the deployment of 94aebf3 (clean);
+  - neuro240-cache: `qwen3.5-2b-base/neutral_bafed9d107e9` and `qwen3.5-2b-base/28412d6c97ea`
+    (V2 states), copied from yravipati;
+  - neuro240-results: all 35 finished val runs (status ok), uploaded from the laptop;
+  - neuro240-hf: empty. The 2B weights download on first use; run `download_model.py` first
+    so parallel jobs don't each download.
+- **Not copied:** the V1 states (`1bb706860b9d`, ~30 GB; no remaining step reads them), and the
+  9B and instruct caches. Their analyses (secondary) can run in yravipati after its credit
+  renews.
+- **Commands:** use `MODAL_PROFILE=juicy0785` (the Makefile default now).
+- **δ:** comes from a point-estimate run on V2 (`--n-boot 0 --n-perm 0 --no-jackknife`). It
+  matches the full rerun's point estimate exactly. The full val rerun with CIs and the twin
+  null is exploratory and optional (~2.5 h on `--long`, ~$8).
+
+## MODAL PAUSED (user, 2026-11-30 07:39 UTC): nothing running, app stopped
+The deployed app was stopped (`modal app stop`), which cancelled every running job. Nothing
+runs or bills until the next deploy.
+
+**Cancelled; their run dirs on the volume have no status, so ignore them:**
+- the H2 val rerun `20261130-0728_exp2h2…-708cf8` (~10 min in);
+- the H2 timing run `20261130-0723_exp2h2…-e97ea5`;
+- the 9B `exp1_analysis` (`…0728_exp1_qwen3.5-9b-base_exploratory-580f88`);
+- the 9B prompt level (`…-59791e`);
+- the instruct prompt level (`…0729_exp1prompt_qwen3.5-2b_prompt-level-ab5506`).
+
+Finished before the pause: the instruct `exp1_analysis`
+`results/20261130-0728_exp1_qwen3.5-2b_exploratory-b6780d` (ok).
+
+**To resume:**
+1. Deploy from a clean tree (HEAD dd78bd8 or later):
+   `NEURO240_CPU=16 NEURO240_NONPREEMPTIBLE=1 uv run --group remote modal deploy scripts/modal_app.py`.
+2. Resubmit with `submit`:
+   - `--cpu`: `run_exp2_h2.py --run results/20261129-2358_exp2_qwen3.5-2b-base_main-val --n-perm 2000`
+     (~2.5 h; it gives δ);
+   - the 9B `run_exp1_analysis.py` and `run_exp1_prompt_level.py`
+     (`--model Qwen/Qwen3.5-9B-Base --behavior results/20261130-0442_exp1_qwen3.5-9b-base_main-val-9a8c8c --knowledge qwen3.5-2b-base`,
+     the analysis with `--select-split val --eval-split val`);
+   - the instruct `run_exp1_prompt_level.py`
+     (`--model Qwen/Qwen3.5-2B --behavior results/20261130-0425_exp1_qwen3.5-2b_main-val --knowledge qwen3.5-2b-base`).
+3. Then follow "FREEZE APPROVED" below.
+
+## FREEZE APPROVED (student, 2026-11-30 ~07:40 UTC); waiting only for δ
+**Approved choices** (exactly the freeze proposal above):
+- P1 state 9.
+- P6 method B, representation full, layer 9 (`select_from` null).
+- δ = 0.25 × the decision-window `h2_delta_snr_cued` of the H2 val rerun
+  `results/20261130-0728_exp2h2_qwen3.5-2b-base_h2-708cf8` (from be03934; ETA ~10:00 UTC).
+- Also committed: dd78bd8, the confirmatory-runner fixes. Resample minimums now apply to the
+  draws requested, and P6-B's theory run must be the P1 run.
+- The dead H2 dirs `20261130-0421_exp2h2…`, `20261130-0712_exp2h2…-bc6057` (cancelled) and the
+  timing run `20261130-0723_exp2h2…-e97ea5` are not the val rerun.
+
+**When H2 val is done:**
+1. Pull. Check `status: ok`, `n_unpaired` 0 and `n_perm` 2000 at the decision window.
+2. δ = 0.25 × the decision `h2_delta_snr_cued` estimate, written with 6 significant digits.
+3. Edit `configs/confirmatory.yaml`:
+   - `frozen: true`;
+   - `val_runs.exp1` = `results/20261130-0339_exp1_qwen3.5-2b-base_main-val`;
+   - `val_runs.exp2` = `results/20261129-2358_exp2_qwen3.5-2b-base_main-val`;
+   - `p1.layer: 9`, `h2.delta: <δ>`;
+   - `p6: {method: B, representation: full, layer: 9, select_from: null}`.
+4. Write the freeze into D-023, with the values and the val run IDs.
+5. Commit (clean tree), redeploy, and check that `GIT_ENV` shows the freeze commit with dirty 0.
+6. Submit the test GPU runs: `exp1_main_test_2b-base`, `exp2_main_test_2b-base` and
+   `exp1_main_test_io_2b-base` (configs/runs).
+
+**After those, RUNBOOK §4c with `submit`**, with T1, T2 and IO the test runs:
+- P1: `run_exp1_analysis.py $M --behavior $V1 $T1 --select-split val --eval-split test $K`
+- P2: `run_exp1_p2.py --behavior $T1`
+- P3/P4: `--cpu run_exp2_h2.py --run $T2 --n-perm 2000 --perm-positions decision --n-boot 0
+  --equivalence-delta <δ> --groups-from $V2` (~1 h)
+- P5: `run_exp2_h3.py --val-run $V2 --test-run $T2`
+- Integrity check: `check_integrity.py --run $T2`
+- **Then**, because it needs the P1 test run:
+  - P6-B: `run_exp1_sequence_theory.py --fit-behavior $V1 --behavior $T1 --theory <P1 test run>`
+  - secondaries with `--layer-from` / `--state-from` the val runs listed above
+  - the io P1/P2
+- **Finally:** pull, then locally `run_confirmatory.py --p1 … --p2 … --h2 … --p5 … --p6 …`.
+
+## RESUMED 2026-11-30 07:07 UTC
+**Everything from before the pause finished `ok`, except the first H2 val rerun.** That run was
+stuck: 32 workers on 16 reserved cores reading memmapped arrays under gVisor, and no batch
+finished in 2.7 h. It was cancelled with `modal app stop` (user OK), and be03934 fixed it. A
+timing run on V2 (decision perms 200, jackknife) shows ~0.36 evaluations/s on the 10-layer
+window, so the full val rerun takes ~2.5–3 h and the test configuration ~1 h.
+
+**New val runs (from 7c347ee):**
+- order `results/20261130-0441_exp1order_qwen3.5-2b-base_order-68e0fd`
+- V1 readout `results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8`
+- in-context `results/20261130-0442_exp1incontext_qwen3.5-2b-base_incontext-d43a26`
+- logistic model `results/20261130-0442_exp1logit_qwen3.5-2b-base_logit-04929c`
+- method B `results/20261130-0442_exp1seqtheory_qwen3.5-2b-base_seqtheory-full-d0f711`
+- A + B `results/20261130-0442_exp1seqtheory_qwen3.5-2b-base_seqtheory-jspace-673947`
+- 9B val `results/20261130-0442_exp1_qwen3.5-9b-base_main-val-9a8c8c` (4,308 s, overflow {})
+- 9B no-demo `results/20261130-0443_nodemo_qwen3.5-9b-base_nodemo-val-91286e`
+- Instruct val `results/20261130-0425_exp1_qwen3.5-2b_main-val`
+- 9B neutral cache `qwen3.5-9b-base/neutral_bafed9d107e9`
+
+**Running (from be03934):**
+- the H2 val rerun `run_exp2_h2.py --run $V2 --n-perm 2000` (~2.5–3 h);
+- the H2 timing run (n_perm 200);
+- the 9B and instruct `run_exp1_analysis` (val → val) and `run_exp1_prompt_level`.
+
+**Freeze proposal (val, exploratory; needs the student's OK):**
+- **P1:** state 9. Val ρ 0.348 [0.196, 0.474]; category-relabelling null 95th percentile 0.122;
+  p 0.001; split-half 0.675, ρ ceiling 0.898.
+- **P2:** val +0.524 [0.500, 0.548].
+- **P6:** method **B**, representation full, layer 9. Method A loses to full states: jspace
+  −0.217 [−0.360, −0.068], and no lens representation beats full. Out of fold, B's gain over
+  order alone is +0.0106 nats/prompt [0.0081, 0.0131]; A + B (jspace) gives +0.0031.
+- **δ:** 0.25 × the decision-window ΔSNR_cued of the H2 val rerun (pending).
+
+## PAUSED (user, 2026-11-30 ~05:00 UTC): state at the pause
+Nothing new is submitted until the user resumes. The jobs below were already on Modal and keep
+running without the laptop.
+
+**Step 3, layer A (finished, `ok`, commit 1e61636; pulled locally):**
+- E1 = `results/20261130-0421_exp1_qwen3.5-2b-base_exploratory`: Exp 1 val → val, the P1
+  layer choice.
+- PL = `results/20261130-0424_exp1prompt_qwen3.5-2b-base_prompt-level`
+- P2 val = `results/20261130-0421_exp1p2_qwen3.5-2b-base_p2`
+- LG = `results/20261130-0422_exp1lensgeom_qwen3.5-2b-base_lens-geometry` (method A)
+- `results/20261130-0422_exp1human_qwen3.5-2b-base_human-geometry` (THINGS, T-029)
+- `results/20261130-0422_readoutalign_qwen3.5-2b-base_ridge-other` (V1, train on other)
+- `results/20261130-0422_readoutalign_qwen3.5-2b-base_ridge-all`: **this is the V2 (Exp 2)
+  run.** The V1 ridge-all run collided with it in the same minute and was lost; it was rerun
+  from 7c347ee.
+- Label readout: `results/20261130-0423_exp1labelreadout_qwen3.5-2b-base_jlens` and `_logitlens`.
+- Patching: `results/20261130-0424_patching_qwen3.5-2b-base_exp2` and `_exp1-order`.
+- Instruct 2B: `results/20261130-0425_nodemo_qwen3.5-2b_nodemo-val`,
+  `results/20261130-0426_lenscodes_qwen3.5-2b_neutral`, and the tokenization reports.
+- 9B:
+  - timing `results/20261130-0425_timing_qwen3.5-9b-base_timing-500`: 500 prompts in 40 s on an
+    A100-80GB, so the full val run takes ~2 h;
+  - knowledge `results/20261130-0426_t013_qwen3.5-9b-base_knowledge` (ok);
+  - tokenization report.
+
+**Still running at the pause** (check at the next pull):
+- From 1e61636:
+  - **H2 val rerun** `results/20261130-0421_exp2h2_qwen3.5-2b-base_h2`: long; gives δ.
+  - Two context-geometry runs (`20261130-0422_ctxgeom…`, `20261130-0423_ctxgeom…`).
+  - The instruct val run `20261130-0425_exp1_qwen3.5-2b_main-val`.
+  - 9B `run_neutral`.
+- From 7c347ee (run dirs end in a 6-hex suffix):
+  - the V1 readout-alignment rerun;
+  - `run_exp1_order` (PL + E1);
+  - `run_exp1_incontext` (PL);
+  - `run_exp1_sequence_theory` on E1 (method B), and on LG with `--representation jspace`
+    (A + B);
+  - `run_exp1_logit` (E1);
+  - the 9B val runs: exp1_main_val_9b-base (~2 h, A100) and nodemo_val_9b-base.
+
+**When resuming:**
+1. Pull and check every run above for `status: ok` and no duplicates. A run dir without a
+   status after its job ended means the job failed; look at its logs on modal.com.
+2. Then the 9B analyses: `run_exp1_analysis.py --model Qwen/Qwen3.5-9B-Base --behavior <9B val>
+   --select-split val --eval-split val --knowledge qwen3.5-2b-base`, and prompt level.
+3. Do the same for the instruct run with `--model Qwen/Qwen3.5-2B`.
+4. Then **handoff 4: the student reviews val and freezes D-023** (P1 layer from E1, δ from the
+   H2 val rerun, the P6 method from LG vs the sequence-theory runs).
+
+## Handoff 2 commands, as submitted (step 3, layer A)
+- **Check first:** every step-2 run has `status: ok` and `fp16_overflow: {}`, and V1 has
+  83,616 prompts.
+- **Fill in:** V1, FX1 (exp1 fixed-context run), FX2 (exp2 fixed-context run), ND (the no-demo
+  run above).
+- **Exp 1 analyses** (`--cpu`):
+  - `run_exp1_analysis.py $M --behavior $V1 --select-split val --eval-split val $K`
+  - `run_exp1_prompt_level.py $M --behavior $V1 $K`
+  - `run_exp1_p2.py --behavior $V1`
+  - `run_exp1_lens_geometry.py $M --behavior $V1 $K`: method A, needs the lens codes.
+  - `run_exp1_human_geometry.py $M --behavior $V1 $K`: T-029.
+- **Readout and context geometry** (`--cpu`):
+  - `run_readout_alignment.py --run $V1`
+  - `run_readout_alignment.py --run $V1 --train-on other`
+  - `run_readout_alignment.py --run $V2`
+  - `run_context_geometry.py --run $FX1 --nodemo $ND`, and the same with `$FX2`.
+- **GPU:**
+  - `run_exp1_label_readout.py --run $V1`
+  - `run_exp1_label_readout.py --run $V1 --logit-lens`
+  - `run_patching.py --design exp2 $M --prompt-set data/prompts/exp2_fixedctx_val.jsonl`
+  - `run_patching.py --design exp1-order $M --prompt-set data/prompts/exp1_orderpairs_val.jsonl --limit 1000`
+- **H2 val rerun** (T-036, long; `--cpu`, 16 non-preemptible cores):
+  `run_exp2_h2.py --run $V2 --n-perm 2000`. It gives δ = 0.25 × its decision-window
+  ΔSNR_cued, and times one evaluation.
+- **Instruct 2B:**
+  - `check_tokenization.py --model Qwen/Qwen3.5-2B` (`--cpu`)
+  - `make_lens_codes.py --model Qwen/Qwen3.5-2B`
+  - `run_behavior.py --config configs/runs/exp1_main_val_2b-instruct.yaml`
+  - `run_behavior.py --config configs/runs/nodemo_val_2b-instruct.yaml`
+- **9B:**
+  - `check_tokenization.py --model Qwen/Qwen3.5-9B-Base` (`--cpu`)
+  - the timing config on `--large` (H100 and A100-80GB, via `NEURO240_GPU_LARGE` at **deploy**
+    time)
+  - then `run_knowledge.py` and `run_neutral.py` with `--model Qwen/Qwen3.5-9B-Base` (`--large`)
+
+## Then
+- **Handoff 3 (layer B):**
+  - `run_exp1_order.py --behavior $V1 --prompt-level <PL> --exp1 <E1>`
+  - `run_exp1_incontext.py --run $V1 --neutral-prompt-level <PL>`
+  - `run_exp1_sequence_theory.py --behavior $V1 --theory <E1>` (method B)
+  - the same with `--theory <lens-geometry run> --representation jspace` (A + B)
+  - `run_exp1_logit.py --behavior $V1 --theory <E1>`
+  - the 9B behavior runs
+- **Handoff 4 (the student):**
+  1. Review val.
+  2. **Freeze:** fill `configs/confirmatory.yaml`, set `frozen: true`, write D-023.
+  3. Commit and redeploy.
+  4. Submit the test behavior runs (exp1 test, exp2 test, io).
+- **Handoffs 5–7:** RUNBOOK §4c with `submit`; then `run_confirmatory.py` locally after a pull.
+
+## Notes
+- `exp1_prelim_val` regenerates differently after T-017, so the repro check only holds for
+  deployment 2426a09.
+- **Throughput:** 2,000 prompts with states took 46 s on an A10G, and Exp 2 val took 167 s
+  (midterm: 288 s).
+- **Cost note:** the CPU functions are non-preemptible, billed at 3× the CPU rate (about
+  $3/h at 16 cores). Short analyses cost cents; each H2 run is a few hours.
