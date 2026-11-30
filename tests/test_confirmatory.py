@@ -65,12 +65,12 @@ def frozen_inputs(tmp_path):
                                   "selected_layer": 9, "n_perm": 1000},
                 {"select_split": "val", "eval_split": "test", "behavior": [v1, t1],
                  "error": "soft_error", "calib_error": "error", "geometry_items": "all",
-                 "knowledge": spec["knowledge"]}, model=model)
+                 "knowledge": spec["knowledge"], "n_perm": 1000}, model=model)
     p2 = _write(tmp_path / "p2", {"split": "test", "pattern_effect": {
         "m": 2, "difference": 0.5, "p_one_sided": 0.0001, "ci95": [0.4, 0.6], "n_perm": 10000,
-        "n_boot": 2000}}, {"behavior": [t1]}, model=model)
+        "n_boot": 2000}}, {"behavior": [t1], "n_perm": 10000, "n_boot": 2000}, model=model)
     h2 = _write(tmp_path / "h2", extra={"source_run": t2, "equivalence_delta": 0.0085,
-                                        "groups_from": v2}, model=model)
+                                        "groups_from": v2, "n_perm": 2000}, model=model)
     pd.DataFrame([
         {"position": "decision", "layers": "15-19", "claim": "h2_selectivity",
          "estimate": 0.016, "jack_ci_low": 0.005, "jack_ci_high": 0.03, "jack90_ci_low": 0.007,
@@ -84,14 +84,15 @@ def frozen_inputs(tmp_path):
     p5 = _write(tmp_path / "p5", {"cross_fit": True, "val_run": v2, "test_run": t2,
                                   "incremental_shift": {"gain": 0.02, "ci_low": -0.01,
                                                         "ci_high": 0.05, "p_le_0": 0.12,
-                                                        "n_boot": 2000}}, model=model)
+                                                        "n_boot": 2000}},
+                {"n_boot": 2000}, model=model)
     p6 = _write(tmp_path / "p6", {"exploratory": False, "fit_split": "val", "split": "test",
-                                  "representation": "full", "layer": 9,
+                                  "representation": "full", "layer": 9, "theory_run": p1,
                                   "converged": {"theory + order": True, "order": True},
                                   "loglik_gain_theory_over_order": {
                                       "gain": 0.01, "ci95": [0.005, 0.015], "p_le_0": 0.0005,
                                       "n_boot": 2000}},
-                {"behavior": [t1], "fit_behavior": [v1]}, model=model)
+                {"behavior": [t1], "fit_behavior": [v1], "n_boot": 2000}, model=model)
     return {"--p1": p1, "--p2": p2, "--h2": h2, "--p5": p5, "--p6": p6}, spec
 
 
@@ -197,6 +198,35 @@ def test_runner_refuses_anything_off_the_frozen_choices(tmp_path, monkeypatch):
         d["incremental_shift"]["ci_low"] = float("nan")
         f.write_text(json.dumps(d))
     refused(nan_ci, "non-finite")
+
+    def other_theory(a, s):  # P6-B's SNR from a run other than the checked P1 run
+        f = Path(a["--p6"]) / "summary.json"
+        f.write_text(json.dumps(json.loads(f.read_text()) | {"theory_run": a["--p2"]}))
+    refused(other_theory, "is not the P1 run")
+
+    def few_requested(a, s):  # requested below the frozen minimum
+        f = Path(a["--h2"]) / "config.yaml"
+        f.write_text(f.read_text().replace("n_perm: 2000", "n_perm: 500"))
+    refused(few_requested, "500 permutations requested")
+
+    def many_nan(a, s):  # more than 1% of the requested draws non-finite
+        f = Path(a["--p5"]) / "summary.json"
+        d = json.loads(f.read_text())
+        d["incremental_shift"]["n_boot"] = 1900
+        f.write_text(json.dumps(d))
+    refused(many_nan, "only 1900 of 2000")
+
+
+def test_runner_accepts_a_few_nan_draws(tmp_path, monkeypatch):
+    """The minimum applies to the draws requested: a NaN draw at the default count (2000
+    requested, 1999 finite) must not refuse a valid test (follow-up review)."""
+    args, spec = frozen_inputs(tmp_path)
+    f = Path(args["--p5"]) / "summary.json"
+    d = json.loads(f.read_text())
+    d["incremental_shift"]["n_boot"] = 1999
+    f.write_text(json.dumps(d))
+    out = run_runner(tmp_path, monkeypatch, argv(args), spec)
+    assert json.loads((out / "summary.json").read_text())["confirmatory"]
 
 
 def test_frozen_template_is_not_frozen():

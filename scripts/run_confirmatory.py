@@ -106,6 +106,21 @@ def finite(*xs) -> bool:
     return all(x is not None and np.isfinite(float(x)) for x in xs)
 
 
+FINITE_SHARE = 0.99  # share of the requested resamples that must be finite
+
+
+def draws(test: str, what: str, requested, finite_n, minimum: int) -> list[str]:
+    """Problems with a resample count. The frozen minimum applies to the draws *requested*
+    (the run's config), and at least FINITE_SHARE of them must be finite: the scripts report
+    finite draws only, and their defaults equal the minimums, so comparing that count alone
+    would refuse a valid test over a single NaN draw (follow-up review)."""
+    if requested is None or requested < minimum:
+        return [f"{test}: {requested} {what} requested, fewer than {minimum}"]
+    if finite_n is None or finite_n < FINITE_SHARE * requested:
+        return [f"{test}: only {finite_n} of {requested} {what} finite"]
+    return []
+
+
 # ---------------------------------------------------------------------------
 # The frozen choices
 # ---------------------------------------------------------------------------
@@ -173,8 +188,7 @@ def check_p1(path: str, spec: dict | None) -> list[str]:
             out.append(f"P1: {key} = {ex.get(key)!r}, frozen {want!r}")
     if cfg.model != spec["model"]:
         out.append(f"P1: model {cfg.model}, frozen {spec['model']}")
-    if s.get("n_perm", 0) < f["min_perm"]:
-        out.append(f"P1: {s.get('n_perm', 0)} permutations, fewer than {f['min_perm']}")
+    out += draws("P1", "permutations", ex.get("n_perm"), s.get("n_perm"), f["min_perm"])
     return out
 
 
@@ -189,9 +203,9 @@ def check_p2(path: str, spec: dict | None) -> list[str]:
     f = spec["p2"]
     if pe.get("m") != f["m"]:
         out.append(f"P2: m = {pe.get('m')}, frozen {f['m']}")
-    if pe.get("n_perm", 0) < f["min_perm"] or pe.get("n_boot", 0) < f["min_boot"]:
-        out.append(f"P2: fewer than {f['min_perm']} permutations or {f['min_boot']} "
-                   "bootstrap draws")
+    ex = config(path).extra
+    out += draws("P2", "permutations", ex.get("n_perm"), pe.get("n_perm"), f["min_perm"])
+    out += draws("P2", "bootstrap draws", ex.get("n_boot"), pe.get("n_boot"), f["min_boot"])
     if config(path).model != spec["model"]:
         out.append("P2: not the frozen model")
     return out
@@ -224,8 +238,8 @@ def check_h2(path: str, w: pd.DataFrame, spec: dict | None) -> list[str]:
         got = list(w[w.position == pos].layers.astype(str).unique())
         if got != [span]:
             out.append(f"P3/P4: {pos} window {got}, frozen {span}")
-    if not d.empty and d.iloc[0].n_perm < f["min_perm"]:
-        out.append(f"P3: fewer than {f['min_perm']} permutations")
+    if not d.empty:
+        out += draws("P3", "permutations", ex.get("n_perm"), d.iloc[0].n_perm, f["min_perm"])
     if not d.empty and d.iloc[0].get("null") != f["perm_null"]:
         out.append(f"P3: null {d.iloc[0].get('null')}, frozen {f['perm_null']}")
     delta = ex.get("equivalence_delta")
@@ -248,8 +262,8 @@ def check_p5(path: str, spec: dict | None) -> list[str]:
             out.append(f"P5: {key} is not a {split} run")
     if spec is None:
         return out
-    if s.get("incremental_shift", {}).get("n_boot", 0) < spec["p5"]["min_boot"]:
-        out.append(f"P5: fewer than {spec['p5']['min_boot']} bootstrap draws")
+    out += draws("P5", "bootstrap draws", config(path).extra.get("n_boot"),
+                 s.get("incremental_shift", {}).get("n_boot"), spec["p5"]["min_boot"])
     if not same(s.get("val_run"), spec["val_runs"]["exp2"]):
         out.append("P5: not the frozen val run")
     if config(path).model != spec["model"]:
@@ -263,7 +277,7 @@ def p6_method(s: dict) -> str | None:
     return "A" if "differences_to_full" in s else None
 
 
-def check_p6(path: str, spec: dict | None) -> list[str]:
+def check_p6(path: str, spec: dict | None, p1: str | None = None) -> list[str]:
     s, out = summary(path), []
     method = p6_method(s)
     if method is None:
@@ -276,6 +290,9 @@ def check_p6(path: str, spec: dict | None) -> list[str]:
         conv = s.get("converged") or {}
         if not conv or not all(conv.values()):  # an empty record proves nothing
             out.append(f"P6: a probit fit did not converge (or none recorded): {conv}")
+        # its SNR comes from a theory run; that must be the checked P1 run (follow-up review)
+        if not same(s.get("theory_run"), p1):
+            out.append(f"P6: theory run {s.get('theory_run')} is not the P1 run ({p1})")
     else:
         sel = s.get("select_from")
         if not sel or summary(sel).get("split") != "val":
@@ -299,8 +316,8 @@ def check_p6(path: str, spec: dict | None) -> list[str]:
             return out + [f"P6: no representation {f['representation']!r} in the run"]
         if not same(s.get("select_from"), f["select_from"]) or g.get("layer") != f["layer"]:
             out.append("P6: layers not from the frozen val lens-geometry run")
-    if g.get("n_boot", 0) < f["min_boot"]:
-        out.append(f"P6: fewer than {f['min_boot']} bootstrap draws")
+    out += draws("P6", "bootstrap draws", config(path).extra.get("n_boot"), g.get("n_boot"),
+                 f["min_boot"])
     return out
 
 
@@ -379,7 +396,7 @@ def main() -> None:
         inc = summary(args.p5)["incremental_shift"]
         add("P5", inc["gain"], inc["ci_low"], inc["ci_high"], inc["p_le_0"], args.p5)
     if args.p6:
-        p6_problems = check_p6(args.p6, spec)
+        p6_problems = check_p6(args.p6, spec, args.p1)
         problems += p6_problems
         s = summary(args.p6)
         method = p6_method(s)

@@ -112,7 +112,7 @@ def test_exp1_confirmatory_path(tiny, tmp_path, monkeypatch):
     # P1, P2 and P6 match the frozen choices; only P6's small n_boot is flagged (plus the
     # provenance notes: the frozen file came from the command line, the tree may be dirty)
     assert [p for p in cs["problems"] if p.startswith("P")] == \
-        ["P6: fewer than 2000 bootstrap draws"]
+        ["P6: 10 bootstrap draws requested, fewer than 2000"]
 
 
 def test_exp2_h2_with_jackknife_and_equivalence_feeds_the_family(tiny, tmp_path, monkeypatch):
