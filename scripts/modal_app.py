@@ -144,6 +144,11 @@ def changed(before: dict[str, tuple[int, float]], after: dict[str, tuple[int, fl
 
 
 def execute(argv: list[str], git: dict[str, str], n_threads: int) -> None:
+    # A warm container reused for a new job still sees the volumes as they were when it
+    # started; reload so the job sees runs other containers committed since (2026-11-30: P6-B
+    # could not find the P1 run that had finished minutes before it was submitted).
+    for vol in (results_vol, cache_vol, hf_vol):
+        vol.reload()
     skip = ("results", "data/cache")
     before = snapshot(REMOTE_REPO, skip)
     try:
