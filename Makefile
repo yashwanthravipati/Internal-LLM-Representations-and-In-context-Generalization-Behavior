@@ -10,8 +10,8 @@ MANIFEST ?= figures/manifest.yaml
 # the knowledge filter the prompt sets were made with (D-020)
 KNOWLEDGE ?= qwen3.5-2b-base
 PY := uv run python
-# Modal workspace for this project's runs (D-017 update 2026-11-29); override on the command line
-export MODAL_PROFILE ?= yravipati
+# Modal workspace for this project's runs (D-017 update 2026-11-29; juicy0785 since 2026-11-30, when the yravipati credit ran out); override on the command line
+export MODAL_PROFILE ?= juicy0785
 REMOTE = uv run --group remote modal run $(if $(DETACH),--detach) scripts/modal_app.py
 
 .PHONY: help setup test test-all lint check figures figures-smoke theory-synthetic \
