@@ -50,5 +50,8 @@ def test_function_name():
     assert ma.function_name(cpu=False, large=False) == "run_gpu"
     assert ma.function_name(cpu=False, large=True) == "run_gpu_large"
     assert ma.function_name(cpu=True, large=False) == "run_cpu"
+    assert ma.function_name(cpu=True, large=False, long=True) == "run_cpu_long"
     with pytest.raises(SystemExit):
         ma.function_name(cpu=True, large=True)
+    with pytest.raises(SystemExit):  # --long is a CPU option
+        ma.function_name(cpu=False, large=False, long=True)

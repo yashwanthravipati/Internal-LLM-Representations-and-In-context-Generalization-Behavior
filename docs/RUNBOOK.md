@@ -58,9 +58,16 @@ gets the job cancelled, even with `DETACH=1`. Deploy once, then submit; the job 
 client attached, and `make remote-pull` fetches its outputs later. Redeploy after changing code.
 
 ```bash
-NEURO240_CPU=16 NEURO240_NONPREEMPTIBLE=1 uv run --group remote modal deploy scripts/modal_app.py
+uv run --group remote modal deploy scripts/modal_app.py
 uv run --group remote modal run scripts/modal_app.py::submit --cpu --cmd "scripts/<x>.py ..."
+uv run --group remote modal run scripts/modal_app.py::submit --cpu --long --cmd "scripts/run_exp2_h2.py ..."
 ```
+
+`--cpu` runs on 8 preemptible cores (a preempted short analysis just reruns). `--cpu --long`
+runs on 16 non-preemptible cores, which Modal bills at 3× for CPU and memory, so use it only for
+jobs of hours (the H2 runs). Modal also bills CPU used above the reservation, so a job must not
+start more workers than its cores (`ICL_N_CPUS`; 2026-11-30: an H2 run with 32 workers on 16
+cores cost ~$15 and finished nothing).
 
 | Stage | Where |
 |---|---|
@@ -244,8 +251,8 @@ prints the time of one evaluation, which sizes the test run, and gives P4's marg
 δ = 0.25 × its decision-window ΔSNR_cued.
 
 ```bash
-NEURO240_CPU=16 NEURO240_NONPREEMPTIBLE=1 uv run --group remote modal deploy scripts/modal_app.py
-uv run --group remote modal run scripts/modal_app.py::submit --cpu \
+uv run --group remote modal deploy scripts/modal_app.py
+uv run --group remote modal run scripts/modal_app.py::submit --cpu --long \
     --cmd "scripts/run_exp2_h2.py --run $V2 --n-perm 2000"
 ```
 
@@ -289,7 +296,7 @@ make remote-cpu CMD="scripts/check_integrity.py --run $T2"
 make remote-cpu CMD="scripts/run_exp1_analysis.py $M --behavior $V1 $T1 \
     --select-split val --eval-split test $K"                                         # P1
 make remote-cpu CMD="scripts/run_exp1_p2.py --behavior $T1"                          # P2
-uv run --group remote modal run scripts/modal_app.py::submit --cpu \
+uv run --group remote modal run scripts/modal_app.py::submit --cpu --long \
     --cmd "scripts/run_exp2_h2.py --run $T2 --n-perm 2000 --perm-positions decision --n-boot 0 \
            --equivalence-delta <δ from val> --groups-from $V2"                       # P3, P4
 make remote-cpu CMD="scripts/run_exp2_h3.py --val-run $V2 --test-run $T2"           # P5
@@ -331,7 +338,7 @@ submitted job for H2, whose permutations and jackknife take hours). The val run 
 ```bash
 make remote CMD="scripts/run_behavior.py --config configs/runs/exp2_main_test_2b-base.yaml"
 make remote-cpu CMD="scripts/check_integrity.py --run results/<exp2 test run>"
-uv run --group remote modal run scripts/modal_app.py::submit --cpu \
+uv run --group remote modal run scripts/modal_app.py::submit --cpu --long \
     --cmd "scripts/run_exp2_h2.py --run results/<exp2 test run> --n-perm 2000 \
            --perm-positions decision --n-boot 0 --equivalence-delta <δ from val> \
            --groups-from results/<exp2 val run>"                                    # P3, P4

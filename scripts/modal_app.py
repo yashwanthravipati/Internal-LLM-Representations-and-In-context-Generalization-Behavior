@@ -10,9 +10,10 @@ Long jobs: `modal run` keeps a client on the laptop, and when that client loses 
 (wifi drop, sleep) Modal cancels the job, even with --detach. Deploy once and submit instead;
 the job then runs on Modal with no client attached, and `::pull` fetches the outputs later:
 
-    NEURO240_CPU=16 NEURO240_NONPREEMPTIBLE=1 \
-        uv run --group remote modal deploy scripts/modal_app.py
+    uv run --group remote modal deploy scripts/modal_app.py
     uv run --group remote modal run scripts/modal_app.py::submit --cpu --cmd "scripts/<x>.py ..."
+    uv run --group remote modal run scripts/modal_app.py::submit --cpu --long \
+        --cmd "scripts/run_exp2_h2.py ..."        # hours: 16 cores, non-preemptible
 
 The deployed app holds the code as it was at deploy time: redeploy after changing code.
 
@@ -38,7 +39,10 @@ submitted job records the state of the code it actually runs (review A6).
 GPU type: NEURO240_GPU (default A10G, the GPU of every main-model run so far: keep it for runs
 that feed the same analysis, D-017); `--large`
 runs on NEURO240_GPU_LARGE (default A100-80GB) for Qwen3.5-9B-Base in float32; cores of
-the CPU container: NEURO240_CPU (default 8); NEURO240_NONPREEMPTIBLE=1 for long CPU jobs.
+the CPU container: NEURO240_CPU (default 8, preemptible: short analyses, which simply rerun if
+preempted); `--cpu --long` runs on NEURO240_CPU_LONG cores (default 16), non-preemptible, for
+jobs of hours such as H2 (Modal bills non-preemptible CPU and memory at 3x, and CPU used above the
+reservation as used, so the long function is kept for the jobs that need it; 2026-11-30).
 """
 
 from __future__ import annotations
@@ -62,9 +66,9 @@ GPU = os.environ.get("NEURO240_GPU", "A10G")
 GPU_LARGE = os.environ.get("NEURO240_GPU_LARGE", "A100-80GB")
 GPU_CPUS = 4  # CPU cores reserved next to the GPU
 CPU = int(os.environ.get("NEURO240_CPU", "8"))  # cores for run_cpu (analysis on caches)
-# Long CPU analyses were preempted repeatedly and restarted from scratch; this opts run_cpu
-# out of preemption (Modal bills non-preemptible containers at a higher rate).
-NONPREEMPTIBLE = os.environ.get("NEURO240_NONPREEMPTIBLE", "") == "1"
+# Long CPU analyses were preempted repeatedly and restarted from scratch, so they run on
+# run_cpu_long, which is non-preemptible (billed at 3x); run_cpu stays preemptible and cheap.
+CPU_LONG = int(os.environ.get("NEURO240_CPU_LONG", "16"))
 TIMEOUT = 6 * 3600
 TREE = "_tree"  # results-volume dir for files written outside results/ and data/cache/
 PULL_STATE = REPO / "results" / ".modal_pull.json"  # volume path -> mtime at the last pull
@@ -111,7 +115,7 @@ image = (
     .env(GIT_ENV)
     # the deploy-time core count: the container re-imports this module, and without it CPU
     # fell back to 8 there while run_cpu had reserved 16
-    .env({"NEURO240_CPU": str(CPU)})
+    .env({"NEURO240_CPU": str(CPU), "NEURO240_CPU_LONG": str(CPU_LONG)})
 )
 for d in UPLOAD:
     image = image.add_local_dir(REPO / d, str(REMOTE_REPO / d), ignore=["**/__pycache__"])
@@ -180,9 +184,15 @@ def run_gpu_large(argv: list[str], git: dict[str, str]) -> None:
 
 
 @app.function(image=image, cpu=CPU, memory=max(32768, 2048 * CPU), volumes=VOLUMES,
-              timeout=TIMEOUT, nonpreemptible=NONPREEMPTIBLE)
+              timeout=TIMEOUT)
 def run_cpu(argv: list[str], git: dict[str, str]) -> None:
     execute(argv, git, CPU)
+
+
+@app.function(image=image, cpu=CPU_LONG, memory=max(32768, 2048 * CPU_LONG), volumes=VOLUMES,
+              timeout=TIMEOUT, nonpreemptible=True)
+def run_cpu_long(argv: list[str], git: dict[str, str]) -> None:
+    execute(argv, git, CPU_LONG)
 
 
 # ---------------------------------------------------------------------------
@@ -232,18 +242,23 @@ def pull_results() -> None:
     print(f"pulled {n} file(s) into {REPO}")
 
 
-def function_name(cpu: bool, large: bool) -> str:
+def function_name(cpu: bool, large: bool, long: bool = False) -> str:
     if cpu and large:
         raise SystemExit("--cpu and --large are exclusive")
-    return "run_cpu" if cpu else "run_gpu_large" if large else "run_gpu"
+    if long and not cpu:
+        raise SystemExit("--long is for CPU jobs (--cpu --long)")
+    return ("run_cpu_long" if long else "run_cpu") if cpu else \
+        "run_gpu_large" if large else "run_gpu"
 
 
 @app.local_entrypoint()
-def main(cmd: str, cpu: bool = False, large: bool = False, pull: bool = True) -> None:
+def main(cmd: str, cpu: bool = False, large: bool = False, long: bool = False,
+         pull: bool = True) -> None:
     argv = parse_cmd(cmd)
-    name = function_name(cpu, large)
-    fn = {"run_cpu": run_cpu, "run_gpu": run_gpu, "run_gpu_large": run_gpu_large}[name]
-    where = "cpu" if cpu else GPU_LARGE if large else GPU
+    name = function_name(cpu, large, long)
+    fn = {"run_cpu": run_cpu, "run_cpu_long": run_cpu_long, "run_gpu": run_gpu,
+          "run_gpu_large": run_gpu_large}[name]
+    where = ("cpu-long" if long else "cpu") if cpu else GPU_LARGE if large else GPU
     print(f"running on Modal ({where}): python {shlex.join(argv)}")
     try:
         fn.remote(argv, GIT_ENV)
@@ -253,11 +268,11 @@ def main(cmd: str, cpu: bool = False, large: bool = False, pull: bool = True) ->
 
 
 @app.local_entrypoint()
-def submit(cmd: str, cpu: bool = False, large: bool = False) -> None:
+def submit(cmd: str, cpu: bool = False, large: bool = False, long: bool = False) -> None:
     """Start `cmd` on the *deployed* app (`modal deploy scripts/modal_app.py`) and return at
     once. The call belongs to the deployed app, so it keeps running when this client exits."""
     argv = parse_cmd(cmd)
-    name = function_name(cpu, large)
+    name = function_name(cpu, large, long)
     # {}: the job records the git state baked into the deployed image (the code it runs),
     # not the state of the tree at submit time
     call = modal.Function.from_name(app.name, name).spawn(argv, {})
