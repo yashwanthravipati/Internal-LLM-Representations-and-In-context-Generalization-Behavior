@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -143,8 +144,11 @@ def execute(argv: list[str], git: dict[str, str], n_threads: int) -> None:
         # sized to 32 threads on 4 reserved cores made one H2 stage 80x slower (2026-11-11).
         threads = {k: str(n_threads) for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
                                                "MKL_NUM_THREADS")}
+        # unique per job: run dirs of concurrent jobs must not collide on the results volume
+        # (io.Run; two same-named runs started in the same minute overwrote each other)
+        suffix = {"ICL_RUN_SUFFIX": secrets.token_hex(3)}
         proc = subprocess.run(["python", *argv], cwd=REMOTE_REPO,
-                              env={**os.environ, **git, **threads})
+                              env={**os.environ, **git, **threads, **suffix})
     finally:
         for rel in changed(before, snapshot(REMOTE_REPO, skip)):
             dst = REMOTE_REPO / "results" / TREE / rel

@@ -156,6 +156,12 @@ class Run:
     def __init__(self, config: RunConfig, root: Path = RESULTS_DIR, run_id: str | None = None):
         self.config = config
         self.run_id = run_id or make_run_id(config.exp, config.model, config.desc)
+        # Jobs in separate Modal containers cannot see each other's new run dirs on the shared
+        # results volume, so two same-named runs started in the same minute would write into
+        # one dir (seen 2026-11-30). The Modal runner gives each job a unique ICL_RUN_SUFFIX.
+        suffix = os.environ.get("ICL_RUN_SUFFIX")
+        if suffix and run_id is None and not config.output_dir:
+            self.run_id = f"{self.run_id}-{suffix}"
         self.dir = Path(config.output_dir) if config.output_dir else root / self.run_id
         self.metadata: dict[str, Any] = {}
 

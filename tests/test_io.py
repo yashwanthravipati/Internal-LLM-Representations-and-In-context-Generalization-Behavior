@@ -64,6 +64,19 @@ def test_run_dir(tmp_path):
     assert io.RunConfig.from_yaml(run.dir / "config.yaml").model == "Qwen/Qwen3.5-0.8B"
 
 
+def test_run_dir_takes_the_job_suffix(tmp_path, monkeypatch):
+    """Concurrent Modal jobs can't see each other's run dirs, so each job's runs carry its
+    unique ICL_RUN_SUFFIX (two same-named runs in one minute overwrote each other)."""
+    cfg = io.RunConfig(exp="exp1", model="Qwen/Qwen3.5-0.8B", prompt_set="x", desc="unit")
+    monkeypatch.setenv("ICL_RUN_SUFFIX", "a1b2c3")
+    with io.Run(cfg, root=tmp_path) as a, io.Run(cfg, root=tmp_path) as b:
+        pass
+    assert a.run_id.endswith("_unit-a1b2c3") and b.dir != a.dir  # same job: the -2 rule still holds
+    with io.Run(cfg, root=tmp_path, run_id="fixed") as c:
+        pass
+    assert c.run_id == "fixed"
+
+
 def test_seed_everything_reproducible():
     a = seed_everything(3).standard_normal(4)
     b = seed_everything(3).standard_normal(4)
