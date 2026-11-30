@@ -109,6 +109,9 @@ image = (
     .env({"PYTHONPATH": str(REMOTE_REPO / "src"), "HF_HOME": "/hf", "PYTHONUNBUFFERED": "1"})
     .workdir(str(REMOTE_REPO))
     .env(GIT_ENV)
+    # the deploy-time core count: the container re-imports this module, and without it CPU
+    # fell back to 8 there while run_cpu had reserved 16
+    .env({"NEURO240_CPU": str(CPU)})
 )
 for d in UPLOAD:
     image = image.add_local_dir(REPO / d, str(REMOTE_REPO / d), ignore=["**/__pycache__"])
@@ -147,8 +150,10 @@ def execute(argv: list[str], git: dict[str, str], n_threads: int) -> None:
         # unique per job: run dirs of concurrent jobs must not collide on the results volume
         # (io.Run; two same-named runs started in the same minute overwrote each other)
         suffix = {"ICL_RUN_SUFFIX": secrets.token_hex(3)}
+        # the reserved cores, for scripts that size a worker pool (run_exp2_h2.py --n-jobs)
+        cpus = {"ICL_N_CPUS": str(n_threads)}
         proc = subprocess.run(["python", *argv], cwd=REMOTE_REPO,
-                              env={**os.environ, **git, **threads, **suffix})
+                              env={**os.environ, **git, **threads, **suffix, **cpus})
     finally:
         for rel in changed(before, snapshot(REMOTE_REPO, skip)):
             dst = REMOTE_REPO / "results" / TREE / rel

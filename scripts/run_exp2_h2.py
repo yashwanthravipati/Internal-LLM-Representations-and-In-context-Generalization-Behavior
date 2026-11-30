@@ -58,8 +58,11 @@ def main() -> None:
                     help="behavior run (val): keep only the groups its prompt set has")
     ap.add_argument("--no-jackknife", action="store_true",
                     help="skip the jackknife intervals (one evaluation per query item; T-036)")
-    ap.add_argument("--n-jobs", type=int, default=len(os.sched_getaffinity(0))
-                    if hasattr(os, "sched_getaffinity") else -1,
+    # ICL_N_CPUS: the cores the Modal runner reserved; the container itself reports the host's
+    # CPUs (32 for 16 reserved), which oversubscribed the workers 2x
+    ap.add_argument("--n-jobs", type=int, default=int(os.environ.get("ICL_N_CPUS", 0))
+                    or (len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity")
+                        else -1),
                     help="parallel workers for the window statistics (default: usable CPUs)")
     args = ap.parse_args()
     import joblib

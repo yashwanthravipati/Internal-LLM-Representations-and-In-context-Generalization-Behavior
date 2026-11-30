@@ -299,14 +299,17 @@ def h2_window(Xs: list[np.ndarray], meta: pd.DataFrame, n_boot: int = 200, n_per
     for it in jack_items:
         jobs.append((np.flatnonzero(items != it), None))
     n_workers = max(1, min(effective_n_jobs(n_jobs), len(jobs)))
-    n_batches = min(len(jobs), 4 * n_workers)
+    n_batches = min(len(jobs), 2 * n_workers)
     batches = [jobs[i::n_batches] for i in range(n_batches)]
     res = [None] * len(jobs)
     t0, done = time.time(), 0
-    # one BLAS thread per worker: without this, n_jobs workers each start a full thread pool
-    # and the container's CPUs are oversubscribed many times over
+    # One BLAS thread per worker: without this, n_jobs workers each start a full thread pool
+    # and the container's CPUs are oversubscribed many times over. max_nbytes=None sends the
+    # (group-span reduced, ~0.1 GB) arrays to the workers in memory instead of as memmaps:
+    # under Modal's gVisor sandbox the memmapped path ran >100x slower than one evaluation in
+    # the main process (2026-11-30: no batch done in 2.7 h; ~10 min expected).
     with Parallel(n_jobs=n_workers, backend="loky", inner_max_num_threads=1,
-                  return_as="generator_unordered") as pool:
+                  max_nbytes=None, return_as="generator_unordered") as pool:
         for tag, b in pool(delayed(_claims_batch)(Xs, meta, batch, group_cols, i, residualize)
                            for i, batch in enumerate(batches)):
             res[tag::n_batches] = b
