@@ -347,6 +347,16 @@ Format:
 - Workspace: `yravipati` (its December credit has reset). It holds the 2B, 2B-instruct and 9B weights, the lens, the 9B val cache and the 2B val caches (fixed-context, no-demo), so the whole next batch runs there. Commands: docs/RUNLOG.md.
 - Not done, on purpose: more J-lens work and a P5 re-analysis (honest nulls; the readout account explains them), more learning rules (nearest-neighbour, exemplar, similarity-weighted and recency are done), m = 8 (too few test items per category).
 
+## D-036 — Checks of the content-free prior (2026-12-05)
+- Date: 2026-12-05 · Status: **accepted (student, 2026-12-05); design fixed before the runs; results below once run** · Tickets: T-026, T-028
+- Context: the D-035 "prior" is the content-free estimate of contextual calibration (Zhao et al. 2021), the weakest of about a dozen bias estimators ("N/A" is not neutral), and a measurement on the model itself, so it must not be presented as a rival theory. Five checks follow, all from existing data (`scripts/run_exp1_prior_checks.py`, exploratory, choices on val):
+  1. "N/A" vs a batch estimate of each context's bias (the label-stratified, leave-one-out mean over the other queries under the same demos; Zhou et al. 2024; Reif & Schwartz 2024) in the val fixed-context run; per-context AUROC and accuracy raw, after each calibration and at the best threshold (offset errors vs discrimination errors, Jiang et al. 2023); the accuracy-optimal weight on each estimate.
+  2. What generates the prior: the prior per m = 2 label order, split into the part that flips with the labels (the order effect) and a standing lean toward one label word, against candidate rules (recency, anti-recency, bigram successor, alternation, period-4 cycle); a linear model of the prior from the label sequence alone (val -> test, shuffled-sequence null); the correctness model with the sequence-predicted prior in place of the measured one.
+  3. The theory against the LLM's soft error with the prior removed (P1's statistic; w = 1 and w from val).
+  4. Additivity: margin = item term + sign x context bias in the fixed-context run (items crossed with contexts); the evidence slope against the bias (drift-like); a prior x prototype interaction in the correctness model.
+  5. The fair comparator: an m-shot prototype on the model's own in-context states (the prompt's own demos) next to the decoder trained across prompts, by stratum.
+- Wording for the write-up (from the review): the measure is the "content-free prior" or "contextual label bias", a query-independent offset measured on a zero-evidence (zero-contrast) input; the claims are what generates it and whether geometry predicts what is left.
+
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)
 D-011 neutral-template aggregation (T-021) · D-012 outlier-dimension handling (T-021) -->

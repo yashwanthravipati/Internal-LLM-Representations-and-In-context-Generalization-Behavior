@@ -316,6 +316,24 @@ def runs(tmp_path_factory):
                   for c, g in (("unablated", 0.31), ("ablated", 0.25))]
                  ).to_csv(d / "theory_link.csv", index=False)
     out["steer_test"] = d
+
+    d = _run(root, "priorchecks")
+    pd.DataFrame({"ctx": [f"c{i}" for i in range(30)], "cf_first": rng.normal(0, 1, 30),
+                  "bc_first": rng.normal(0, 1, 30), "n": 13}).to_csv(d / "batch_prior.csv",
+                                                                       index=False)
+    (d / "summary.json").write_text(json.dumps({"batch": {
+        "bc_on_cf_slope": 0.8, "bc_on_cf_intercept": 0.1, "bc_cf_r2": 0.6, "mean_acc_raw": 0.6,
+        "mean_acc_cc": 0.62, "mean_acc_bc_loo": 0.7, "mean_acc_oracle": 0.85,
+        "mean_auroc": 0.88}}))
+    pd.DataFrame({"seq": ["FFSS", "FSFS", "FSSF", "SFFS", "SFSF", "SSFF"],
+                  "cf_first": [0.5, 1.0, -0.2, 0.2, -1.0, -0.5]}).to_csv(d / "order_prior.csv",
+                                                                         index=False)
+    pd.DataFrame([{"m": m, "pattern_answer": pa, "llm": 0.6, "theory": 0.9,
+                   "prototype_neutral": 0.95, "prototype_incontext": 0.87,
+                   "decoder_query_item": 0.88}
+                  for m, pa in ((2, "breaks"), (2, "continues"), (2, "none"), (4, "none"))]
+                 ).to_csv(d / "comparator.csv", index=False)
+    out["priorchecks"] = d
     return out
 
 
@@ -334,7 +352,8 @@ RUN_KEYS = {"exp1_rho_by_layer": ["exp1"], "exp1_scatter": ["exp1"],
             "exp1_layer_story": ["align", "labels", "patchanalysis"],
             "confirmatory_summary": ["confirmatory"],
             "exp1_prompt_predictor": ["promptpred"], "steering": ["select", "test"],
-            "readout_bottleneck": ["align", "align_test", "gap"]}
+            "readout_bottleneck": ["align", "align_test", "gap"],
+            "prior_checks": ["priorchecks"]}
 
 
 def test_every_figure_function_is_covered():

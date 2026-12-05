@@ -821,6 +821,65 @@ def readout_bottleneck(runs):
     return fig
 
 
+def prior_checks(runs):
+    """D-036 (scripts/run_exp1_prior_checks.py): (a) the batch estimate of each fixed context's
+    bias against the "N/A" estimate (val); (b) accuracy raw, after each calibration and at the
+    best threshold (val fixed context); (c) the prior by m = 2 label order (test); (d) the
+    comparator by stratum (test)."""
+    run = runs["priorchecks"]
+    bt = pd.read_csv(run / "batch_prior.csv")
+    summ = json.loads((run / "summary.json").read_text())
+    ot = pd.read_csv(run / "order_prior.csv")
+    comp = pd.read_csv(run / "comparator.csv")
+    fig, axes = plt.subplots(1, 4, figsize=(15, 3.4),
+                             gridspec_kw={"width_ratios": [1, 0.8, 1, 1.4]})
+    ax = axes[0]
+    ok = bt.bc_first.notna()
+    ax.scatter(bt.cf_first[ok], bt.bc_first[ok], s=8, alpha=0.5, color=ROLE_COLORS["llm"])
+    lim = np.nanpercentile(np.abs(np.r_[bt.cf_first[ok], bt.bc_first[ok]]), 99)
+    ax.plot([-lim, lim], [-lim, lim], color=INK_MUTED, lw=0.8, ls=":")
+    b = summ["batch"]
+    xs = np.array([-lim, lim])
+    ax.plot(xs, b["bc_on_cf_intercept"] + b["bc_on_cf_slope"] * xs, color=ROLE_COLORS["theory"],
+            lw=1.2)
+    ax.set(xlabel="\"N/A\" prior (first-label log-odds)", ylabel="Batch estimate",
+           title=f"Context bias, two estimates (R² {b['bc_cf_r2']:.2f})")
+    ax = axes[1]
+    vals = [("raw", b["mean_acc_raw"]), ("N/A cal.", b["mean_acc_cc"]),
+            ("batch cal.", b["mean_acc_bc_loo"]), ("best\nthreshold", b["mean_acc_oracle"])]
+    ax.bar(range(len(vals)), [v for _, v in vals],
+           color=[INK_MUTED, ROLE_COLORS["llm"], ROLE_COLORS["prototype"], GRID])
+    ax.set_xticks(range(len(vals)), [k for k, _ in vals], fontsize=7)
+    ax.set(ylim=(0.5, 1), ylabel="Accuracy (val fixed context)",
+           title=f"Calibration (AUROC {b['mean_auroc']:.2f})")
+    ax = axes[2]
+    part = ot.order_part if "order_part" in ot else ot.cf_first
+    ax.bar(range(len(ot)), part, color=[ROLE_COLORS["congruent"] if v > 0 else
+                                        ROLE_COLORS["incongruent"] for v in part])
+    ax.set_xticks(range(len(ot)), ot.seq, fontsize=7)
+    ax.axhline(0, color=INK_MUTED, lw=0.6)
+    lean = f"; standing label lean {ot.label_lean.mean():+.2f}" if "label_lean" in ot else ""
+    ax.set(ylabel="Order part of the prior (log-odds to F)",
+           title="Prior by label order (m = 2, test)",
+           xlabel=f"Demo labels (F = first word){lean}")
+    ax = axes[3]
+    cols = [("llm", "LLM", ROLE_COLORS["llm"]), ("theory", "theory", ROLE_COLORS["theory"]),
+            ("prototype_neutral", "prototype, neutral reps", ROLE_COLORS["prototype"]),
+            ("prototype_incontext", "prototype, model's own states", SERIES[3]),
+            ("decoder_query_item", "decoder across prompts", SERIES[4])]
+    cols = [c for c in cols if c[0] in comp]
+    w = 0.8 / len(cols)
+    for i, (c, label, color) in enumerate(cols):
+        ax.bar(np.arange(len(comp)) + (i - (len(cols) - 1) / 2) * w, comp[c], w, color=color,
+               label=label)
+    ax.set_xticks(range(len(comp)), [f"m = {m}\n{pa}" for m, pa in
+                                     zip(comp.m, comp.pattern_answer, strict=True)], fontsize=7)
+    ax.set(ylim=(0, 1.05), ylabel="Accuracy (test)", title="Who gets it right")
+    ax.legend(fontsize=6, loc="lower left")
+    fig.tight_layout()
+    return fig
+
+
 def exp1_human_geometry(runs):
     """D-026: Eq. 1 from human (THINGS) vs LLM geometry, and model-human RSA, by layer."""
     run = runs["human"]
@@ -1095,7 +1154,7 @@ FIGURES = {f.__name__: f for f in (
     exp1_incontext, readout_alignment, context_geometry, exp1_label_readout,
     exp1_sequence_theory, exp1_lens_geometry, patching, patching_summary, exp1_gap,
     exp1_layer_story, confirmatory_summary, exp1_prompt_predictor, steering,
-    readout_bottleneck, exp1_human_geometry,
+    readout_bottleneck, prior_checks, exp1_human_geometry,
     exp1_logit,
     theory_vs_prototype_synthetic,
     theory_vs_prototype_neutral, h2_profile, h2_by_cue, h3_auroc, h4_readout, h5_auroc)}
