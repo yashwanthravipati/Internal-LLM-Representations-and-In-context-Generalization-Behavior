@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "prior_checks",
+    "ticket": "T-028",
+    "caption": "Checks of the content-free prior (D-036) - N/A vs batch estimate of each context's bias, calibration, the prior by label order, and who gets it right.",
+    "runs": {
+      "priorchecks": "results/20261205-1657_exp1priorchecks_qwen3.5-2b-base_prior-checks"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "priorchecks": {
+      "run_dir": "results/20261205-1657_exp1priorchecks_qwen3.5-2b-base_prior-checks",
+      "run_id": "20261205-1657_exp1priorchecks_qwen3.5-2b-base_prior-checks",
+      "git_commit": "b6815e0cbf65cf1dac59839d29085afd4873b95a",
+      "status": "ok"
+    }
+  }
+}

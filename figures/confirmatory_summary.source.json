@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "confirmatory_summary",
+    "ticket": "T-024",
+    "caption": "The six pre-registered tests on the test split, with Holm-corrected p-values.",
+    "runs": {
+      "confirmatory": "results/20261130-1424_confirmatory_-_d023"
+    },
+    "status": "final"
+  },
+  "sources": {
+    "confirmatory": {
+      "run_dir": "results/20261130-1424_confirmatory_-_d023",
+      "run_id": "20261130-1424_confirmatory_-_d023",
+      "git_commit": "94a75e34bb47b532f00e3a9568b552dd4f11700b",
+      "status": "ok"
+    }
+  }
+}

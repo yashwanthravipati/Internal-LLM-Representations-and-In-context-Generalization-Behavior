@@ -831,8 +831,8 @@ def prior_checks(runs):
     summ = json.loads((run / "summary.json").read_text())
     ot = pd.read_csv(run / "order_prior.csv")
     comp = pd.read_csv(run / "comparator.csv")
-    fig, axes = plt.subplots(1, 4, figsize=(15, 3.4),
-                             gridspec_kw={"width_ratios": [1, 0.8, 1, 1.4]})
+    fig, axes = plt.subplots(1, 4, figsize=(16, 3.4),
+                             gridspec_kw={"width_ratios": [1, 1.1, 1, 1.4]})
     ax = axes[0]
     ok = bt.bc_first.notna()
     ax.scatter(bt.cf_first[ok], bt.bc_first[ok], s=8, alpha=0.5, color=ROLE_COLORS["llm"])
@@ -845,11 +845,14 @@ def prior_checks(runs):
     ax.set(xlabel="\"N/A\" prior (first-label log-odds)", ylabel="Batch estimate",
            title=f"Context bias, two estimates (R² {b['bc_cf_r2']:.2f})")
     ax = axes[1]
-    vals = [("raw", b["mean_acc_raw"]), ("N/A cal.", b["mean_acc_cc"]),
-            ("batch cal.", b["mean_acc_bc_loo"]), ("best\nthreshold", b["mean_acc_oracle"])]
-    ax.bar(range(len(vals)), [v for _, v in vals],
-           color=[INK_MUTED, ROLE_COLORS["llm"], ROLE_COLORS["prototype"], GRID])
-    ax.set_xticks(range(len(vals)), [k for k, _ in vals], fontsize=7)
+    vals = [("raw", b["mean_acc_raw"], INK_MUTED), ("N/A", b["mean_acc_cc"],
+                                                     ROLE_COLORS["llm"])]
+    if "mean_acc_bc_unlab" in b:
+        vals.append(("batch\nplain", b["mean_acc_bc_unlab"], SERIES[3]))
+    vals += [("batch\nby label", b["mean_acc_bc_loo"], ROLE_COLORS["prototype"]),
+             ("best\nthreshold", b["mean_acc_oracle"], GRID)]
+    ax.bar(range(len(vals)), [v for _, v, _ in vals], color=[c for _, _, c in vals])
+    ax.set_xticks(range(len(vals)), [k for k, _, _ in vals], fontsize=6)
     ax.set(ylim=(0.5, 1), ylabel="Accuracy (val fixed context)",
            title=f"Calibration (AUROC {b['mean_auroc']:.2f})")
     ax = axes[2]
@@ -875,7 +878,7 @@ def prior_checks(runs):
     ax.set_xticks(range(len(comp)), [f"m = {m}\n{pa}" for m, pa in
                                      zip(comp.m, comp.pattern_answer, strict=True)], fontsize=7)
     ax.set(ylim=(0, 1.05), ylabel="Accuracy (test)", title="Who gets it right")
-    ax.legend(fontsize=6, loc="lower left")
+    ax.legend(fontsize=6, loc="upper left", bbox_to_anchor=(1.01, 1))
     fig.tight_layout()
     return fig
 

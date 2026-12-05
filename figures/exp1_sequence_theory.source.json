@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "exp1_sequence_theory",
+    "ticket": "T-028",
+    "caption": "Theory + order prior (P6) - observed vs predicted error by m and pattern answer (test).",
+    "runs": {
+      "seqtheory": "results/20261130-1759_exp1seqtheory_qwen3.5-2b-base_seqtheory-full-f9b215"
+    },
+    "status": "final"
+  },
+  "sources": {
+    "seqtheory": {
+      "run_dir": "results/20261130-1759_exp1seqtheory_qwen3.5-2b-base_seqtheory-full-f9b215",
+      "run_id": "20261130-1759_exp1seqtheory_qwen3.5-2b-base_seqtheory-full-f9b215",
+      "git_commit": "f42996b2b9bcc4aa1589f61f39bff0c60c211a78",
+      "status": "ok"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "exp1_human_geometry",
+    "ticket": "T-029",
+    "caption": "Eq. 1 (corrected, D-033) from human (THINGS) vs LLM geometry, and model-human RSA, by layer (test).",
+    "runs": {
+      "human": "results/20261205-1645_exp1human_qwen3.5-2b-base_human-geometry-eq1fix"
+    },
+    "status": "final"
+  },
+  "sources": {
+    "human": {
+      "run_dir": "results/20261205-1645_exp1human_qwen3.5-2b-base_human-geometry-eq1fix",
+      "run_id": "20261205-1645_exp1human_qwen3.5-2b-base_human-geometry-eq1fix",
+      "git_commit": "d0106a08b3094a1330ed20c49c1c9af573defdd7",
+      "status": "ok"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "exp1_learning_curves",
+    "ticket": "T-024",
+    "caption": "Mean error vs m for the LLM, the theory and the prototype simulation (test).",
+    "runs": {
+      "exp1": "results/20261130-1726_exp1_qwen3.5-2b-base_analysis-c2be3d"
+    },
+    "status": "final"
+  },
+  "sources": {
+    "exp1": {
+      "run_dir": "results/20261130-1726_exp1_qwen3.5-2b-base_analysis-c2be3d",
+      "run_id": "20261130-1726_exp1_qwen3.5-2b-base_analysis-c2be3d",
+      "git_commit": "2208d115354c8a751236e923d111bbf2c2a22018",
+      "status": "ok"
+    }
+  }
+}

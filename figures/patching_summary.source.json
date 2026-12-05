@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "patching_summary",
+    "ticket": "T-044",
+    "caption": "Patching - where the order takes over (Exp 1) and where the rule is applied (Exp 2) (val).",
+    "runs": {
+      "patchanalysis": "results/20261205-1644_patchinganalysis_qwen3.5-2b-base_patching-analysis"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "patchanalysis": {
+      "run_dir": "results/20261205-1644_patchinganalysis_qwen3.5-2b-base_patching-analysis",
+      "run_id": "20261205-1644_patchinganalysis_qwen3.5-2b-base_patching-analysis",
+      "git_commit": "67dcfbbaf4db180e02df41cbaeb58607e30aa1c2",
+      "status": "ok"
+    }
+  }
+}

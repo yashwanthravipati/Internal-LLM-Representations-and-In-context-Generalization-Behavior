@@ -1,0 +1,26 @@
+{
+  "figure": {
+    "name": "h4_readout",
+    "ticket": "T-041",
+    "caption": "Rule readout under the J-lens and the logit lens (test).",
+    "runs": {
+      "jlens": "results/20261130-1936_exp3readout_qwen3.5-2b-base_jlens-c183ba",
+      "logit": "results/20261130-1936_exp3readout_qwen3.5-2b-base_logitlens-af6863"
+    },
+    "status": "final"
+  },
+  "sources": {
+    "jlens": {
+      "run_dir": "results/20261130-1936_exp3readout_qwen3.5-2b-base_jlens-c183ba",
+      "run_id": "20261130-1936_exp3readout_qwen3.5-2b-base_jlens-c183ba",
+      "git_commit": "94a75e34bb47b532f00e3a9568b552dd4f11700b",
+      "status": "ok"
+    },
+    "logit": {
+      "run_dir": "results/20261130-1936_exp3readout_qwen3.5-2b-base_logitlens-af6863",
+      "run_id": "20261130-1936_exp3readout_qwen3.5-2b-base_logitlens-af6863",
+      "git_commit": "94a75e34bb47b532f00e3a9568b552dd4f11700b",
+      "status": "ok"
+    }
+  }
+}

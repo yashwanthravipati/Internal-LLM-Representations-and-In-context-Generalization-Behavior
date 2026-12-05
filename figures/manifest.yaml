@@ -12,8 +12,8 @@ figures:
     status: final
   - name: theory_vs_prototype_neutral
     ticket: T-023
-    caption: Eq. 1 vs Monte Carlo prototype learning on neutral item representations of the main model.
-    runs: {t023: results/20261110-1806_t023_qwen3.5-2b-base_theory-vs-mc}
+    caption: Eq. 1 (corrected, D-033) vs Monte Carlo prototype learning on neutral item representations of the main model.
+    runs: {t023: results/20261205-1644_t023_qwen3.5-2b-base_theory-vs-mc-eq1fix}
     status: final
 
   # ---- the pre-registered family (D-023) ----
@@ -71,18 +71,18 @@ figures:
     status: final
   - name: exp1_human_geometry
     ticket: T-029
-    caption: Eq. 1 from human (THINGS) vs LLM geometry, and model-human RSA, by layer (test).
-    runs: {human: results/20261130-1727_exp1human_qwen3.5-2b-base_human-geometry-c65074}
+    caption: Eq. 1 (corrected, D-033) from human (THINGS) vs LLM geometry, and model-human RSA, by layer (test).
+    runs: {human: results/20261205-1645_exp1human_qwen3.5-2b-base_human-geometry-eq1fix}
     status: final
   - name: exp1_lens_geometry
     ticket: T-047
-    caption: Method A - theory-vs-LLM rho by layer per representation (J-space, lens codes, full; test).
-    runs: {lensgeom: results/20261130-1940_exp1lensgeom_qwen3.5-2b-base_lens-geometry-8650c9}
+    caption: Method A - theory-vs-LLM rho by layer per representation (J-space, random-atom control, lens codes, full; test; Eq. 1 corrected, D-033).
+    runs: {lensgeom: results/20261205-1648_exp1lensgeom_qwen3.5-2b-base_lens-geometry-eq1fix}
     status: final
   - name: exp1_logit
     ticket: T-100
-    caption: Logistic model of the Exp 1 behavior - coefficients with category-bootstrap intervals (test).
-    runs: {logitmodel: results/20261130-1731_exp1logit_qwen3.5-2b-base_logit-7db3bb}
+    caption: Logistic model of the Exp 1 behavior - coefficients with category-bootstrap intervals (test; Eq. 1 corrected, D-033).
+    runs: {logitmodel: results/20261205-1649_exp1logit_qwen3.5-2b-base_logit-eq1fix}
     status: final
   - name: h4_readout
     ticket: T-041
@@ -99,12 +99,12 @@ figures:
   - name: exp1_order
     ticket: T-026
     caption: LLM accuracy by demo-label pattern, and the theory link before and after removing order effects (test).
-    runs: {order: results/20261130-1746_exp1order_qwen3.5-2b-base_order-60dc78}
+    runs: {order: results/20261205-1647_exp1order_qwen3.5-2b-base_order-eq1fix}
     status: exploratory
   - name: exp1_gap
     ticket: T-026
     caption: Where the theory-model gap comes from - error by pattern answer for the LLM, the prototype learner, the theory and a decoder (test).
-    runs: {gap: results/20261202-1439_exp1gap_qwen3.5-2b-base_gap-test}
+    runs: {gap: results/20261205-1654_exp1gap_qwen3.5-2b-base_gap-test}
     status: exploratory
   - name: exp1_label_readout
     ticket: T-046
@@ -114,23 +114,54 @@ figures:
   - name: patching_summary
     ticket: T-044
     caption: Patching - where the order takes over (Exp 1) and where the rule is applied (Exp 2) (val).
-    runs: {patchanalysis: results/20261202-1419_patchinganalysis_qwen3.5-2b-base_patching-analysis}
+    runs: {patchanalysis: results/20261205-1644_patchinganalysis_qwen3.5-2b-base_patching-analysis}
     status: exploratory
   - name: exp1_layer_story
     ticket: T-044
     caption: The answer position by depth - decoder (val), lens (test) and patching recovery (val).
-    runs: {align: results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8, labels: results/20261130-1937_exp1labelreadout_qwen3.5-2b-base_jlens-4f7757, patchanalysis: results/20261202-1419_patchinganalysis_qwen3.5-2b-base_patching-analysis}
+    runs: {align: results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8, labels: results/20261130-1937_exp1labelreadout_qwen3.5-2b-base_jlens-4f7757, patchanalysis: results/20261205-1644_patchinganalysis_qwen3.5-2b-base_patching-analysis}
     status: exploratory
   - name: exp1_prompt_predictor
     ticket: T-028
     caption: Prompt-level predictor - test log-likelihood relative to order alone (with the model's query-blind prior, D-035), and calibration.
-    runs: {promptpred: results/20261202-1428_exp1promptpred_qwen3.5-2b-base_prompt-predictor}
+    runs: {promptpred: results/20261205-1652_exp1promptpred_qwen3.5-2b-base_prompt-predictor}
     status: exploratory
   - name: readout_bottleneck_2b
     fn: readout_bottleneck
     ticket: T-026
     caption: Where the answer is lost (2B, m = 2) - a decoder of the model's own states by depth vs the theory, the prototype learner and the model's answers (D-035).
-    runs: {align: results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8, align_test: results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273, gap: results/20261202-1439_exp1gap_qwen3.5-2b-base_gap-test}
+    runs: {align: results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8, align_test: results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273, gap: results/20261205-1654_exp1gap_qwen3.5-2b-base_gap-test}
+    status: exploratory
+
+  # ---- corrected Eq. 1 (D-033): the pre-registered figures above keep the frozen runs ----
+  - name: exp1_rho_by_layer_eq1fix
+    fn: exp1_rho_by_layer
+    ticket: T-024
+    caption: As exp1_rho_by_layer with Eq. 1 corrected for unequal category sizes (D-033); val selects state 13.
+    runs: {exp1: results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix}
+    status: exploratory
+  - name: exp1_scatter_eq1fix
+    fn: exp1_scatter
+    ticket: T-024
+    caption: As exp1_scatter with Eq. 1 corrected (D-033).
+    runs: {exp1: results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix}
+    status: exploratory
+  - name: exp1_learning_curves_eq1fix
+    fn: exp1_learning_curves
+    ticket: T-024
+    caption: As exp1_learning_curves with Eq. 1 corrected (D-033).
+    runs: {exp1: results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix}
+    status: exploratory
+  - name: exp1_sequence_theory_eq1fix
+    fn: exp1_sequence_theory
+    ticket: T-028
+    caption: As exp1_sequence_theory (P6 settings, state 9) with Eq. 1 corrected (D-033).
+    runs: {seqtheory: results/20261205-1647_exp1seqtheory_qwen3.5-2b-base_seqtheory-full-eq1fix}
+    status: exploratory
+  - name: prior_checks
+    ticket: T-028
+    caption: Checks of the content-free prior (D-036) - N/A vs batch estimate of each context's bias, calibration, the prior by label order, and who gets it right.
+    runs: {priorchecks: results/20261205-1657_exp1priorchecks_qwen3.5-2b-base_prior-checks}
     status: exploratory
 
   # ---- pending: the next compute batch (docs/RUNLOG.md) ----
@@ -148,7 +179,7 @@ figures:
   - name: readout_bottleneck
     ticket: T-051
     caption: Where the answer is lost, 2B vs 9B (m = 2) - decoder of the model's own states vs theory, prototype learner and the model's answers (D-035).
-    runs: {align: results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8, align_test: results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273, gap: results/20261202-1439_exp1gap_qwen3.5-2b-base_gap-test, align_b: results/<9B readoutalign run on 9B val>, align_test_b: results/<9B readoutalign run on 9B test, --state-from the val run>, gap_b: results/<9B gap run on test>}
+    runs: {align: results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8, align_test: results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273, gap: results/20261205-1654_exp1gap_qwen3.5-2b-base_gap-test, align_b: results/<9B readoutalign run on 9B val>, align_test_b: results/<9B readoutalign run on 9B test, --state-from the val run>, gap_b: results/<9B gap run on test>}
     status: exploratory
   - name: context_geometry_exp1
     fn: context_geometry

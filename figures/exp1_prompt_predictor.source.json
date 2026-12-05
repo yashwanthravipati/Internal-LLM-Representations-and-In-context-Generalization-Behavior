@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "exp1_prompt_predictor",
+    "ticket": "T-028",
+    "caption": "Prompt-level predictor - test log-likelihood relative to order alone (with the model's query-blind prior, D-035), and calibration.",
+    "runs": {
+      "promptpred": "results/20261205-1652_exp1promptpred_qwen3.5-2b-base_prompt-predictor"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "promptpred": {
+      "run_dir": "results/20261205-1652_exp1promptpred_qwen3.5-2b-base_prompt-predictor",
+      "run_id": "20261205-1652_exp1promptpred_qwen3.5-2b-base_prompt-predictor",
+      "git_commit": "d0106a08b3094a1330ed20c49c1c9af573defdd7",
+      "status": "ok"
+    }
+  }
+}

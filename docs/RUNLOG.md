@@ -41,8 +41,8 @@ D-023 test caches; nothing below needs them. Prefix every command with `MODAL_PR
 1. ~~Commit~~ done 2026-12-05 (`0bddca9`).
 2. ~~D-030 sign-off~~ done 2026-12-05: `frozen: true`, committed. (D-031 approved
    2026-12-02.) No deployment until the student says so (2026-12-05).
-3. **D-033 reruns** (local, below), so job 5 gets the corrected theory run; upload that run to
-   the results volume: `MODAL_PROFILE=yravipati uv run --group remote modal volume put neuro240-results results/<corrected exp1 analysis run> /<its dir name>`.
+3. ~~D-033 reruns~~ done 2026-12-05 (below). Before job 5, upload the corrected theory run to
+   the results volume: `MODAL_PROFILE=yravipati uv run --group remote modal volume put neuro240-results results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix /20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix`.
 4. **Deploy** from the clean, committed tree:
    `MODAL_PROFILE=yravipati uv run --group remote modal deploy scripts/modal_app.py`.
 
@@ -54,7 +54,7 @@ D-023 test caches; nothing below needs them. Prefix every command with `MODAL_PR
 | 2 | D-030 Exp 2 (C3, C4) | `scripts/run_patching.py --design exp2 --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp2_fixedctx_test.jsonl` | A10G, ~3-5 min |
 | 3 | 9B on test with states (P1/P2 replication; D-035 readout) | `scripts/run_behavior.py --config configs/runs/exp1_main_test_9b-base.yaml` | `--large` (A100-80GB), ~90-100 min |
 | 4 | D-031 select (val) | `scripts/run_steering.py --mode select --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_main_val.jsonl` | A10G, ~17-30 min |
-| 5 | D-031 test (after 4 and the upload in step 3 above) | `scripts/run_steering.py --mode test --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_main_test.jsonl --direction-from results/<run 4> --theory results/<corrected Exp 1 analysis run>` | A10G, ~25-40 min |
+| 5 | D-031 test (after 4 and the upload in step 3 above) | `scripts/run_steering.py --mode test --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_main_test.jsonl --direction-from results/<run 4> --theory results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix` | A10G, ~25-40 min |
 | 6 | D-035 Kirsanov, Exp 1 fixed context on test | `scripts/run_behavior.py --config configs/runs/exp1_fixedctx_test_2b-base.yaml` | A10G, ~5 min |
 | 7 | D-035 Kirsanov, Exp 2 fixed context on test (after D-030's freeze) | `scripts/run_behavior.py --config configs/runs/exp2_fixedctx_test_2b-base.yaml` | A10G, ~4 min |
 | 8 | D-035 no-demo baseline on test | `scripts/run_behavior.py --config configs/runs/nodemo_test_2b-base.yaml` | A10G, ~1 min |
@@ -99,17 +99,21 @@ tree, val prompts only, juicy0785; plumbing checks, not results):**
   (the permission was declined); the refusal is covered locally by
   `tests/test_patching_confirmatory.py::test_patching_runner_refuses_a_full_test_run_before_the_freeze`.
 
-## D-033 RERUNS (local, no model; after the review commit)
-The corrected Eq. 1 changes every output that uses theory error or SNR. Rerun from a clean
-commit, as corrected, labelled versions (the confirmatory family run stays the record of the
-pre-registered tests):
-- Exp 1 analysis, as P1's (`uv run python scripts/run_exp1_analysis.py --model Qwen/Qwen3.5-2B-Base --behavior results/20261130-0339_exp1_qwen3.5-2b-base_main-val results/20261130-1652_exp1_qwen3.5-2b-base_main-test-8faa7d --select-split val --eval-split test --knowledge qwen3.5-2b-base --desc analysis-eq1fix`);
-- then, pointing at the new run: the sequence theory (P6's settings), the order run's theory
-  link, the logit model, human geometry, lens geometry (val then test with `--select-from`),
-  the T-023 check, the gap split (test and val), the prompt-level predictor (now with the
-  query-blind prior, D-035), and the figures.
-- The exploratory runs of 2026-12-02 (gap, prompt predictor, patching analysis) are regenerated
-  in the same pass from the clean commit, for traceability.
+## D-033 RERUNS AND D-036 CHECKS: DONE (2026-12-05, local, clean commits 67dcfbb / d0106a0 / b6815e0)
+No deployment (the student: "dont launch any deployment yet"). All runs `ok`, clean:
+- Exp 1 analysis, corrected: `results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix` (state 13;
+  test rho 0.398 [0.236, 0.522]; 0.419 at the frozen state 9).
+- P6 settings, corrected: `results/20261205-1647_exp1seqtheory_qwen3.5-2b-base_seqtheory-full-eq1fix`
+  (0.0129 [0.0093, 0.0163]).
+- Order: `…1647_exp1order_…-order-eq1fix` (test), `…1651_exp1order_…-order-val-eq1fix` (val).
+- Logit: `…1649_exp1logit_…-logit-eq1fix`. Human geometry: `…1644/1645_exp1human_…-eq1fix`.
+  Lens geometry: `…1645/1648_exp1lensgeom_…-eq1fix`. T-023: `…1644_t023_…-eq1fix`.
+- Gap: `…1654_exp1gap_…-gap-test`, `…1655_exp1gap_…-gap-val`. Prompt predictor:
+  `…1652_exp1promptpred_…-prompt-predictor`. Patching analysis: `…1644_patchinganalysis_…`.
+- D-036 prior checks: `…1657_exp1priorchecks_qwen3.5-2b-base_prior-checks`.
+- Removed: the superseded dirty runs `20261202-1419/1428/1429/1439` and the first prior-checks run
+  (`20261205-1653`, replaced after adding the label-free batch estimate).
+- Figures regenerated (29 made, 5 pending on the compute batch).
 
 ## Deployments
 | When (UTC) | Commit | What it holds |

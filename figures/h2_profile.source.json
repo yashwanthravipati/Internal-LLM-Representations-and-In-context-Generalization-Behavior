@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "h2_profile",
+    "ticket": "T-032",
+    "caption": "Cued vs uncued Delta-SNR relative to the random-label control by depth (P3/P4, test).",
+    "runs": {
+      "h2": "results/20261130-1916_exp2h2_qwen3.5-2b-base_h2-95e231"
+    },
+    "status": "final"
+  },
+  "sources": {
+    "h2": {
+      "run_dir": "results/20261130-1916_exp2h2_qwen3.5-2b-base_h2-95e231",
+      "run_id": "20261130-1916_exp2h2_qwen3.5-2b-base_h2-95e231",
+      "git_commit": "94a75e34bb47b532f00e3a9568b552dd4f11700b",
+      "status": "ok"
+    }
+  }
+}

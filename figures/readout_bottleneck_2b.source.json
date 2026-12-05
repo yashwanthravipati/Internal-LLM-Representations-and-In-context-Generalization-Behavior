@@ -1,0 +1,34 @@
+{
+  "figure": {
+    "name": "readout_bottleneck_2b",
+    "fn": "readout_bottleneck",
+    "ticket": "T-026",
+    "caption": "Where the answer is lost (2B, m = 2) - a decoder of the model's own states by depth vs the theory, the prototype learner and the model's answers (D-035).",
+    "runs": {
+      "align": "results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8",
+      "align_test": "results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273",
+      "gap": "results/20261205-1654_exp1gap_qwen3.5-2b-base_gap-test"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "align": {
+      "run_dir": "results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8",
+      "run_id": "20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8",
+      "git_commit": "7c347ee5d6600b73604d65411d42534456dc5cdb",
+      "status": "ok"
+    },
+    "align_test": {
+      "run_dir": "results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273",
+      "run_id": "20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273",
+      "git_commit": "2208d115354c8a751236e923d111bbf2c2a22018",
+      "status": "ok"
+    },
+    "gap": {
+      "run_dir": "results/20261205-1654_exp1gap_qwen3.5-2b-base_gap-test",
+      "run_id": "20261205-1654_exp1gap_qwen3.5-2b-base_gap-test",
+      "git_commit": "d0106a08b3094a1330ed20c49c1c9af573defdd7",
+      "status": "ok"
+    }
+  }
+}
