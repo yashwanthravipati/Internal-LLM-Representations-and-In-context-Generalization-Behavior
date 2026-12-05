@@ -111,6 +111,17 @@ def loo_stratified_batch(df: pd.DataFrame, ctx: str = "ctx") -> np.ndarray:
     return out
 
 
+def loo_batch_unlabeled(df: pd.DataFrame, ctx: str = "ctx") -> np.ndarray:
+    """Per prompt: the plain mean of margin_first over the other queries of its context, using
+    no labels (batch calibration as published, Zhou et al. 2024). NaN for a lone query."""
+    x = df.margin_first.to_numpy()
+    out = np.full(len(df), np.nan)
+    for _, idx in df.groupby(ctx).indices.items():
+        if len(idx) > 1:
+            out[idx] = (x[idx].sum() - x[idx]) / (len(idx) - 1)
+    return out
+
+
 def oracle_accuracy(x: np.ndarray, y: np.ndarray) -> float:
     """Best accuracy of `x > t` for y over all thresholds t (an upper bound for any shift)."""
     order = np.argsort(x)
@@ -123,7 +134,7 @@ def oracle_accuracy(x: np.ndarray, y: np.ndarray) -> float:
 
 def batch_prior(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Per-context table and summary of the "N/A" vs batch estimates (check 1)."""
-    df = df.assign(bc_loo=loo_stratified_batch(df))
+    df = df.assign(bc_loo=loo_stratified_batch(df), bc_unlab=loo_batch_unlabeled(df))
     rows = []
     for c, g in df.groupby("ctx"):
         y = g.correct_first.to_numpy()
@@ -139,6 +150,8 @@ def batch_prior(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
             "acc_cc": float(((x - g.cf_first.to_numpy() > 0) == y).mean()),
             "acc_bc_loo": float(((x[ok] - g.bc_loo.to_numpy()[ok] > 0) == y[ok]).mean())
             if ok.any() else np.nan,
+            "acc_bc_unlab": float(((x - g.bc_unlab.to_numpy() > 0) == y).mean())
+            if len(g) > 1 else np.nan,
             "acc_oracle": oracle_accuracy(x, y)})
     t = pd.DataFrame(rows)
     ok = t.bc_first.notna()
@@ -148,7 +161,8 @@ def batch_prior(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     acc = {}
     y = df.correct_first.to_numpy()
     okp = np.isfinite(df.bc_loo.to_numpy())
-    for name, est in (("cc", df.cf_first.to_numpy()), ("bc_loo", df.bc_loo.to_numpy())):
+    for name, est in (("cc", df.cf_first.to_numpy()), ("bc_loo", df.bc_loo.to_numpy()),
+                      ("bc_unlab", df.bc_unlab.to_numpy())):
         curve = [float(((df.margin_first.to_numpy()[okp] - w * est[okp] > 0) == y[okp]).mean())
                  for w in W_GRID]
         acc[name] = {"w_best": float(W_GRID[int(np.argmax(curve))]), "acc_best": max(curve),
@@ -161,7 +175,8 @@ def batch_prior(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
             "cf_sd": float(t.cf_first[ok].std()), "bc_sd": float(t.bc_first[ok].std()),
             "weights": acc,
             **{f"mean_{k}": float(np.average(t[k][t[k].notna()], weights=w[t[k].notna()]))
-               for k in ("auroc", "acc_raw", "acc_cc", "acc_bc_loo", "acc_oracle")}}
+               for k in ("auroc", "acc_raw", "acc_cc", "acc_bc_loo", "acc_bc_unlab",
+                         "acc_oracle")}}
     return t, summ
 
 
@@ -514,7 +529,10 @@ def main() -> None:
             f"{bsum['cf_sd']:.3f}, of batch {bsum['bc_sd']:.3f}).", "",
             "Accuracy (prompt-weighted over contexts): raw "
             f"{bsum['mean_acc_raw']:.3f}, after N/A calibration {bsum['mean_acc_cc']:.3f}, after "
-            f"leave-one-out batch calibration {bsum['mean_acc_bc_loo']:.3f}, best threshold per "
+            f"leave-one-out batch calibration {bsum['mean_acc_bc_loo']:.3f} (label-stratified: "
+            "uses the categories of the *other* queries, never the scored one's) or "
+            f"{bsum['mean_acc_bc_unlab']:.3f} (plain mean, no labels, as published), best "
+            "threshold per "
             f"context {bsum['mean_acc_oracle']:.3f}; within-context AUROC "
             f"{bsum['mean_auroc']:.3f}. Accuracy-optimal weight: N/A w = {wb['cc']['w_best']} "
             f"({wb['cc']['acc_best']:.3f}), batch w = {wb['bc_loo']['w_best']} "

@@ -64,3 +64,9 @@ def test_additive_fit_recovers_planted_item_and_context_terms():
     g = fit["gamma"]
     assert np.corrcoef(g[ctxs], [gamma[c] for c in ctxs])[0, 1] > 0.99
     assert fit["r2_additive"] > max(fit["r2_items_only"], fit["r2_context_only"])
+
+
+def test_unlabeled_batch_estimate_is_the_mean_of_the_other_queries():
+    df = pd.DataFrame({"ctx": ["c", "c", "c", "d"], "margin_first": [1.0, 2.0, 6.0, 5.0]})
+    out = pc.loo_batch_unlabeled(df)
+    assert np.allclose(out[:3], [4.0, 3.5, 1.5]) and np.isnan(out[3])
