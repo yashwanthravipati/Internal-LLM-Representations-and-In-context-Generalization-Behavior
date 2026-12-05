@@ -43,9 +43,9 @@ def test_fit_sequence_prior_recovers_planted_weights():
     assert np.allclose(ob.predict_sequence_prior(fit, seqs, sets), y, atol=1e-6)
 
 
-def _toy_reps(rng, d=12, n_cat=6, per=40, noise=1.0):
+def _toy_reps(rng, d=12, n_cat=6, per=40, noise=1.0, spread=1.5):
     cov_sd = np.linspace(0.5, 2.0, d) * noise  # anisotropic shared noise
-    centers = rng.normal(0, 1.5, (n_cat, d))
+    centers = rng.normal(0, spread, (n_cat, d))
     items, R, cats = [], [], []
     for c in range(n_cat):
         for i in range(per):
@@ -55,26 +55,83 @@ def _toy_reps(rng, d=12, n_cat=6, per=40, noise=1.0):
     return np.array(R), items, np.array(cats)
 
 
-def test_bayes_llr_matches_the_posterior_predictive_and_calibrates_near_one():
-    """With correctly specified Gaussian categories (shared covariance) the whitened LLR is the
-    true posterior log-odds up to estimation noise, so the calibration factor is close to 1 and
-    the Bayesian observer beats the Euclidean prototype (lam = 1) on anisotropic noise."""
-    rng = np.random.default_rng(1)
-    R, items, cats = _toy_reps(rng)
-    pos = {it: i for i, it in enumerate(items)}
-    eig = ob.pooled_within_eig(R, cats)
+def _toy_prompts(rng, items, cats, n, m=2):
     rows = []
-    for _ in range(4000):
+    for _ in range(n):
         a, b = rng.choice(np.unique(cats), 2, replace=False)
         ia = [it for it in items if it.startswith(a + "_")]
         ib = [it for it in items if it.startswith(b + "_")]
-        pick_a = rng.choice(ia, 3, replace=False)
-        rows.append({"a": a, "b": b, "m": 2, "query_item": pick_a[2],
-                     "demos": [{"item": x, "category": a} for x in pick_a[:2]]
-                     + [{"item": x, "category": b} for x in rng.choice(ib, 2, replace=False)]})
-    df = pd.DataFrame(rows)
-    llr_bayes = ob.bayes_llr(df, ob.whitened_reps(R, eig, 0.0), pos)
-    llr_proto = ob.bayes_llr(df, ob.whitened_reps(R, eig, 1.0), pos)
+        pick_a = rng.choice(ia, m + 1, replace=False)
+        rows.append({"a": a, "b": b, "m": m, "query_item": pick_a[m],
+                     "demos": [{"item": x, "category": a} for x in pick_a[:m]]
+                     + [{"item": x, "category": b} for x in rng.choice(ib, m, replace=False)]})
+    return pd.DataFrame(rows)
+
+
+def _geom(R, cats):
+    return ob.pair_out_geometry(R, np.arange(len(R)), cats)
+
+
+def test_pair_out_llr_matches_a_direct_computation():
+    """The Woodbury downdate equals building Sigma from the other categories explicitly."""
+    rng = np.random.default_rng(4)
+    R, items, cats = _toy_reps(rng, d=10, n_cat=5, per=6)
+    pos = {it: i for i, it in enumerate(items)}
+    df = _toy_prompts(rng, items, cats, 40, m=2)
+    geom = _geom(R, cats)
+    for lam in (0.3, 1.0):
+        got = ob.pair_out_llr(df, geom, pos, lam)
+        for r, row in enumerate(df.itertuples()):
+            keep = ~np.isin(cats, [row.a, row.b])
+            X = np.concatenate([R[(cats == c)] - R[(cats == c)].mean(0)
+                                for c in np.unique(cats[keep])])
+            n_out = len(X) - len(np.unique(cats[keep]))
+            S = X.T @ X / n_out
+            Sig = (1 - lam) * S + lam * np.trace(S) / S.shape[0] * np.eye(S.shape[0])
+            xa = R[[pos[d["item"]] for d in row.demos if d["category"] == row.a]].mean(0)
+            xb = R[[pos[d["item"]] for d in row.demos if d["category"] == row.b]].mean(0)
+            x = R[pos[row.query_item]]
+            want = (xa - xb) @ np.linalg.solve(Sig * 1.5, x - (xa + xb) / 2)
+            assert got[r] == pytest.approx(want, rel=1e-8, abs=1e-10)
+
+
+def test_covariance_with_the_prompt_items_leaks_and_pair_out_does_not():
+    """Fewer items than dimensions: whitening with a covariance that contains the query makes
+    an almost perfect observer from directions in which every item sits on its category mean;
+    leaving the prompt's categories out removes that."""
+    rng = np.random.default_rng(5)
+    R, items, cats = _toy_reps(rng, d=120, n_cat=8, per=10, noise=3.0, spread=0.5)
+    pos = {it: i for i, it in enumerate(items)}
+    df = _toy_prompts(rng, items, cats, 1500, m=2)
+    X = np.concatenate([R[cats == c] - R[cats == c].mean(0) for c in np.unique(cats)])
+    s, V = np.linalg.eigh(X.T @ X / (len(X) - 8))
+    s = np.clip(s, 0, None)
+    lam = 0.05
+    Rw = (R @ V) / np.sqrt((1 - lam) * s + lam * s.mean())  # in-sample, the leaky version
+    leaky = []
+    for row in df.itertuples():
+        xa = Rw[[pos[d["item"]] for d in row.demos if d["category"] == row.a]].mean(0)
+        xb = Rw[[pos[d["item"]] for d in row.demos if d["category"] == row.b]].mean(0)
+        leaky.append((xa - xb) @ (Rw[pos[row.query_item]] - (xa + xb) / 2))
+    acc_leaky = (np.array(leaky) > 0).mean()
+    geom = _geom(R, cats)
+    acc_out = (ob.pair_out_llr(df, geom, pos, lam) > 0).mean()
+    acc_euclid = (ob.pair_out_llr(df, geom, pos, 1.0) > 0).mean()
+    assert acc_leaky > 0.97
+    assert acc_out < 0.9 and acc_euclid < 0.9
+
+
+def test_pair_out_llr_is_the_posterior_and_calibrates_near_one():
+    """With correctly specified Gaussian categories (shared covariance) and many items, the LLR
+    is the posterior log-odds up to estimation noise, so the calibration factor is close to 1
+    and the Bayesian observer beats the Euclidean prototype (lam = 1) on anisotropic noise."""
+    rng = np.random.default_rng(1)
+    R, items, cats = _toy_reps(rng)
+    pos = {it: i for i, it in enumerate(items)}
+    df = _toy_prompts(rng, items, cats, 4000)
+    geom = _geom(R, cats)
+    llr_bayes = ob.pair_out_llr(df, geom, pos, 0.0 + 1e-9)
+    llr_proto = ob.pair_out_llr(df, geom, pos, 1.0)
     k = ob.calibrate_llr(llr_bayes)
     assert 0.5 < k < 1.5
     assert (llr_bayes > 0).mean() > (llr_proto > 0).mean()

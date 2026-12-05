@@ -130,8 +130,9 @@ def load_fixedctx(path: str) -> pd.DataFrame:
 
 
 class Evidence:
-    """Neutral representations of every item the prompts use, with the pooled within-category
-    covariance per layer; Bayesian LLRs and prototype margins for any prompt frame."""
+    """Neutral representations of every item the prompts use (one layer held at a time) and the
+    pooled within-category scatter of the item pool; Bayesian LLRs and prototype margins for
+    any prompt frame."""
 
     def __init__(self, model: str, knowledge: str | None, frames: list[pd.DataFrame]):
         self.states, self.row_of, _ = neutral_reps(model)
@@ -149,19 +150,20 @@ class Evidence:
         self.pos = {it: i for i, it in enumerate(self.items)}
         self.pool_rows = np.array([self.pos[i] for i in pool.item])
         self.pool_cats = pool.category.to_numpy()
-        self._R, self._eig = {}, {}
+        self._R, self._geom = {}, {}
 
     def R(self, layer: int) -> np.ndarray:
         if layer not in self._R:
-            self._R[layer] = layer_reps(self.states, self.row_of, self.items, layer)
-            self._eig[layer] = ob.pooled_within_eig(self._R[layer][self.pool_rows],
-                                                    self.pool_cats)
+            self._R = {layer: layer_reps(self.states, self.row_of, self.items, layer)}
+            self._geom = {}
         return self._R[layer]
 
     def llr(self, df: pd.DataFrame, layer: int, lam: float, index=None) -> np.ndarray:
+        """Bayesian LLR with the covariance of the categories outside each prompt's pair."""
         R = self.R(layer)
-        return ob.bayes_llr(df, ob.whitened_reps(R, self._eig[layer], lam), self.pos,
-                            index=index)
+        if layer not in self._geom:
+            self._geom = {layer: ob.pair_out_geometry(R, self.pool_rows, self.pool_cats)}
+        return ob.pair_out_llr(df, self._geom[layer], self.pos, lam, index=index)
 
     def proto(self, df: pd.DataFrame, layer: int) -> np.ndarray:
         return prompt_margins(df, self.R(layer), self.pos,
@@ -452,9 +454,10 @@ def order_fit_stats(t: pd.DataFrame, pred: str = "predicted_prior",
     for m, g in t.groupby("m"):
         for target in targets:
             if len(g) >= 3:
+                rho, p_rho = spearmanr(g[pred], g[target])
                 rows.append({"m": int(m), "n_orders": len(g), "prediction": pred,
-                             "observed": target,
-                             "spearman": float(spearmanr(g[pred], g[target])[0]),
+                             "observed": target, "spearman": float(rho),
+                             "spearman_p": float(p_rho),
                              "pearson": float(pearsonr(g[pred], g[target])[0])})
     return rows
 

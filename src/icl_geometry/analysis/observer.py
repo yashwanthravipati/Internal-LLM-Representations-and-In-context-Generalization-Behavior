@@ -16,10 +16,11 @@ the sequence of demo labels. Pieces:
   identity (a leaky base rate). Both give log-odds toward the label set's first word; their
   weights and a standing lean per label set are fitted, by least squares on val, to the model's
   content-free margin.
-* **Bayesian evidence** (`whitened_reps`, `bayes_llr`, `calibrate_llr`): an observer that sees
-  the m demos of each class and the query in the neutral representation, assumes Gaussian
-  categories sharing a within-category covariance Sigma (pooled over all categories' items and
-  shrunk toward isotropy by lambda), and does not know the class means: the posterior
+* **Bayesian evidence** (`pair_out_geometry`, `pair_out_llr`, `calibrate_llr`): an observer
+  that sees the m demos of each class and the query in the neutral representation, assumes
+  Gaussian categories sharing a within-category covariance Sigma (pooled over the items of the
+  *other* categories, so the prompt's own items never inform it, and shrunk toward isotropy by
+  lambda), and does not know the class means: the posterior
   predictive of class k is N(xbar_k, Sigma (1 + 1/m)), so the log-likelihood ratio toward the
   query's category is (xbar_a - xbar_b)' [Sigma (1 + 1/m)]^-1 (x - (xbar_a + xbar_b) / 2).
   lambda = 1 is the Euclidean prototype learner of Sorscher's theory. A Gaussian model of a
@@ -186,22 +187,22 @@ def predict_sequence_prior(model: dict, seqs, label_sets) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 
-def pooled_within_eig(R: np.ndarray, groups) -> tuple[np.ndarray, np.ndarray, float]:
-    """Eigenvalues s, eigenvectors V of the pooled within-group covariance of the rows of R
-    (one group per category), and its mean variance tr(S) / d."""
-    g = np.asarray(groups)
-    X = np.concatenate([R[g == c] - R[g == c].mean(0) for c in np.unique(g)])
-    S = X.T @ X / max(len(X) - len(np.unique(g)), 1)
-    s, V = np.linalg.eigh(S)
-    return np.clip(s, 0, None), V, float(np.trace(S) / S.shape[0])
-
-
-def whitened_reps(R: np.ndarray, eig: tuple[np.ndarray, np.ndarray, float],
-                  lam: float) -> np.ndarray:
-    """R in coordinates where Sigma = (1 - lam) S + lam * mean_var * I is the identity, so dot
-    products equal Mahalanobis inner products. lam = 1: Euclidean (scaled)."""
-    s, V, mu = eig
-    return (R @ V) / np.sqrt((1 - lam) * s + lam * mu)
+def pair_out_geometry(R: np.ndarray, pool_rows: np.ndarray, pool_cats) -> dict:
+    """What `pair_out_llr` needs for one representation R ([items, d]): the pooled within-
+    category scatter S of the pool items (rows `pool_rows` of R, categories `pool_cats`), its
+    eigenvalues and eigenvectors V, R and the category-centred pool items in V's coordinates,
+    and each category's rows among the latter."""
+    cats = np.asarray(pool_cats)
+    X = np.empty((len(pool_rows), R.shape[1]))
+    rows_of = {}
+    for c in np.unique(cats):
+        k = np.flatnonzero(cats == c)
+        X[k] = R[pool_rows[k]] - R[pool_rows[k]].mean(0)
+        rows_of[str(c)] = k
+    sig, V = np.linalg.eigh(X.T @ X)
+    XV = X @ V
+    return {"RV": R @ V, "XV": XV, "sig": np.clip(sig, 0, None), "rows_of": rows_of,
+            "trS": float(np.einsum("ij,ij->", X, X)), "N": len(X), "C": len(rows_of)}
 
 
 def demo_index(df: pd.DataFrame, pos: dict[str, int]) -> dict[int, tuple]:
@@ -220,18 +221,46 @@ def demo_index(df: pd.DataFrame, pos: dict[str, int]) -> dict[int, tuple]:
     return out
 
 
-def bayes_llr(df: pd.DataFrame, Rw: np.ndarray, pos: dict[str, int], chunk: int = 4096,
-              index: dict | None = None) -> np.ndarray:
+def pair_out_llr(df: pd.DataFrame, geom: dict, pos: dict[str, int], lam: float,
+                 index: dict | None = None) -> np.ndarray:
     """Per prompt (columns demos, query_item, a, b, m): the log-likelihood ratio toward the
-    query's category under Gaussian categories with the shared covariance of `Rw` (already
-    whitened) and unknown means estimated from the prompt's m demos per class. Prompts are
-    processed in chunks so the [n, m, d] demo blocks stay small."""
+    query's category for Gaussian categories with a shared covariance and unknown means
+    estimated from the prompt's m demos per class,
+
+        LLR = (xbar_a - xbar_b)' [Sigma (1 + 1/m)]^-1 (x - (xbar_a + xbar_b) / 2),
+
+    with Sigma = (1 - lam) S_-ab / n' + lam * mu I: the pooled within-category covariance of
+    the *other* categories (the prompt's two categories left out, so neither its demos nor its
+    query inform Sigma), shrunk toward its mean variance mu. Leaving them out matters: with
+    fewer items than dimensions, a covariance that contains the query has directions in which
+    every item sits exactly on its category mean, and an observer that whitens with it is
+    near-perfect for no real reason. Computed with one eigendecomposition of the full scatter
+    (`pair_out_geometry`) and a Woodbury downdate per pair. lam = 1: the Euclidean prototype
+    learner (scaled by 1 / mu)."""
+    RV, XV, sig, rows_of = geom["RV"], geom["XV"], geom["sig"], geom["rows_of"]
+    d = RV.shape[1]
+    pair = np.array(["|".join(sorted(t)) for t in zip(df.a, df.b, strict=True)])
     out = np.empty(len(df))
     for m, (idx, q, A, B) in (index or demo_index(df, pos)).items():
-        for s in range(0, len(idx), chunk):
-            sl = slice(s, s + chunk)
-            ma, mb, x = Rw[A[sl]].mean(1), Rw[B[sl]].mean(1), Rw[q[sl]]
-            out[idx[sl]] = np.einsum("nd,nd->n", ma - mb, x - 0.5 * (ma + mb)) / (1 + 1 / m)
+        pm = pair[idx]
+        for key in np.unique(pm):
+            k = np.flatnonzero(pm == key)
+            ca, cb = key.split("|")
+            U = XV[np.r_[rows_of[ca], rows_of[cb]]]
+            n_out = geom["N"] - len(U) - (geom["C"] - 2)
+            mu = (geom["trS"] - np.einsum("ij,ij->", U, U)) / (n_out * d)
+            ma, mb, x = RV[A[k]].mean(1), RV[B[k]].mean(1), RV[q[k]]
+            D, Q = ma - mb, x - 0.5 * (ma + mb)
+            if lam >= 1:
+                val = np.einsum("nd,nd->n", D, Q) / mu
+            else:
+                c = (1 - lam) / n_out
+                a = c * sig + lam * mu
+                Da, Qa = D / a, Q / a
+                K = np.eye(len(U)) / c - (U / a) @ U.T
+                Z = np.linalg.solve(K, U @ Qa.T)
+                val = np.einsum("nd,nd->n", Da, Q) + np.einsum("nr,rn->n", Da @ U.T, Z)
+            out[idx[k]] = val / (1 + 1 / m)
     return out
 
 

@@ -400,6 +400,46 @@ Format:
 
   Closest precedents: Bigelow et al. 2025 (additive prior + evidence fitted to an LLM's ICL from its own behavior) and Xiong et al. 2026 (Sorscher geometry and ICL accuracy).
 - Status of the claims: exploratory (designed after the test results were seen); steps 5-6 are pre-specified on val and evaluated once, and 6b tests predictions on stimuli made after the freeze.
+- **Frozen specification (2026-12-05, written before any test evaluation).** Code: `src/icl_geometry/analysis/observer.py`, `scripts/run_exp1_observer.py` (commit 456f6aa and later). The fitted numbers are in `configs/observer_frozen.yaml`, written by `--mode freeze` from the val fit runs and committed before `--mode test`. `--mode test` and `--mode test-new` refuse to run unless that file is committed unchanged and the tree is clean.
+  - **Data.**
+    - Fit on val only. 2B: main val behavior `20261130-0339…main-val`, theory from the corrected Exp 1 analysis (`20261205-1644…analysis-eq1fix`, at its selected state), fixed-context val `20261130-0339…fixedctx-val`, readout alignment val `…e730d8`.
+    - 9B: main val behavior `…9a8c8c`, theory from a corrected (D-033) 9B val analysis.
+    - Neutral representations: each model's own neutral cache. The items' knowledge filter is qwen3.5-2b-base.
+  - **Sequence prior (DBM).** Two Yu & Cohen (2008) Dynamic Belief Models over the demo labels: one on transitions (repeat/alternate), one on label identity. A uniform prior on the rate is redrawn with probability 1 − α. Each gives log-odds that the next label is the label set's first word. α_trans and α_label are chosen on a 0.05-1.00 grid, with OLS weights and label-set intercepts, to fit the content-free first-label margin of the val main run.
+  - **Evidence.**
+    - The Bayesian log-likelihood ratio of the prompt's own demos is LLR = (x̄_a − x̄_b)ᵀ[Σ(1 + 1/m)]⁻¹(x − mid). Σ is the pooled within-category covariance of the **other** categories' items (the prompt's two categories left out), shrunk toward its mean variance by λ (λ = 1 is Sorscher's Euclidean prototype learner).
+    - Why "left out": the first fit pooled Σ over all items, the prompt's own items included. With ~1,000 items in 2048 dimensions, such a Σ has directions in which every item sits exactly on its category mean, and the whitened observer scored 100% on val at every λ < 1. That fit was stopped and not used, and the leave-pair-out estimator replaced it (tests: `test_covariance_with_the_prompt_items_leaks_and_pair_out_does_not`, `test_pair_out_llr_matches_a_direct_computation`).
+    - The LLR is calibrated by one factor k, which maximizes the ideal observer's log-likelihood of the true category on val.
+    - The state ℓ and λ are chosen over ℓ ∈ {5, 7, 9, 11, 13} × λ ∈ {0.25, 0.5, 0.75, 1}, by the Bayesian observer's out-of-fold log-likelihood (5 folds over category pairs) on val.
+  - **Observers.** All are logistic models of P(correct) per prompt, with features signed toward the correct label.
+    - (a) **Bayesian:** Σ_m [w_t,m T + w_l,m L + w_e,m E] 1{m} + b s + b_z s 1{zip_zap} + a_m.
+    - (b) **Simple:** the same with the prototype margin in place of E.
+    - (c) **Switching:** with probability σ(c0 + c1|P|), follow the combined DBM prior P (σ(κP)); otherwise use the evidence branch (per-m E, label and baseline terms).
+    - (d) **Ideal:** σ(E).
+    - **References** (probit, order categories with m and label intercepts): order; theory + order; prototype + order; the model's own measured content-free prior + order (model-measured, so a ceiling-style reference, not a competitor).
+    - **Derived quantities per m:**
+      - prior over-weighting = SD(prior part of the logit) / SD(evidence part); the ideal observer's is 0;
+      - evidence efficiency = w_e,m (1 = the calibrated ideal);
+      - category-bootstrap 95% CIs (200 resamples).
+  - **Scores on test.** Mean log-likelihood per prompt and AUROC per model, overall and per m. Gains in log-likelihood with category-bootstrap 95% CIs (200 resamples) for:
+    - each model over order;
+    - Bayesian over switching, over prototype + order, and over simple;
+    - measured prior + order over Bayesian.
+  - **Pre-specified criteria** (each decided once, on test):
+    1. The Bayesian observer predicts the model better than the order baseline: gain CI above 0.
+    2. **Adding vs switching:** Bayesian − switching gain with CI above 0 means additive integration; CI below 0 means switching; otherwise undecided.
+    3. Better than the best external reference (prototype + order): only if the gain CI is above 0. Otherwise report "no better" or "worse" as it falls.
+    4. **Weights** (val fits, CIs):
+       - prior over-weighting above 1 means the prior outweighs the evidence;
+       - evidence weight below 1 (CI below 1) means inefficient use of the evidence;
+       - 2B vs 9B by non-overlapping CIs; overlap = no difference shown.
+    5. **Calibration from the label sequence alone.** The frozen DBM is fitted to the batch bias of the val fixed-context run. Removing its predicted bias must raise accuracy over raw:
+       - in the main test run (prompts of label sets it knows);
+       - in the test fixed-context run once job 6 exists, where the share of batch calibration's gain (by label) it recovers is reported.
+    6. **Label orders.**
+       - Existing test prompts: Spearman between the frozen DBM prior and the measured content-free prior per order, per m. With 6 orders per m this is reported descriptively.
+       - **The 70-order set (6b, primary falsification test):** Spearman over the 70 m = 4 orders between the frozen predicted prior and (i) the measured content-free prior and (ii) the model's mean first-label log-odds. Each must be above 0 at p < 0.05 for the prediction to count as confirmed. Also reported: the frozen Bayesian observer's predicted accuracy per order vs observed (Spearman).
+  - The 70-order prompt set (`configs/prompts/exp1_orders70_test.yaml`, 16,800 test prompts, hash f2d46ca24ffc) was built after this specification was written. Its per-order predictions are written to `docs/predictions/observer_exp1_orders70_test.csv` by `--mode freeze` and committed before its behavior run (which needs the student's go).
 
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)
