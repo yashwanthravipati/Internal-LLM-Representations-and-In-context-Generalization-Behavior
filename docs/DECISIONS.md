@@ -284,7 +284,7 @@ Format:
 - Limitation for the report: a second model-based rater, not a human one.
 
 ## D-030 — Pre-registered test of the patching results on the test split (T-044)
-- Date: 2026-12-02 · Status: **proposed: awaiting the student's sign-off** (nothing has been run on test) · Ticket: T-044
+- Date: 2026-12-02 · Status: **accepted and frozen (student's sign-off, 2026-12-05; `frozen: true` in `configs/patching_confirmatory.yaml`); nothing run on test yet** · Ticket: T-044
 - Context: the val patching runs (`results/20261130-0424_patching_qwen3.5-2b-base_exp1-order`, `..._exp2`; analysed by `scripts/analyze_patching.py`, `results/20261202-1419_patchinganalysis_qwen3.5-2b-base_patching-analysis`) are exploratory. They show (1) the demo order taking over at the answer position: one-state patches from the same demos in a non-alternating order restore 0.94 [0.87, 1.01] of the accuracy gap at state 17, rising from state 12, while query-word patches restore at most 0.03; (2) in Exp 2, a decision-window patch from the other cue lowers accuracy 0.117 [0.080, 0.151] more than one from the shuffled twin, while the query-window contrast is +0.004 [-0.007, +0.015]. Both are the causal versions of the readout claims (P2, P3/P4).
 - Proposal: a second, small family on new test prompt sets, frozen in `configs/patching_confirmatory.yaml` (`frozen: false` until sign-off) and evaluated by `scripts/run_patching_confirmatory.py`, which reads that file from the test runs' commit and refuses mismatches (as `run_confirmatory.py` does for D-023):
   - Prompt sets: `exp1_orderpairs_test` (1,920 pairs) and `exp2_fixedctx_test` (1,088 incongruent targets), the val configs with `split: test`; test items only (checked: no overlap with any val set).

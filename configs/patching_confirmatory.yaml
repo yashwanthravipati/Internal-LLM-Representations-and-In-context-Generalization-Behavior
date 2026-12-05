@@ -1,4 +1,4 @@
-# D-030 (PROPOSED: awaiting the student's sign-off): a small pre-registered family that tests
+# D-030 (FROZEN 2026-12-05, the student's sign-off): a small pre-registered family that tests
 # the T-044 patching results on the test split. Every value here was chosen from the val
 # patching runs and their analysis, before any test patching run exists:
 #   val runs  results/20261130-0424_patching_qwen3.5-2b-base_exp1-order (1,000 targets)
@@ -9,7 +9,7 @@
 # At the freeze: set `frozen: true`, commit, and only then launch the two test runs (commands in
 # docs/RUNLOG.md, "Next compute batch"). scripts/run_patching_confirmatory.py reads this file
 # from the commit the test runs recorded and refuses runs that don't match it.
-frozen: false
+frozen: true
 model: Qwen/Qwen3.5-2B-Base
 model_revision: b1485b2fa6dfa1287294f269f5fb618e03d52d7c   # as in both val runs
 alpha: 0.05

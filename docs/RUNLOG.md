@@ -38,9 +38,9 @@ no-demo ones included (`neuro240-cache`). December's credit has reset (check wit
 D-023 test caches; nothing below needs them. Prefix every command with `MODAL_PROFILE=yravipati`.
 
 **Before anything runs:**
-1. **Commit** the review and D-035 work (the user's OK).
-2. **D-030 sign-off**, then `frozen: true` in `configs/patching_confirmatory.yaml` and commit;
-   `run_patching.py` refuses a full test run otherwise. (D-031 approved 2026-12-02.)
+1. ~~Commit~~ done 2026-12-05 (`0bddca9`).
+2. ~~D-030 sign-off~~ done 2026-12-05: `frozen: true`, committed. (D-031 approved
+   2026-12-02.) No deployment until the student says so (2026-12-05).
 3. **D-033 reruns** (local, below), so job 5 gets the corrected theory run; upload that run to
    the results volume: `MODAL_PROFILE=yravipati uv run --group remote modal volume put neuro240-results results/<corrected exp1 analysis run> /<its dir name>`.
 4. **Deploy** from the clean, committed tree:
