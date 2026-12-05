@@ -373,6 +373,34 @@ Format:
   5. **Fair comparator (test).** An m-shot prototype on the model's own in-context states, from the prompt's own demos, is right on 87% of m = 2 no-pattern prompts (decoder across prompts 87-88%, model 62%), 79% where the answer breaks the pattern (model 33%) and 90% at m = 4 (model 88%). The readout bottleneck does not come from the decoder learning the task.
 - Reading: the 2B's errors are mostly a context-dependent offset (removable with a good estimate: about +10 points) plus a smaller loss of evidence at the readout; the offset follows the label sequence plus the specific demos; and the geometry theory predicts the model better once the offset is removed.
 
+## D-037 — An observer model of the Exp 1 behavior: sensitivity, bias and a sequence prior (2026-12-05)
+- Date: 2026-12-05 · Status: **proposed and added to the plan (student, 2026-12-05); nothing built yet; every observer's exact specification will be frozen here before it touches test or new data** · Ticket: T-102
+- Why: the midterm feedback asked for "an alternative better way to predict model behavior", and the student wants it to be their own method. D-036 showed the 2B's errors are mostly a context-dependent bias plus a smaller readout loss, and that the theory tracks the model better once the bias is removed. Signal detection theory separates sensitivity (how well the categories are told apart) from criterion (which way the subject leans with no evidence).
+- The main model is a **Bayesian observer** in the style of ideal observer analysis (Geisler 2003):
+  - **evidence:** the log-likelihood ratio from the demos' representations under the assumptions of Sorscher's theory (Gaussian categories, uncertainty about each mean from m demos, a within-category covariance borrowed from all items);
+  - **prior:** the log prior odds of Yu & Cohen's (2008) Dynamic Belief Model over the demo labels;
+  - **combination:** Bayes' rule with a weight on each. Weights of 1 and 1 are Bayes-optimal; the fitted weights measure **prior over-weighting** and **evidence efficiency**. Weights of 1 and 1 with a flat prior give the ideal observer.
+- The baseline is the simpler biased prototype observer (prototype margin + prior, free gains). The rival is a **strategy-switching** observer: on each prompt it follows the sequence or the category, instead of adding them. Everything is external to the model, unlike the content-free prior of D-035/D-036.
+- Plan (T-102):
+  1. **Sensitivity and criterion per (pair, m).** Does Eq. 1 predict sensitivity better than raw error?
+  2. **The sequence prior,** with 1-2 parameters fitted on val, against the flexible sequence model (R^2 0.68) and the pattern categories, at m = 2 and m = 4.
+  3. **Headline: calibration with no extra model runs.** Correct the fixed-context margins with the predicted sequence prior. Compare with content-free calibration (0.716 -> 0.715), batch calibration (-> 0.812 label-free / 0.835 by label) and the best threshold (0.911): how much of batch calibration's gain does the label sequence alone recover?
+  4. **Freeze** every observer's specification here, committed before any test evaluation.
+  5. **Evaluate once on test:** gains with CIs per m; adding vs switching; the two fitted weights; efficiency against the ideal observer.
+  6. **Falsifiable predictions:**
+     - (a) the bias the frozen model predicts for each m = 4 label order (existing test prompts);
+     - (b) a new prompt set, built after the freeze, spanning the predicted prior (e.g. all 70 orders of 4 + 4 labels at m = 4, plus the strongest and weakest predicted m = 2 orders, on test items). Predictions are written down before one short 2B behavior run, which needs the student's go.
+  7. **2B vs 9B:** the two fitted weights and readout efficiency (the model's sensitivity over its own decoder's).
+- **Novelty,** per targeted literature searches: the tools are established. New are:
+  - explaining an LLM's label-order bias with a model of sequential expectations;
+  - predicting the bias rather than measuring it;
+  - splitting the theory-behavior gap into prior over-weighting and evidence efficiency across scale;
+  - testing additive integration against strategy switching;
+  - correcting the bias from the label sequence alone.
+
+  Closest precedents: Bigelow et al. 2025 (additive prior + evidence fitted to an LLM's ICL from its own behavior) and Xiong et al. 2026 (Sorscher geometry and ICL accuracy).
+- Status of the claims: exploratory (designed after the test results were seen); steps 5-6 are pre-specified on val and evaluated once, and 6b tests predictions on stimuli made after the freeze.
+
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)
 D-011 neutral-template aggregation (T-021) · D-012 outlier-dimension handling (T-021) -->

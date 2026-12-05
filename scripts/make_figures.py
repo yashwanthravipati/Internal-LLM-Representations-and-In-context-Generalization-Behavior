@@ -883,6 +883,169 @@ def prior_checks(runs):
     return fig
 
 
+OBSERVER_MODELS = [("bayesian", "Bayesian observer"), ("simple", "simple observer"),
+                   ("switching", "switching observer"), ("prototype + order", "prototype + order"),
+                   ("theory + order", "theory + order"),
+                   ("measured prior + order", "measured prior + order*")]
+
+
+def _weight(w: pd.DataFrame, name: str) -> pd.Series:
+    return w.set_index("parameter").loc[name]
+
+
+def observer_summary(runs):
+    """D-037 (scripts/run_exp1_observer.py): (a) log-likelihood gain over the order baseline
+    (val out of fold, test with category-bootstrap CIs; * = uses the model's own measured
+    prior, a reference); (b) prior over-weighting and (c) evidence weight of the Bayesian
+    observer per m (val fits, per model); (d) calibration with no extra model runs in the
+    fixed-context runs; (e) theory vs the model's sensitivity, error and criterion (test);
+    (f) readout efficiency (test). Keys: observer_fit (2B val fit run), observer_test (2B test
+    run); optional observer_fit_b (second model's fit run)."""
+    fits = [runs["observer_fit"]] + ([runs["observer_fit_b"]] if "observer_fit_b" in runs else [])
+    test = runs["observer_test"]
+    fig, axes = plt.subplots(2, 3, figsize=(15, 7.6))
+    ax = axes[0][0]
+    val = pd.read_csv(runs["observer_fit"] / "observers_val.csv").set_index("model")
+    gains = pd.read_csv(test / "test_gains.csv")
+    gains = gains[gains.base == "order"].set_index("full")
+    names = [(k, lab) for k, lab in OBSERVER_MODELS if k in val.index]
+    x = np.arange(len(names))
+    ax.bar(x - 0.18, [val.gain_over_order[k] for k, _ in names], 0.36, color=GRID,
+           label="val, out of fold")
+    g = gains.reindex([k for k, _ in names])
+    ax.errorbar(x + 0.18, g.gain, yerr=[g.gain - g.ci_low, g.ci_high - g.gain], fmt="o",
+                color=ROLE_COLORS["llm"], ms=6, capsize=0, elinewidth=1.5, label="test (95% CI)")
+    ax.axhline(0, color=INK_MUTED, lw=0.6)
+    ax.set_xticks(x, [lab for _, lab in names], rotation=30, ha="right", fontsize=7)
+    ax.set(ylabel="Log-lik. gain over order (nats/prompt)", title="Observers vs references")
+    ax.legend(fontsize=6)
+    for ax, key, title, log in (
+            (axes[0][1], "prior_to_evidence_sd", "Prior over-weighting", True),
+            (axes[0][2], "evidence_weight", "Evidence efficiency", False)):
+        for j, fit in enumerate(fits):
+            w = pd.read_csv(fit / "weights.csv")
+            model = _model(fit)
+            rows = [_weight(w, f"{key}_m{m}") for m in (2, 4)]
+            xs = np.arange(2) + (j - (len(fits) - 1) / 2) * 0.25
+            est = np.array([r.estimate for r in rows])
+            lo, hi = np.array([r.ci_low for r in rows]), np.array([r.ci_high for r in rows])
+            ax.errorbar(xs, est, yerr=[est - lo, hi - est], fmt="o", ms=6, capsize=0,
+                        elinewidth=1.5, color=ROLE_COLORS.get(model, SERIES[j]),
+                        label=model.split("/")[-1] + " (val)")
+        ax.set_xticks(range(2), ["m = 2", "m = 4"])
+        ax.set_xlim(-0.6, 1.6)
+        if log:
+            ax.set_yscale("log")
+            ax.axhline(1, color=INK_MUTED, lw=0.6, ls=":")
+            ax.set(ylabel="SD(prior part) / SD(evidence part)",
+                   title=f"{title} (ideal: 0, flat prior)")
+        else:
+            ax.axhline(1, color=INK_MUTED, lw=0.6, ls=":")
+            ax.set(ylabel="Evidence weight (1 = calibrated ideal)", title=title)
+        ax.legend(fontsize=6)
+    ax = axes[1][0]
+    cal = pd.concat([pd.read_csv(r / "calibration.csv").assign(src=r.name)
+                     for r in (runs["observer_fit"], test)])
+    cal = cal[cal.data.str.startswith("fixed context")]
+    cols = [("raw", "raw", INK_MUTED), ("content_free", "N/A (+1 pass)", ROLE_COLORS["llm"]),
+            ("sequence_predicted_bias", "label sequence\n(no extra pass)",
+             ROLE_COLORS["theory"]),
+            ("batch_plain", "batch plain", SERIES[3]),
+            ("batch_by_label", "batch by label", ROLE_COLORS["prototype"]),
+            ("best_threshold", "best threshold", GRID)]
+    cols = [c for c in cols if c[0] in cal]
+    w = 0.8 / max(len(cal), 1)
+    for i, (_, row) in enumerate(cal.reset_index(drop=True).iterrows()):
+        xs = np.arange(len(cols)) + (i - (len(cal) - 1) / 2) * w
+        ax.bar(xs, [row[c] for c, _, _ in cols], w, color=[c for _, _, c in cols],
+               edgecolor="white", hatch="" if i == 0 else "//",
+               label=row.data.replace("fixed context", "fixed ctx"))
+    ax.set_xticks(range(len(cols)), [lab for _, lab, _ in cols], fontsize=6)
+    ax.set(ylim=(0.5, 1), ylabel="Accuracy", title="Calibration with no extra model runs")
+    if len(cal) > 1:
+        ax.legend(fontsize=6)
+    ax = axes[1][1]
+    sdt = test / "sdt_summary.csv"
+    if sdt.exists():
+        t = pd.read_csv(sdt)
+        y = np.arange(len(t))[::-1]
+        ax.errorbar(t.rho_within_m, y, xerr=[t.rho_within_m - t.ci_low,
+                                             t.ci_high - t.rho_within_m],
+                    fmt="o", color=ROLE_COLORS["theory"], ms=6, capsize=0, elinewidth=1.5)
+        ax.set_yticks(y, [c.replace(": ", ":\n") for c in t.comparison], fontsize=5.5)
+        ax.axvline(0, color=INK_MUTED, lw=0.6)
+        ax.set(xlabel="Spearman within m (test, category bootstrap)",
+               title="Theory vs the model's sensitivity and bias")
+    else:
+        ax.axis("off")
+    ax = axes[1][2]
+    ro = test / "readout_efficiency.csv"
+    if ro.exists():
+        r = pd.read_csv(ro)
+        groups = list(dict.fromkeys(r.prompts))
+        for j, (pos, color) in enumerate((("query_item", SERIES[3]), ("decision", SERIES[4]))):
+            g = r[r.position == pos].set_index("prompts").reindex(groups)
+            ax.bar(np.arange(len(groups)) + (j - 0.5) * 0.36, g.readout_efficiency, 0.36,
+                   color=color, label=f"decoder at {pos.replace('_', ' ')}")
+        ax.axhline(1, color=INK_MUTED, lw=0.6, ls=":")
+        ax.set_xticks(range(len(groups)), groups, fontsize=7)
+        ax.set(ylabel="d'(model) / d'(decoder of its states)",
+               title="Readout efficiency (test)")
+        ax.legend(fontsize=6)
+    else:
+        ax.axis("off")
+    fig.tight_layout()
+    return fig
+
+
+def observer_orders(runs):
+    """D-037 task 6: the frozen sequence prior per label order against the model. Existing
+    test prompts (prior measured with "N/A" and the model's mean first-label log-odds, by m);
+    with key `observer_new`, the 70-order prompt set built after the freeze (frozen
+    predictions of the prior and of accuracy vs measured). Keys: observer_test (test-mode
+    run), optional observer_new (test-new run)."""
+    t = pd.read_csv(runs["observer_test"] / "orders.csv")
+    new = pd.read_csv(runs["observer_new"] / "orders.csv") if "observer_new" in runs else None
+    panels = [("existing", m) for m in sorted(t.m.unique())]
+    if new is not None:
+        panels += [("new prior", 4), ("new accuracy", 4)]
+    fig, axes = plt.subplots(1, len(panels), figsize=(4.2 * len(panels), 3.8), squeeze=False)
+    for ax, (kind, m) in zip(axes[0], panels, strict=True):
+        if kind == "existing":
+            g = t[t.m == m]
+            x, ys = g.predicted_prior, [("measured_prior", "\"N/A\" prior", SERIES[0]),
+                                        ("model_logodds", "model's log-odds", SERIES[1])]
+            title, xl = f"Test prompts, m = {m} ({len(g)} orders)", "Frozen DBM prior"
+        elif kind == "new prior":
+            g = new
+            x, ys = g.predicted_prior_first, [("measured_prior", "\"N/A\" prior", SERIES[0]),
+                                              ("model_logodds", "model's log-odds", SERIES[1])]
+            title, xl = f"New 70-order set (m = 4, {len(g)} orders)", "Frozen DBM prior"
+        else:
+            g = new
+            x, ys = g.predicted_accuracy, [("accuracy", "accuracy", ROLE_COLORS["llm"])]
+            title, xl = "New 70-order set: accuracy", "Frozen Bayesian observer's prediction"
+        for col, label, color in ys:
+            rho = pd.Series(x.to_numpy()).corr(pd.Series(g[col].to_numpy()), method="spearman")
+            ax.scatter(x, g[col], s=14 if len(g) > 10 else 30, color=color, alpha=0.75,
+                       label=f"{label} (rho {rho:.2f})")
+        if kind == "new accuracy":
+            lim = [min(x.min(), g.accuracy.min()), max(x.max(), g.accuracy.max())]
+            ax.plot(lim, lim, color=INK_MUTED, lw=0.8, ls=":")
+        else:
+            ax.axhline(0, color=INK_MUTED, lw=0.6)
+            ax.axvline(0, color=INK_MUTED, lw=0.6)
+            if len(g) <= 8:
+                for xi, yi, s_ in zip(x, g[ys[0][0]], g.seq, strict=True):
+                    ax.annotate(s_, (xi, yi), fontsize=6, xytext=(3, 3),
+                                textcoords="offset points")
+        ax.set(xlabel=xl, ylabel="Observed (first-label log-odds)" if kind != "new accuracy"
+               else "Observed accuracy", title=title)
+        ax.legend(fontsize=6)
+    fig.tight_layout()
+    return fig
+
+
 def exp1_human_geometry(runs):
     """D-026: Eq. 1 from human (THINGS) vs LLM geometry, and model-human RSA, by layer."""
     run = runs["human"]
@@ -1157,7 +1320,8 @@ FIGURES = {f.__name__: f for f in (
     exp1_incontext, readout_alignment, context_geometry, exp1_label_readout,
     exp1_sequence_theory, exp1_lens_geometry, patching, patching_summary, exp1_gap,
     exp1_layer_story, confirmatory_summary, exp1_prompt_predictor, steering,
-    readout_bottleneck, prior_checks, exp1_human_geometry,
+    readout_bottleneck, prior_checks, observer_summary, observer_orders,
+    exp1_human_geometry,
     exp1_logit,
     theory_vs_prototype_synthetic,
     theory_vs_prototype_neutral, h2_profile, h2_by_cue, h3_auroc, h4_readout, h5_auroc)}

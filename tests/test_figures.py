@@ -334,6 +334,64 @@ def runs(tmp_path_factory):
                   for m, pa in ((2, "breaks"), (2, "continues"), (2, "none"), (4, "none"))]
                  ).to_csv(d / "comparator.csv", index=False)
     out["priorchecks"] = d
+
+    models = ["bayesian", "simple", "switching", "ideal", "order", "theory + order",
+              "prototype + order", "measured prior + order"]
+    params = (["w_trans_m2", "w_trans_m4", "w_label_m2", "w_label_m4", "w_evidence_m2",
+               "w_evidence_m4"] + [f"prior_to_evidence_sd_m{m}" for m in (2, 4)]
+              + [f"evidence_weight_m{m}" for m in (2, 4)])
+    cal_cols = {"n": 1000, "raw": 0.71, "content_free": 0.71, "sequence_predicted_bias": 0.75,
+                "batch_plain": 0.81, "batch_by_label": 0.83, "best_threshold": 0.91}
+    for name in ("observer_fit", "observer_fit_b"):
+        d = _run(root, name, {"mode": "fit"})
+        pd.DataFrame({"model": models, "val_oof_loglik": -0.41 + rng.normal(0, 0.01, 8)}
+                     ).assign(gain_over_order=lambda t: t.val_oof_loglik - t.val_oof_loglik[4]
+                              ).to_csv(d / "observers_val.csv", index=False)
+        est = rng.uniform(0.1, 5, len(params))
+        pd.DataFrame({"parameter": params, "estimate": est, "ci_low": est * 0.8,
+                      "ci_high": est * 1.2}).to_csv(d / "weights.csv", index=False)
+        pd.DataFrame([{"data": "fixed context (val, out of fold over pairs)", **cal_cols},
+                      {"data": "main (val)", "n": 500, "raw": 0.7, "content_free": 0.72}]
+                     ).to_csv(d / "calibration.csv", index=False)
+        out[name] = d
+    d = _run(root, "observer_test", {"mode": "test"})
+    pd.DataFrame([{"full": a, "base": "order", "gain": g, "ci_low": g - 0.01,
+                   "ci_high": g + 0.01, "gain_m2": g, "gain_m4": g}
+                  for a, g in zip([m for m in models if m != "order"],
+                                  rng.normal(0, 0.02, 7), strict=True)]
+                 + [{"full": "bayesian", "base": "switching", "gain": 0.05, "ci_low": 0.04,
+                     "ci_high": 0.06, "gain_m2": 0.05, "gain_m4": 0.05}]
+                 ).to_csv(d / "test_gains.csv", index=False)
+    pd.DataFrame([{"data": "fixed context", **cal_cols},
+                  {"data": "main (test)", "n": 500, "raw": 0.7, "content_free": 0.72}]
+                 ).to_csv(d / "calibration.csv", index=False)
+    pd.DataFrame([{"comparison": c, "rho_within_m": r, "ci_low": r - 0.1, "ci_high": r + 0.1,
+                   "rho_m2": r, "rho_m4": r}
+                  for c, r in (("pair: theory error vs model soft error", 0.4),
+                               ("pair: theory sensitivity vs model d'", 0.35),
+                               ("task: theory error vs model soft error (raw)", 0.39))]
+                 ).to_csv(d / "sdt_summary.csv", index=False)
+    pd.DataFrame([{"position": pos, "state": 12, "prompts": pr, "n": 100, "auroc_model": 0.7,
+                   "auroc_decoder": 0.9, "dprime_model": 0.7, "dprime_decoder": 1.8,
+                   "readout_efficiency": e}
+                  for pos in ("query_item", "decision")
+                  for pr, e in (("m = 2, all", 0.3), ("m = 4, all", 0.8),
+                                ("m = 2, no simple pattern", 0.25))]
+                 ).to_csv(d / "readout_efficiency.csv", index=False)
+    seqs2 = ["FFSS", "FSFS", "FSSF", "SFFS", "SFSF", "SSFF"]
+    pd.DataFrame([{"m": m, "seq": sq, "n": 50, "predicted_prior": rng.normal(),
+                   "measured_prior": rng.normal(), "model_logodds": rng.normal(),
+                   "accuracy": 0.7}
+                  for m, seqs in ((2, seqs2), (4, [x + x for x in seqs2]))
+                  for sq in seqs]).to_csv(d / "orders.csv", index=False)
+    out["observer_test"] = d
+    d = _run(root, "observer_new", {"mode": "test-new"})
+    pd.DataFrame({"m": 4, "seq": [f"s{i}" for i in range(70)], "n": 240,
+                  "predicted_prior_first": rng.normal(0, 1, 70),
+                  "predicted_accuracy": rng.uniform(0.6, 0.9, 70), "n_obs": 240,
+                  "measured_prior": rng.normal(0, 1, 70), "model_logodds": rng.normal(0, 1, 70),
+                  "accuracy": rng.uniform(0.6, 0.9, 70)}).to_csv(d / "orders.csv", index=False)
+    out["observer_new"] = d
     return out
 
 
@@ -353,7 +411,9 @@ RUN_KEYS = {"exp1_rho_by_layer": ["exp1"], "exp1_scatter": ["exp1"],
             "confirmatory_summary": ["confirmatory"],
             "exp1_prompt_predictor": ["promptpred"], "steering": ["select", "test"],
             "readout_bottleneck": ["align", "align_test", "gap"],
-            "prior_checks": ["priorchecks"]}
+            "prior_checks": ["priorchecks"],
+            "observer_summary": ["observer_fit", "observer_test", "observer_fit_b"],
+            "observer_orders": ["observer_test", "observer_new"]}
 
 
 def test_every_figure_function_is_covered():
@@ -374,6 +434,13 @@ def test_figure_renders(name, runs, tmp_path):
 def test_patching_figure_for_the_exp1_design(runs, tmp_path):
     fig = mf.patching({"patching": runs["patching_exp1"]})
     assert fig.axes
+
+
+def test_observer_figures_without_the_optional_runs(runs, tmp_path):
+    for name, keys in (("observer_summary", ["observer_fit", "observer_test"]),
+                       ("observer_orders", ["observer_test"])):
+        entry = {"name": name, "runs": {k: str(runs[k]) for k in keys}, "status": "final"}
+        assert mf.make_one(entry, fig_dir=tmp_path).exists()
 
 
 def test_readout_alignment_with_one_fixed_state_draws_bars(runs, tmp_path):

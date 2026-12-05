@@ -164,6 +164,17 @@ figures:
     runs: {priorchecks: results/20261205-1657_exp1priorchecks_qwen3.5-2b-base_prior-checks}
     status: exploratory
 
+  - name: observer_summary
+    ticket: T-102
+    caption: Observer models of the 2B behavior (D-037) - Bayesian, simple and switching observers vs references (log-likelihood gain over order, val out of fold and test), prior over-weighting and evidence efficiency (2B vs 9B, val), calibration from the label sequence alone, theory vs sensitivity and bias, readout efficiency.
+    runs: {observer_fit: results/<observer fit run, 2B val>, observer_test: results/<observer test run, 2B test>, observer_fit_b: results/<observer fit run, 9B val>}
+    status: exploratory
+  - name: observer_orders
+    ticket: T-102
+    caption: Frozen sequence prior per label order vs the model (D-037 task 6) - existing test prompts by m, and the 70-order set built after the freeze.
+    runs: {observer_test: results/<observer test run, 2B test>, observer_new: results/<observer test-new run on exp1_orders70_test>}
+    status: exploratory
+
   # ---- pending: the next compute batch (docs/RUNLOG.md) ----
   - name: patching
     fn: patching

@@ -1,0 +1,15 @@
+# D-037 / T-102 task 6b: behavior of the main model on the 70-order falsification set
+# (configs/prompts/exp1_orders70_test.yaml, 16,800 prompts). Behavior and the content-free
+# margin only (no states cached): a short A10G job. Needs the student's go on compute. Then:
+# scripts/run_exp1_observer.py --mode test-new --behavior results/<this run>.
+exp: exp1
+model: Qwen/Qwen3.5-2B-Base
+prompt_set: data/prompts/exp1_orders70_test.jsonl
+desc: orders70-test
+positions: [query_item, decision]
+batch_size: 16
+dtype: float32     # D-017
+device: auto
+seed: 0
+calibrate: true
+cache_activations: false

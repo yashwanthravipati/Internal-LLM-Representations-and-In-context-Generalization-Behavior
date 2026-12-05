@@ -99,6 +99,19 @@ tree, val prompts only, juicy0785; plumbing checks, not results):**
   (the permission was declined); the refusal is covered locally by
   `tests/test_patching_confirmatory.py::test_patching_runner_refuses_a_full_test_run_before_the_freeze`.
 
+## PLANNED NEXT (D-037, T-102; added 2026-12-05, nothing built yet)
+Local, from existing data, one job at a time:
+1. Sensitivity vs bias per task.
+2. The Dynamic Belief Model prior.
+3. Calibration with no extra model runs (val fixed context).
+4. Observers frozen in D-037, then evaluated once on test.
+5. Predictions for the m = 4 orders.
+
+Needs the go on compute:
+- a new-stimulus prompt set built after the freeze (one short 2B behavior run, A10G, minutes);
+- the 9B observer fit and readout efficiency after jobs 3, 13 and 14 of the batch above;
+- calibration on the test fixed-context run after job 6.
+
 ## D-033 RERUNS AND D-036 CHECKS: DONE (2026-12-05, local, clean commits 67dcfbb / d0106a0 / b6815e0)
 No deployment (the student: "dont launch any deployment yet"). All runs `ok`, clean:
 - Exp 1 analysis, corrected: `results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix` (state 13;

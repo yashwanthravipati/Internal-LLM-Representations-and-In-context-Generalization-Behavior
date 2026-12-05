@@ -1,0 +1,25 @@
+# D-037 / T-102 task 6b: the frozen observer's falsification set, test split. Every one of the
+# 70 orders of 4 + 4 demo labels at m = 4 (balanced design: n_demo_sets 2 -> one block of
+# n_orders 70 patterns = all 35 complement pairs, so each demo set sees every order once), the
+# same demos and queries across orders (only the order varies), both label maps so each word
+# sequence occurs with both categories, one query per class. 30 random test pairs (a new seed),
+# foo_bar only: 30 x 2 maps x 2 demo sets x 70 orders x 2 queries = 16,800 prompts, 240 per
+# label sequence. Built after the observers were frozen (configs/observer_frozen.yaml); the
+# frozen predictions per order are in docs/predictions/observer_exp1_orders70_test.csv.
+name: exp1_orders70_test
+experiment: exp1
+split: test
+template: arrow
+seed: 70
+min_confidence: high
+knowledge: qwen3.5-2b-base   # D-020 filter
+val_frac: 0.4
+m: [4]
+label_sets: [foo_bar]
+label_maps: [0, 1]
+n_demo_sets: 2
+n_orders: 70
+n_queries_per_class: 1
+max_pairs: 30
+order_design: balanced
+conditions: [main]
