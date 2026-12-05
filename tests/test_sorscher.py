@@ -110,6 +110,29 @@ def test_theory_matches_monte_carlo_high_d(name):
         assert abs(mc_b - th_b) < 0.03, (name, m, mc_b, th_b)
 
 
+@pytest.mark.parametrize("p_a,p_b", [(4000, 400), (400, 4000)])
+def test_theory_matches_monte_carlo_with_unequal_sample_counts(p_a, p_b):
+    """Manifolds with different sample counts P (Exp 1 categories have 10-38 items), unequal
+    radii and noise of b along the signal: the overlap terms must use covariance eigenvalues
+    (R**2 / P), not R**2 (the official code's form, valid only for equal P). The prototype
+    learner draws its shots and test points from the same finite samples the theory sees."""
+    rng = np.random.default_rng(7)
+    n = 220
+    e0 = np.eye(n)[0]
+    axes_b = np.linalg.qr(np.c_[e0, rng.standard_normal((n, 99))])[0]
+    Xa = gaussian_manifold(rng, n, 0, np.ones(100), n_samples=p_a)
+    # moderate errors (0.1-0.35), where the Gaussian theory is accurate; with the R**2 form
+    # the errors of a come out 0.07-0.17 off the simulation here
+    Xb = gaussian_manifold(rng, n, 4.5 * e0, np.r_[3.0, np.ones(99)], axes_b, n_samples=p_b)
+    sa, sb = manifold_stats(Xa), manifold_stats(Xb)
+    for m in (2, 4):
+        mc_a, mc_b = prototype_error(Xa, Xb, m, n_draws=2000, rng=5)
+        th_a = float(snr(sa, sb, m, full=True)["error"])
+        th_b = float(snr(sb, sa, m, full=True)["error"])
+        assert abs(mc_a - th_a) < 0.03, (p_a, p_b, m, mc_a, th_a)
+        assert abs(mc_b - th_b) < 0.03, (p_a, p_b, m, mc_b, th_b)
+
+
 def test_m_infinity_limit_and_decomposition():
     rng = np.random.default_rng(5)
     a, b = manifold_stats(rng.standard_normal((50, 80))), manifold_stats(

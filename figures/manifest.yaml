@@ -1,7 +1,10 @@
 # Report figures (T-060). `uv run python scripts/make_figures.py` regenerates all of them.
-# Fill in `runs` with results/<run_id> paths once the real runs exist; entries with
-# placeholders are reported as PENDING. status: final | exploratory | smoke (see make_figures.py).
+# Filled in 2026-12-02 with the test-split runs of the D-023 run plan (docs/RUNLOG.md).
+# status: final = pre-registered (D-023 primary or secondary, choices from val); exploratory =
+# designed after seeing the data (figure gets an EXPLORATORY label); smoke = never report.
+# Entries with placeholders (`<...>`) are reported as PENDING and skipped.
 figures:
+  # ---- methods ----
   - name: theory_vs_prototype_synthetic
     ticket: T-022
     caption: Eq. 1 vs Monte Carlo prototype learning on synthetic Gaussian manifolds (methods check).
@@ -12,38 +15,150 @@ figures:
     caption: Eq. 1 vs Monte Carlo prototype learning on neutral item representations of the main model.
     runs: {t023: results/20261110-1806_t023_qwen3.5-2b-base_theory-vs-mc}
     status: final
+
+  # ---- the pre-registered family (D-023) ----
+  - name: confirmatory_summary
+    ticket: T-024
+    caption: The six pre-registered tests on the test split, with Holm-corrected p-values.
+    runs: {confirmatory: results/20261130-1424_confirmatory_-_d023}
+    status: final
   - name: exp1_rho_by_layer
     ticket: T-024
-    caption: Spearman rho between theory error and LLM error by depth; val (faded) selects the layer, test is reported.
-    runs: {exp1: results/<exp1 analysis run, select val / eval test>}
+    caption: Spearman rho between theory error and LLM error by depth; val (faded) selects the layer, test is reported (P1).
+    runs: {exp1: results/20261130-1726_exp1_qwen3.5-2b-base_analysis-c2be3d}
     status: final
   - name: exp1_scatter
     ticket: T-024
-    caption: Theory vs LLM error per task (a, b, m) on test at the selected layer.
-    runs: {exp1: results/<exp1 analysis run>}
+    caption: Theory vs LLM error per task on test at the selected layer (P1).
+    runs: {exp1: results/20261130-1726_exp1_qwen3.5-2b-base_analysis-c2be3d}
     status: final
   - name: exp1_learning_curves
     ticket: T-024
-    caption: Mean error vs m for the LLM, the theory and the prototype simulation.
-    runs: {exp1: results/<exp1 analysis run>}
+    caption: Mean error vs m for the LLM, the theory and the prototype simulation (test).
+    runs: {exp1: results/20261130-1726_exp1_qwen3.5-2b-base_analysis-c2be3d}
+    status: final
+  - name: exp1_sequence_theory
+    ticket: T-028
+    caption: Theory + order prior (P6) - observed vs predicted error by m and pattern answer (test).
+    runs: {seqtheory: results/20261130-1759_exp1seqtheory_qwen3.5-2b-base_seqtheory-full-f9b215}
     status: final
   - name: h2_profile
     ticket: T-032
-    caption: Cued vs uncued Delta-SNR and decoding accuracy relative to the random-label control, by depth.
-    runs: {h2: results/<exp2h2 run on the exp2 test run>}
+    caption: Cued vs uncued Delta-SNR relative to the random-label control by depth (P3/P4, test).
+    runs: {h2: results/20261130-1916_exp2h2_qwen3.5-2b-base_h2-95e231}
+    status: final
+  - name: h2_by_cue
+    ticket: T-032
+    caption: Delta-SNR at the query item and at the answer position per domain and cued attribute (test).
+    runs: {h2: results/20261130-1916_exp2h2_qwen3.5-2b-base_h2-95e231}
     status: final
   - name: h3_auroc
     ticket: T-033
-    caption: Held-out AUROC of the shift score for incongruent-query correctness, with the circular reference.
-    runs: {h3: results/<exp2h3 run>}
+    caption: Held-out AUROC of the shift score for incongruent-query correctness (P5, test).
+    runs: {h3: results/20261130-1658_exp2h3_qwen3.5-2b-base_h3-f49b0b}
+    status: final
+
+  # ---- pre-registered secondary analyses (D-023) ----
+  - name: readout_alignment
+    ticket: T-027
+    caption: Linear decoder of the correct label vs the LLM, per stratum, at states fixed on val (test).
+    runs: {align: results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273}
+    status: final
+  - name: exp1_incontext
+    ticket: T-027
+    caption: In-context learners vs the LLM margin by depth, and order + in-context margins (test, state from val).
+    runs: {incontext: results/20261130-1746_exp1incontext_qwen3.5-2b-base_incontext-060837}
+    status: final
+  - name: exp1_human_geometry
+    ticket: T-029
+    caption: Eq. 1 from human (THINGS) vs LLM geometry, and model-human RSA, by layer (test).
+    runs: {human: results/20261130-1727_exp1human_qwen3.5-2b-base_human-geometry-c65074}
+    status: final
+  - name: exp1_lens_geometry
+    ticket: T-047
+    caption: Method A - theory-vs-LLM rho by layer per representation (J-space, lens codes, full; test).
+    runs: {lensgeom: results/20261130-1940_exp1lensgeom_qwen3.5-2b-base_lens-geometry-8650c9}
+    status: final
+  - name: exp1_logit
+    ticket: T-100
+    caption: Logistic model of the Exp 1 behavior - coefficients with category-bootstrap intervals (test).
+    runs: {logitmodel: results/20261130-1731_exp1logit_qwen3.5-2b-base_logit-7db3bb}
     status: final
   - name: h4_readout
     ticket: T-041
-    caption: Rule readout (rank of cued minus uncued attribute words) under the J-lens and the logit lens.
-    runs: {jlens: results/<exp3readout J-lens run>, logit: results/<exp3readout --logit-lens run>}
+    caption: Rule readout under the J-lens and the logit lens (test).
+    runs: {jlens: results/20261130-1936_exp3readout_qwen3.5-2b-base_jlens-c183ba, logit: results/20261130-1936_exp3readout_qwen3.5-2b-base_logitlens-af6863}
     status: final
   - name: h5_auroc
     ticket: T-043
     caption: Test AUROC of shift scores from J-space, full states and dimension-matched baselines.
-    runs: {h5: results/<exp3jspace run>}
+    runs: {h5: results/20261130-1937_exp3jspace_qwen3.5-2b-base_h5-9e7ef8}
     status: final
+
+  # ---- exploratory (designed after seeing the data) ----
+  - name: exp1_order
+    ticket: T-026
+    caption: LLM accuracy by demo-label pattern, and the theory link before and after removing order effects (test).
+    runs: {order: results/20261130-1746_exp1order_qwen3.5-2b-base_order-60dc78}
+    status: exploratory
+  - name: exp1_gap
+    ticket: T-026
+    caption: Where the theory-model gap comes from - error by pattern answer for the LLM, the prototype learner, the theory and a decoder (test).
+    runs: {gap: results/20261202-1439_exp1gap_qwen3.5-2b-base_gap-test}
+    status: exploratory
+  - name: exp1_label_readout
+    ticket: T-046
+    caption: Lens readout margin of the correct label by depth, per pattern answer (test).
+    runs: {labels: results/20261130-1937_exp1labelreadout_qwen3.5-2b-base_jlens-4f7757}
+    status: exploratory
+  - name: patching_summary
+    ticket: T-044
+    caption: Patching - where the order takes over (Exp 1) and where the rule is applied (Exp 2) (val).
+    runs: {patchanalysis: results/20261202-1419_patchinganalysis_qwen3.5-2b-base_patching-analysis}
+    status: exploratory
+  - name: exp1_layer_story
+    ticket: T-044
+    caption: The answer position by depth - decoder (val), lens (test) and patching recovery (val).
+    runs: {align: results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8, labels: results/20261130-1937_exp1labelreadout_qwen3.5-2b-base_jlens-4f7757, patchanalysis: results/20261202-1419_patchinganalysis_qwen3.5-2b-base_patching-analysis}
+    status: exploratory
+  - name: exp1_prompt_predictor
+    ticket: T-028
+    caption: Prompt-level predictor - test log-likelihood relative to order alone (with the model's query-blind prior, D-035), and calibration.
+    runs: {promptpred: results/20261202-1428_exp1promptpred_qwen3.5-2b-base_prompt-predictor}
+    status: exploratory
+  - name: readout_bottleneck_2b
+    fn: readout_bottleneck
+    ticket: T-026
+    caption: Where the answer is lost (2B, m = 2) - a decoder of the model's own states by depth vs the theory, the prototype learner and the model's answers (D-035).
+    runs: {align: results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8, align_test: results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273, gap: results/20261202-1439_exp1gap_qwen3.5-2b-base_gap-test}
+    status: exploratory
+
+  # ---- pending: the next compute batch (docs/RUNLOG.md) ----
+  - name: patching
+    fn: patching
+    ticket: T-044
+    caption: Exp 1 order patching by state on the test split (D-030).
+    runs: {patching: results/<exp1-order patching run on exp1_orderpairs_test>}
+    status: final
+  - name: steering
+    ticket: T-044
+    caption: Removing the order direction at the answer position (D-031) - state choice on val, accuracy by pattern answer and the contrast with variance-matched random directions on test.
+    runs: {select: results/<run_steering select run on exp1_main_val>, test: results/<run_steering test run on exp1_main_test>}
+    status: exploratory
+  - name: readout_bottleneck
+    ticket: T-051
+    caption: Where the answer is lost, 2B vs 9B (m = 2) - decoder of the model's own states vs theory, prototype learner and the model's answers (D-035).
+    runs: {align: results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8, align_test: results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273, gap: results/20261202-1439_exp1gap_qwen3.5-2b-base_gap-test, align_b: results/<9B readoutalign run on 9B val>, align_test_b: results/<9B readoutalign run on 9B test, --state-from the val run>, gap_b: results/<9B gap run on test>}
+    status: exploratory
+  - name: context_geometry_exp1
+    fn: context_geometry
+    ticket: T-027
+    caption: Kirsanov design, Exp 1 - query-item category geometry under one demo context vs no demos, by depth (test; D-035).
+    runs: {ctxgeom: results/<context-geometry run on exp1_fixedctx_test + nodemo_test>}
+    status: exploratory
+  - name: context_geometry_exp2
+    fn: context_geometry
+    ticket: T-027
+    caption: Kirsanov design, Exp 2 - cued and uncued geometry under main, random-label and swapped-cue demos vs no demos (test; D-035).
+    runs: {ctxgeom: results/<context-geometry run on exp2_fixedctx_test + nodemo_test>}
+    status: exploratory

@@ -1,24 +1,115 @@
-# Run log: the D-023 run plan (started 2026-11-29)
+# Run log: the D-023 run plan (started 2026-11-29) and the next batch
 
 The live state of RUNBOOK §4b–§4c. Jobs are **submitted** to the deployed Modal app
-(`neuro240-icl-geometry`, workspace `yravipati`), so they run with the laptop off. At each
-handoff:
+(`neuro240-icl-geometry`, workspace `juicy0785` since 2026-11-30; the Makefile and the active
+profile in ~/.modal.toml point there), so they run with the laptop off. At each handoff:
 1. Open the laptop and start Claude in this folder.
 2. Say "continue the run plan".
 3. The agent reads this file, pulls results (`make remote-pull`), checks them, submits the next
    batch, and updates this file.
 
-Job status without the laptop: modal.com → workspace `yravipati` → apps → neuro240-icl-geometry.
+Job status without the laptop: modal.com → workspace `juicy0785` → apps → neuro240-icl-geometry.
 
 **Conventions:**
-- **Submit:** `uv run --group remote modal run scripts/modal_app.py::submit [--cpu|--large] --cmd "<script> <args>"`.
-  Never `make remote*` while the laptop will be off; a dropped connection cancels the job.
-- **Deploy:** from a clean, committed tree only:
-  `NEURO240_CPU=16 NEURO240_NONPREEMPTIBLE=1 uv run --group remote modal deploy scripts/modal_app.py`.
-  The jobs record the deploy-time commit. Redeploy after any code change, and after the freeze.
-- **Shorthand in commands:** `M="--model Qwen/Qwen3.5-2B-Base"`, `K="--knowledge qwen3.5-2b-base"`.
-- **Commits:** the user authorised local commits whenever a clean tree is needed before a
-  deploy. Never push.
+- **Submit:** `MODAL_PROFILE=juicy0785 uv run --group remote modal run scripts/modal_app.py::submit [--cpu|--large] --cmd "scripts/<script>.py <args>"`.
+  The command needs the `scripts/` prefix, and every argument written out (shell variables
+  are not kept between the agent's calls). Never `make remote*` while the laptop will be off:
+  a dropped connection cancels the job (`make remote DETACH=1` too).
+- **Deploy:** from a clean, committed tree only (`modal deploy` now refuses a dirty tree and
+  records the deployed commit in `results/.modal_deploy.json`; `submit` refuses when local HEAD
+  differs from it, 2026-12-02):
+  `MODAL_PROFILE=juicy0785 uv run --group remote modal deploy scripts/modal_app.py`.
+  The jobs record the deploy-time commit. Redeploy after any code change, and after a freeze.
+  Deploy from this working copy: `data/prompts/` is git-ignored and uploaded from disk.
+- **Preempted jobs** restart with a new run-dir suffix; the killed attempt leaves a dir without
+  `status`. Use the dir with `status: ok`.
+- **Commits:** need the user's OK in each new context (the 2026-11-29 authorisation covered the
+  D-023 plan). Never push.
+
+## NEXT COMPUTE BATCH (prepared 2026-12-02; nothing launched)
+Everything below is code-ready and tested locally (tiny model, a tiny Qwen3.5-architecture model
+with the real tokenizer and prompt files, synthetic data) and smoke-tested on the real model
+(below); the review's fixes are in (D-030, D-031, D-033, D-034) and the additions of D-035.
+
+**Workspace: `yravipati`** for the whole batch (D-035). It holds the 2B, 2B-instruct and 9B
+weights and the lens (`neuro240-hf`), the 9B val cache and the 2B val caches, fixed-context and
+no-demo ones included (`neuro240-cache`). December's credit has reset (check with
+`MODAL_PROFILE=yravipati uv run --group remote modal billing summary`). `juicy0785` keeps the
+D-023 test caches; nothing below needs them. Prefix every command with `MODAL_PROFILE=yravipati`.
+
+**Before anything runs:**
+1. **Commit** the review and D-035 work (the user's OK).
+2. **D-030 sign-off**, then `frozen: true` in `configs/patching_confirmatory.yaml` and commit;
+   `run_patching.py` refuses a full test run otherwise. (D-031 approved 2026-12-02.)
+3. **D-033 reruns** (local, below), so job 5 gets the corrected theory run; upload that run to
+   the results volume: `MODAL_PROFILE=yravipati uv run --group remote modal volume put neuro240-results results/<corrected exp1 analysis run> /<its dir name>`.
+4. **Deploy** from the clean, committed tree:
+   `MODAL_PROFILE=yravipati uv run --group remote modal deploy scripts/modal_app.py`.
+
+**GPU jobs** (each `MODAL_PROFILE=yravipati uv run --group remote modal run scripts/modal_app.py::submit [--large] --cmd "<command>"`):
+
+| # | What | Command | GPU, rough time |
+|---|---|---|---|
+| 1 | D-030 Exp 1 (C1, C2) | `scripts/run_patching.py --design exp1-order --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_orderpairs_test.jsonl --exp1-windows query_item:5-14` | A10G, ~22-25 min |
+| 2 | D-030 Exp 2 (C3, C4) | `scripts/run_patching.py --design exp2 --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp2_fixedctx_test.jsonl` | A10G, ~3-5 min |
+| 3 | 9B on test with states (P1/P2 replication; D-035 readout) | `scripts/run_behavior.py --config configs/runs/exp1_main_test_9b-base.yaml` | `--large` (A100-80GB), ~90-100 min |
+| 4 | D-031 select (val) | `scripts/run_steering.py --mode select --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_main_val.jsonl` | A10G, ~17-30 min |
+| 5 | D-031 test (after 4 and the upload in step 3 above) | `scripts/run_steering.py --mode test --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_main_test.jsonl --direction-from results/<run 4> --theory results/<corrected Exp 1 analysis run>` | A10G, ~25-40 min |
+| 6 | D-035 Kirsanov, Exp 1 fixed context on test | `scripts/run_behavior.py --config configs/runs/exp1_fixedctx_test_2b-base.yaml` | A10G, ~5 min |
+| 7 | D-035 Kirsanov, Exp 2 fixed context on test (after D-030's freeze) | `scripts/run_behavior.py --config configs/runs/exp2_fixedctx_test_2b-base.yaml` | A10G, ~4 min |
+| 8 | D-035 no-demo baseline on test | `scripts/run_behavior.py --config configs/runs/nodemo_test_2b-base.yaml` | A10G, ~1 min |
+
+**CPU jobs on Modal** (`::submit --cpu --cmd "<command>"`; they read caches on the volume):
+
+| # | What | Command |
+|---|---|---|
+| 9 | Kirsanov val rerun, Exp 1 (clustered CIs) | `scripts/run_context_geometry.py --run results/20261130-0339_exp1_qwen3.5-2b-base_fixedctx-val --nodemo results/20261130-0338_nodemo_qwen3.5-2b-base_nodemo-val` |
+| 10 | Kirsanov val rerun, Exp 2 | `scripts/run_context_geometry.py --run results/20261130-0340_exp2_qwen3.5-2b-base_fixedctx-val --nodemo results/20261130-0338_nodemo_qwen3.5-2b-base_nodemo-val` |
+| 11 | Kirsanov test, Exp 1 (after 6, 8) | `scripts/run_context_geometry.py --run results/<run 6> --nodemo results/<run 8>` |
+| 12 | Kirsanov test, Exp 2 (after 7, 8) | `scripts/run_context_geometry.py --run results/<run 7> --nodemo results/<run 8>` |
+| 13 | 9B decoder vs model, val (states) | `scripts/run_readout_alignment.py --run results/20261130-0442_exp1_qwen3.5-9b-base_main-val-9a8c8c` |
+| 14 | 9B decoder vs model, test (after 3, 13) | `scripts/run_readout_alignment.py --run results/<run 3> --state-from results/<run 13>` |
+
+**After the pull (local, no Modal):**
+- D-030: `uv run python scripts/run_patching_confirmatory.py --exp1 results/<run 1> --exp2 results/<run 2>`;
+  `uv run python scripts/analyze_patching.py --exp1 results/<run 1> --exp2 results/<run 2> --desc patching-analysis-test`;
+  fill the `patching` manifest entry.
+- D-031: read `REPORT.md` of runs 4 and 5; fill the `steering` manifest entry (select = 4, test = 5).
+- 9B chain (the 9B neutral cache is local; K = `--knowledge qwen3.5-2b-base`):
+  1. `uv run python scripts/run_exp1_analysis.py --model Qwen/Qwen3.5-9B-Base --behavior results/20261130-0442_exp1_qwen3.5-9b-base_main-val-9a8c8c results/<run 3> --select-split val --eval-split test --knowledge qwen3.5-2b-base`
+  2. `uv run python scripts/run_exp1_p2.py --behavior results/<run 3>`
+  3. `uv run python scripts/run_exp1_prompt_level.py --model Qwen/Qwen3.5-9B-Base --behavior results/<run 3> --knowledge qwen3.5-2b-base --layer-from results/20261130-1939_exp1prompt_qwen3.5-9b-base_prompt-level-ea899d`
+  4. `uv run python scripts/run_exp1_order.py --behavior results/<run 3> --prompt-level results/<step 3> --exp1 results/<step 1>`
+  5. `uv run python scripts/run_exp1_gap.py --order results/<step 4> --align results/<run 14>`
+  6. `uv run python scripts/run_exp1_prompt_predictor.py --fit-behavior results/20261130-0442_exp1_qwen3.5-9b-base_main-val-9a8c8c --behavior results/<run 3> --theory results/<step 1> --fit-prompt-level results/20261130-1939_exp1prompt_qwen3.5-9b-base_prompt-level-ea899d --prompt-level results/<step 3> --desc prompt-predictor-9b`
+     (no in-context inputs: 9B test has no demo states).
+- Figures: fill `readout_bottleneck` (9B keys: align_b = run 13, align_test_b = run 14,
+  gap_b = step 5), `context_geometry_exp1/exp2` (runs 11, 12), then
+  `uv run python scripts/make_figures.py`.
+
+**Smoke tests on the real model (2026-12-03 ~04:53-04:58 UTC, `modal run` from the dirty review
+tree, val prompts only, juicy0785; plumbing checks, not results):**
+- `results/20261203-0453_patching_qwen3.5-2b-base_exp1-order-535b9e`: `--exp1-windows
+  query_item:5-14 --limit 12 --state-step 8`; the window condition runs (8 s).
+- `results/20261203-0454_steering_qwen3.5-2b-base_select-79015d`: select with one shared
+  direction (superseded); showed the two label sets' order directions nearly orthogonal (D-031).
+- `results/20261203-0458_steering_qwen3.5-2b-base_select-274a39`: select with per-label-set
+  directions, states 16-17, 800 + 300 prompts; runs end to end (37 s), damage check works.
+- A Modal check that `run_patching.py` refuses a full test run before the freeze was not run
+  (the permission was declined); the refusal is covered locally by
+  `tests/test_patching_confirmatory.py::test_patching_runner_refuses_a_full_test_run_before_the_freeze`.
+
+## D-033 RERUNS (local, no model; after the review commit)
+The corrected Eq. 1 changes every output that uses theory error or SNR. Rerun from a clean
+commit, as corrected, labelled versions (the confirmatory family run stays the record of the
+pre-registered tests):
+- Exp 1 analysis, as P1's (`uv run python scripts/run_exp1_analysis.py --model Qwen/Qwen3.5-2B-Base --behavior results/20261130-0339_exp1_qwen3.5-2b-base_main-val results/20261130-1652_exp1_qwen3.5-2b-base_main-test-8faa7d --select-split val --eval-split test --knowledge qwen3.5-2b-base --desc analysis-eq1fix`);
+- then, pointing at the new run: the sequence theory (P6's settings), the order run's theory
+  link, the logit model, human geometry, lens geometry (val then test with `--select-from`),
+  the T-023 check, the gap split (test and val), the prompt-level predictor (now with the
+  query-blind prior, D-035), and the figures.
+- The exploratory runs of 2026-12-02 (gap, prompt predictor, patching analysis) are regenerated
+  in the same pass from the clean commit, for traceability.
 
 ## Deployments
 | When (UTC) | Commit | What it holds |

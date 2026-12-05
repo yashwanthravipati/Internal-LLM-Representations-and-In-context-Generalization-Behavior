@@ -1,0 +1,21 @@
+# T-051 / D-023 secondary (replication): Qwen3.5-9B-Base on the same Exp 1 test prompts as the
+# 2B confirmatory run (exp1_main_test; items filtered by 2B-Base's knowledge check, so the
+# stimuli are identical). P1 and P2 need the answers and the 9B neutral cache
+# (data/cache/qwen3.5-9b-base, already built). The query-item and decision states are cached
+# too (D-035, ~48 GB on the cache volume; no demo states), for the 9B decoder-vs-model analysis
+# (run_readout_alignment.py, states from the 9B val run): does scale improve the readout or the
+# representation? The 9B layer for P1 is selected on the 9B val run
+# (results/20261130-0442_exp1_qwen3.5-9b-base_main-val-9a8c8c) by run_exp1_analysis.py
+# --select-split val. Run in the workspace that holds the 9B val cache and weights (yravipati).
+# Large GPU (the val run took ~72 min on A100-80GB).
+exp: exp1
+model: Qwen/Qwen3.5-9B-Base
+prompt_set: data/prompts/exp1_main_test.jsonl
+desc: main-test
+positions: [query_item, decision]
+batch_size: 16
+dtype: float32     # D-017
+device: auto
+seed: 0
+calibrate: true
+cache_activations: true

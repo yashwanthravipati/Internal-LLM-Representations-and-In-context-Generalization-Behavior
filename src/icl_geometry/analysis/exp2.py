@@ -117,7 +117,7 @@ def load_run(run_dir: str):
     meta = json.loads((run / "metadata.json").read_text())
     prompts = pd.DataFrame(io.read_jsonl(io.REPO_ROOT / cfg.prompt_set))
     beh = pd.read_parquet(run / "behavior.parquet")
-    cache = io.REPO_ROOT / meta["activation_cache"]
+    cache = io.repo_path(meta["activation_cache"])
     acts = {p: io.load_activations(cache, p)[0] for p in ("query_item", "decision")}
     index = io.load_activations(cache, "query_item")[1]
     df = index.merge(prompts, on="prompt_id").merge(beh, on="prompt_id").sort_values("row")
@@ -149,11 +149,14 @@ def shift_feature(df: pd.DataFrame, acts: np.ndarray, neutral, row_of, layer: in
 
 
 def shift_feature_from(df: pd.DataFrame, X: np.ndarray, Xn: np.ndarray,
-                       fit_mask: np.ndarray) -> np.ndarray:
+                       fit_mask: np.ndarray,
+                       by: tuple[str, ...] = ("domain", "cued_attr")) -> np.ndarray:
     """Shift scores from in-context reps X and neutral reps Xn (any representation space):
-    per (domain, cued attribute) axis fit on main-condition rows where fit_mask is True."""
+    per `by` group (default: domain, cued attribute) axis fit on main-condition rows where
+    fit_mask is True. Grouping also by label set and label map fixes which label each cued
+    value maps to, so the axis is then the label axis (the circular reference)."""
     out = np.full(len(df), np.nan)
-    for _, g in df.groupby(["domain", "cued_attr"]):
+    for _, g in df.groupby(list(by)):
         idx = g.index.to_numpy()
         fit = idx[fit_mask[idx] & (df.condition.to_numpy()[idx] == "main")]
         if len(np.unique(df.cued_value.to_numpy()[fit])) < 2:

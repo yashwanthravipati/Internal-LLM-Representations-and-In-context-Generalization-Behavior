@@ -6,6 +6,7 @@ from scipy.stats import norm
 
 from icl_geometry.analysis.sequence_theory import (
     cv_predict,
+    design_columns,
     design_matrix,
     fit_probit,
     order_features,
@@ -79,3 +80,36 @@ def test_convergence_flag_uses_the_gradient_not_the_optimizer_status():
         assert not fit_probit(X, df.correct.to_numpy(float), off, return_success=True)[1]
     finally:
         st.GRAD_TOL = old_tol
+
+
+def test_design_columns_reproduce_the_named_models():
+    df = simulate(n_tasks=40)
+    labels = [" foo", " bar"]
+    for snr, order, name in ((True, True, "theory + order"), (False, True, "order")):
+        X0, off, _ = design_matrix(df, name, labels)
+        X1, _ = design_columns(df, labels, snr=snr, order=order)
+        p0 = predict(X0, fit_probit(X0, df.correct, off), off)
+        p1 = predict(X1, fit_probit(X1, df.correct), np.zeros(len(df)))
+        assert np.allclose(p0, p1, atol=1e-4)
+
+
+def test_evidence_column_gets_its_own_gain():
+    rng = np.random.default_rng(1)
+    df = simulate(n_tasks=150, alpha=0.0)
+    df["ev"] = rng.normal(size=len(df))
+    z = 0.8 * df.ev + (df.correct_label == " bar") * -0.3
+    df["correct"] = rng.random(len(df)) < norm.cdf(z)
+    X, names = design_columns(df, [" foo", " bar"], evidence=("ev",))
+    w = dict(zip(names, fit_probit(X, df.correct), strict=True))
+    assert abs(w["w_ev"] - 0.8) < 0.1 and abs(w["beta_bar"] + 0.3) < 0.15
+
+
+def test_m_intercepts_absorb_a_shift_between_m():
+    rng = np.random.default_rng(2)
+    df = pd.concat([simulate(seed=3, n_tasks=60).assign(m=2),
+                    simulate(seed=4, n_tasks=60).assign(m=4)], ignore_index=True)
+    z = 0.2 + 1.0 * (df.m == 4)
+    df["correct"] = rng.random(len(df)) < norm.cdf(z)
+    X, names = design_columns(df, [" foo", " bar"], m_levels=[2, 4])
+    w = dict(zip(names, fit_probit(X, df.correct), strict=True))
+    assert abs(w["delta_m4"] - 1.0) < 0.15

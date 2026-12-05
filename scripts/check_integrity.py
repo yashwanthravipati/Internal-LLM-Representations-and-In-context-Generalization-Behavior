@@ -37,7 +37,7 @@ def main() -> int:
     if beh[["margin", "label_mass"]].isna().any().any():
         errors.append("NaN in behavior")
     if "activation_cache" in meta:
-        cache = io.REPO_ROOT / meta["activation_cache"]
+        cache = io.repo_path(meta["activation_cache"])
         for pos in cfg.positions:
             acts, index = io.load_activations(cache, pos)
             if list(index.prompt_id) != list(beh.prompt_id):

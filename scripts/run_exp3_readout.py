@@ -40,7 +40,7 @@ def main() -> None:
     meta = json.loads((src / "metadata.json").read_text())
     prompts = pd.DataFrame(io.read_jsonl(io.REPO_ROOT / cfg.prompt_set))
     beh = pd.read_parquet(src / "behavior.parquet")
-    cache = io.REPO_ROOT / meta["activation_cache"]
+    cache = io.repo_path(meta["activation_cache"])
     domains = load_domains()
 
     out_cfg = io.RunConfig(exp="exp3readout", model=cfg.model, prompt_set=cfg.prompt_set,

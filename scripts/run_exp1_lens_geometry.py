@@ -10,9 +10,14 @@ model is run. Representations of each item at each lens layer:
 * full: the neutral state (carrier mean)
 * jspace / jspace_logit: its J-space component under the J-lens / the logit lens
 * concepts / concepts_logit: its lens scores over the concept vocabulary
+* jspace_random_<s>: the same pursuit (k atoms, non-negative) over a dictionary of random unit
+  atoms of the same size: the sparsity-matched control for jspace
 * pca_<r> / random_<r>_<s>: the neutral state projected on its top r principal components /
-  on random r-dimensional subspaces, r matched to the rank of the J-space components and to
-  the size of the concept code (dimension-matched baselines)
+  on random r-dimensional subspaces, r = the size of the concept code (concept scores are a
+  linear map to r dimensions, so these are its dimension-matched baselines). The J-space
+  components are sparse but jointly span the whole item space (rank = items - 1), so a
+  rank-matched projection equalled `full` (2026-12-02 review); their control is
+  jspace_random. `effective_dim` (participation ratio) is reported for every representation.
 
 For each: Eq. 1 theory per task (D-016 statistic: Spearman rho within m with the LLM's soft
 error, category-bootstrap CI), and the prompt-level learners (T-025) used with demo order to
@@ -51,15 +56,29 @@ from icl_geometry.analysis.exp1 import (
 from icl_geometry.analysis.order import add_order_columns, cv_predictions, design
 from icl_geometry.analysis.prompt_level import MARGINS, prompt_margins
 from icl_geometry.geometry.subspaces import pca_basis, random_basis
+from icl_geometry.lens.jspace import gradient_pursuit
 from icl_geometry.plotting import apply_style, save
 from icl_geometry.tasks.prompts import PromptConfig, exp1_items, load_domains
 
 TASK = ["a", "b", "m"]
 
 
-def rank(X: np.ndarray, rtol: float = 1e-6) -> int:
-    s = np.linalg.svd(X - X.mean(0), compute_uv=False)
-    return int((s > rtol * s[0]).sum())
+def effective_dim(X: np.ndarray) -> float:
+    """Participation ratio of the centered rows' covariance spectrum."""
+    s2 = np.linalg.svd(X - X.mean(0), compute_uv=False) ** 2
+    return float(s2.sum() ** 2 / (s2**2).sum())
+
+
+def random_pursuit(H: np.ndarray, n_atoms: int, k: int, seed: int) -> np.ndarray:
+    """Reconstruction of H by non-negative gradient pursuit (k atoms) over n_atoms random unit
+    atoms: the J-space pursuit with the lens taken out."""
+    import torch
+
+    rng = np.random.default_rng(seed)
+    atoms = rng.standard_normal((n_atoms, H.shape[1])).astype(np.float32)
+    atoms /= np.linalg.norm(atoms, axis=1, keepdims=True)
+    code = gradient_pursuit(torch.from_numpy(H.astype(np.float32)), torch.from_numpy(atoms), k)
+    return code.recon.numpy().astype(np.float64)
 
 
 def main() -> None:
@@ -118,11 +137,14 @@ def main() -> None:
                     "jspace_logit": z["recon_logit"][rows_code].astype(np.float64),
                     "concepts": z["scores_jlens"][rows_code].astype(np.float64),
                     "concepts_logit": z["scores_logit"][rows_code].astype(np.float64)}
-            for r in sorted({min(rank(reps["jspace"]), H.shape[1]),
-                             min(reps["concepts"].shape[1], H.shape[1])}):
-                reps[f"pca_{r}"] = H @ pca_basis(H, r)
-                for s in range(args.n_random):
-                    reps[f"random_{r}_{s}"] = H @ random_basis(H.shape[1], r, s)
+            for s in range(args.n_random):
+                reps[f"jspace_random_{s}"] = random_pursuit(
+                    H, int(meta.get("vocab_size", 8000)), int(meta.get("k", 25)),
+                    seed=1000 * layer + s)
+            r = min(reps["concepts"].shape[1], H.shape[1])
+            reps[f"pca_{r}"] = H @ pca_basis(H, r)
+            for s in range(args.n_random):
+                reps[f"random_{r}_{s}"] = H @ random_basis(H.shape[1], r, s)
             for name, R in reps.items():
                 th = theory_table({c: R[[pos[i] for i in its]]
                                    for c, its in category_items.items()}, tasks[TASK])
@@ -136,7 +158,7 @@ def main() -> None:
                                       n_folds=args.n_folds)["order + geometry"].to_numpy()
                 y = d.margin.to_numpy()
                 rows.append({"representation": name, "layer": layer, "state": state,
-                             "dim": R.shape[1],
+                             "dim": R.shape[1], "effective_dim": effective_dim(R),
                              "rho_within_m": spearman_within(th, "theory_error", "soft_error"),
                              "r2_order_geometry": float(1 - np.mean((y - pred) ** 2) / np.var(y)),
                              "answer_agreement": float(np.mean((pred > 0) == d.correct)),

@@ -130,9 +130,16 @@ def runs(tmp_path_factory):
     pd.DataFrame([{"position": p, "state": s, "depth": 100 * s / (N_STATES - 1), "stratum": st,
                    "n": 50, "decoder_accuracy": rng.uniform(0.4, 1), "llm_accuracy": 0.6}
                   for p in ("query_item", "decision") for s in range(0, N_STATES, 4)
-                  for st in ("all", "m=2 breaks", "m=2 continues")]
+                  for st in ("all", "m=2 breaks", "m=2 continues", "m=2 none")]
                  ).to_csv(d / "profile.csv", index=False)
     out["align"] = d
+    d = _run(root, "align_fixed")  # a test run: one state per position, fixed on val
+    pd.DataFrame([{"position": p, "state": s, "depth": 100 * s / (N_STATES - 1), "stratum": st,
+                   "n": 50, "decoder_accuracy": 0.88, "llm_accuracy": 0.62}
+                  for p, s in (("query_item", 16), ("decision", 20))
+                  for st in ("all", "m=2 breaks", "m=2 continues", "m=2 none")]
+                 ).to_csv(d / "profile.csv", index=False)
+    out["align_fixed"] = d
 
     d = _run(root, "ctxgeom")
     pd.DataFrame([{"condition": c, "attribute": a, "state": s, "depth": 100 * s / (N_STATES - 1),
@@ -144,7 +151,7 @@ def runs(tmp_path_factory):
 
     d = _run(root, "labels")
     pd.DataFrame([{"m": m, "pattern_answer": pa, "layer": l_, "state": l_ + 1,
-                   "mean_margin": rng.normal()}
+                   "mean_margin": rng.normal(), "correct_leads": rng.uniform()}
                   for m in (2, 4) for pa in ("continues", "breaks", "none")
                   for l_ in range(0, N_STATES - 2, 3)]).to_csv(d / "profile.csv", index=False)
     (d / "summary.json").write_text(json.dumps({"n_layers": N_STATES - 1, "lens": "J-lens"}))
@@ -234,6 +241,81 @@ def runs(tmp_path_factory):
                    "ci_low": 0.3, "ci_high": 0.8, "n_fit": 5, "n_eval": 5, "layer": l_}
                   for l_ in (8, 11) for r in reps]).to_csv(d / "h5_auroc.csv", index=False)
     out["h5"] = d
+
+    d = _run(root, "patchanalysis")
+    pd.DataFrame([{"position": p, "state": s, "recovery": rng.uniform(-0.1, 1),
+                   "recovery_ci_low": -0.2, "recovery_ci_high": 1.0}
+                  for p in ("decision", "query_item") for s in range(1, N_STATES)]
+                 ).to_csv(d / "exp1_states.csv", index=False)
+    pd.DataFrame([{"condition": c, "change": v, "change_ci_low": v - 0.05,
+                   "change_ci_high": v + 0.05, "follows_shift": 0.2, "follows_shift_ci_low": 0.1,
+                   "follows_shift_ci_high": 0.3}
+                  for c, v in (("item <- shuffled", 0.0), ("item <- other cue", 0.01),
+                               ("decision <- shuffled", -0.04), ("decision <- other cue", -0.16))]
+                 ).to_csv(d / "exp2_conditions.csv", index=False)
+    (d / "summary.json").write_text(json.dumps({"n_layers": N_STATES - 1, "splits": ["val"],
+                                                "exp1": {"late_from": 20}}))
+    out["patchanalysis"] = d
+
+    d = _run(root, "gap")
+    pd.DataFrame([{"m": m, "pattern_answer": pa, "llm_error": e, "llm_error_ci_low": e - 0.02,
+                   "llm_error_ci_high": e + 0.02, "prototype_error": 0.05,
+                   "theory_error": 0.08, "decoder_error_decision": 0.1,
+                   "share_of_gap": 0.3 if pa != "all" else 1.0}
+                  for m, pa, e in ((2, "continues", 0.13), (2, "breaks", 0.67), (2, "none", 0.38),
+                                   (2, "all", 0.39), (4, "none", 0.12), (4, "all", 0.12))]
+                 ).to_csv(d / "gap.csv", index=False)
+    out["gap"] = d
+
+    d = _run(root, "confirmatory")
+    pd.DataFrame([{"test": f"P{k}", "claim": "c", "estimate": e, "ci_low": e - 0.1,
+                   "ci_high": e + 0.1, "ci_level": 0.9 if k == 4 else 0.95, "p": 0.01,
+                   "source": "s", "p_holm": 0.03, "reject_h0": k != 5}
+                  for k, e in zip(range(1, 7), (0.38, 0.55, 0.013, -0.0015, 0.0009, 0.012),
+                                  strict=True)]).to_csv(d / "family.csv", index=False)
+    (d / "summary.json").write_text(json.dumps({"frozen": {"h2": {"delta": 0.0084}}}))
+    out["confirmatory"] = d
+
+    d = _run(root, "promptpred")
+    pd.DataFrame([{"model": mdl, "loglik": ll}
+                  for mdl, ll in (("order", -0.40), ("theory + order", -0.399),
+                                  ("neutral_prototype", -0.47),
+                                  ("neutral_prototype + order", -0.395),
+                                  ("P6 model (theory + order, no m term)", -0.42),
+                                  ("theory", -0.85))]).to_csv(d / "test_scores.csv", index=False)
+    pd.DataFrame([{"m": m, "pattern_answer": pa, "n": 10, "observed_error": e,
+                   "predicted_error_order": e, "predicted_error_theory + order": e,
+                   "predicted_error_theory": 0.08,
+                   "predicted_error_neutral_prototype + order": e}
+                  for m, pa, e in ((2, "breaks", 0.67), (2, "continues", 0.13), (2, "none", 0.38),
+                                   (4, "none", 0.12))]).to_csv(d / "calibration.csv", index=False)
+    out["promptpred"] = d
+
+    d = _run(root, "steer_select", {"mode": "select"})
+    pd.DataFrame([{"state": st, "order_effect": 0.5 - 0.03 * (st - 12),
+                   "order_effect_matched": 0.52, "projection_var": 4.0, "matched_var": 4.0}
+                  for st in range(12, 20)]).to_csv(d / "selection.csv", index=False)
+    (d / "summary.json").write_text(json.dumps({"selected_state": 17,
+                                                "unablated_order_effect": 0.54}))
+    out["steer_select"] = d
+    d = _run(root, "steer_test", {"mode": "test"})
+    pd.DataFrame([{"condition": c, "n": 100, "accuracy": a, "order_effect": oe,
+                   "accuracy_continues": a + oe / 2, "accuracy_breaks": a - oe / 2,
+                   "accuracy_none": a}
+                  for c, a, oe in (("unablated", 0.61, 0.54), ("ablated", 0.65, 0.2),
+                                   ("matched_0", 0.6, 0.52), ("matched_1", 0.61, 0.5),
+                                   ("random_0", 0.61, 0.54), ("category", 0.5, 0.5))]
+                 ).to_csv(d / "conditions.csv", index=False)
+    pd.DataFrame([{"metric": mt, "ablated_minus_matched": e, "n": 100, "ci_low": e - 0.05,
+                   "ci_high": e + 0.05}
+                  for mt, e in (("order_effect", -0.3), ("accuracy_breaks", 0.2),
+                                ("accuracy_continues", -0.1), ("accuracy_none", 0.0),
+                                ("accuracy", 0.03))]
+                 ).to_csv(d / "beyond_matched.csv", index=False)
+    pd.DataFrame([{"condition": c, "n_tasks": 30, "gap": g}
+                  for c, g in (("unablated", 0.31), ("ablated", 0.25))]
+                 ).to_csv(d / "theory_link.csv", index=False)
+    out["steer_test"] = d
     return out
 
 
@@ -247,7 +329,12 @@ RUN_KEYS = {"exp1_rho_by_layer": ["exp1"], "exp1_scatter": ["exp1"],
             "exp1_logit": ["logitmodel"],
             "theory_vs_prototype_neutral": ["t023"], "h2_profile": ["h2"],
             "h2_by_cue": ["h2"],
-            "h3_auroc": ["h3"], "h4_readout": ["jlens", "logit"], "h5_auroc": ["h5"]}
+            "h3_auroc": ["h3"], "h4_readout": ["jlens", "logit"], "h5_auroc": ["h5"],
+            "patching_summary": ["patchanalysis"], "exp1_gap": ["gap"],
+            "exp1_layer_story": ["align", "labels", "patchanalysis"],
+            "confirmatory_summary": ["confirmatory"],
+            "exp1_prompt_predictor": ["promptpred"], "steering": ["select", "test"],
+            "readout_bottleneck": ["align", "align_test", "gap"]}
 
 
 def test_every_figure_function_is_covered():
@@ -256,7 +343,9 @@ def test_every_figure_function_is_covered():
 
 @pytest.mark.parametrize("name", sorted(RUN_KEYS))
 def test_figure_renders(name, runs, tmp_path):
-    entry = {"name": name, "runs": {k: str(runs[k]) for k in RUN_KEYS[name]}, "status": "final"}
+    keys = {"select": "steer_select", "test": "steer_test", "align_test": "align_fixed"}
+    entry = {"name": name, "runs": {k: str(runs[keys.get(k, k)]) for k in RUN_KEYS[name]},
+             "status": "final"}
     path = mf.make_one(entry, fig_dir=tmp_path)
     assert path.exists() and path.with_suffix(".pdf").exists()
     src = json.loads((tmp_path / f"{name}.source.json").read_text())
@@ -266,6 +355,20 @@ def test_figure_renders(name, runs, tmp_path):
 def test_patching_figure_for_the_exp1_design(runs, tmp_path):
     fig = mf.patching({"patching": runs["patching_exp1"]})
     assert fig.axes
+
+
+def test_readout_alignment_with_one_fixed_state_draws_bars(runs, tmp_path):
+    """With --states / --state-from there is one state per position: per-state lines would be
+    single points and draw nothing, so the figure switches to bars per stratum."""
+    d = tmp_path / "align_fixed"
+    d.mkdir()
+    pd.DataFrame([{"position": p, "state": s, "depth": 50.0, "stratum": st, "n": 50,
+                   "decoder_accuracy": 0.9, "llm_accuracy": 0.6}
+                  for p, s in (("query_item", 16), ("decision", 20))
+                  for st in ("all", "m=2 breaks", "m=2 continues")]
+                 ).to_csv(d / "profile.csv", index=False)
+    fig = mf.readout_alignment({"align": d})
+    assert all(len(ax.patches) == 4 for ax in fig.axes)  # 2 strata x (decoder, LLM)
 
 
 def test_smoke_figures_are_quarantined(runs, tmp_path):

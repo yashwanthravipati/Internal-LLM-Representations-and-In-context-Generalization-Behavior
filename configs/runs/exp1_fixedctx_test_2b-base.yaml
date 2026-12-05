@@ -1,0 +1,13 @@
+# D-035: fixed-context Exp 1 set on test (configs/prompts/exp1_fixedctx_test.yaml), query-item
+# and decision states, for scripts/run_context_geometry.py (the held-out Kirsanov analysis).
+exp: exp1
+model: Qwen/Qwen3.5-2B-Base
+prompt_set: data/prompts/exp1_fixedctx_test.jsonl
+desc: fixedctx-test
+positions: [query_item, decision]
+batch_size: 16
+dtype: float32     # D-017
+device: auto
+seed: 0
+calibrate: true
+cache_activations: true

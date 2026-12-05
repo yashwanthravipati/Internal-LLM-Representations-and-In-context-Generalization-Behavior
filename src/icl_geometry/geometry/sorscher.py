@@ -11,19 +11,30 @@ fee5d47, function `geometry()` in the macaque / prototype-vs-exemplar notebooks)
 * Signal        ||dx0||**2 = ||x0_a - x0_b||**2 / tr(C_a)                     (Eq. 1)
 * Bias          (tr(C_b) / tr(C_a) - 1) / m                                   (Eq. 1)
 * Dimension     D_a = (sum R**2)**2 / sum R**4   (participation ratio)        (Eq. 1)
-* Signal-noise overlaps (the paper's ||dx0 . U_a||**2 and ||dx0 . U_b||**2):
-      csa = sum_i (u_i^a . dx0_hat)**2 R_i^a**2 / sum R^a**2,
-      csb = sum_i (u_i^b . dx0_hat)**2 R_i^b**2 / sum R^a**2,
+* Signal-noise overlaps (the paper's ||dx0 . U_a||**2 and ||dx0 . U_b||**2), with
+  lambda_i = R_i**2 / P the covariance eigenvalues of each manifold:
+      csa = dx0_hat' C_a dx0_hat / tr(C_a) = sum_i (u_i^a . dx0_hat)**2 lambda_i^a / tr(C_a),
+      csb = dx0_hat' C_b dx0_hat / tr(C_a) = sum_i (u_i^b . dx0_hat)**2 lambda_i^b / tr(C_a),
       overlap_a = csa * signal,  overlap_b = csb * signal
 * Subspace-subspace overlap (in the official code, absent from the paper's short form of
-  Eq. 1):  ss = sum_ij (u_i^a . u_j^b)**2 R_i^a**2 R_j^b**2 / (sum R^a**2)**2
+  Eq. 1):  ss = tr(C_a C_b) / tr(C_a)**2 = sum_ij (u_i^a . u_j^b)**2 lambda_i^a lambda_j^b
+  / tr(C_a)**2
+
+The official code writes csb and ss with R**2 in place of lambda (sum R_b**2 / sum R_a**2),
+which is the same only when both manifolds have the same number of samples P, as all of its
+manifolds do. Exp 1 categories have 10-38 items, so the covariance form is used here
+(2026-12-02 review: with P_a != P_b the R**2 form is off by P_b / P_a; tests/test_sorscher.py
+checks both forms against Monte Carlo).
 
 Dominant-terms SNR (what the official code and the paper's figures use):
 
     SNR_a = 1/2 (signal + bias) / sqrt(1/(D_a m) + overlap_a + overlap_b/m + ss/m)
 
-`full=True` adds the 1/m**2 terms from SI §3C, as in the official k-way code:
-    + 1/(2 D_a m**2) + tr(C_b)/tr(C_a) / (2 D_b m**2).
+`full=True` adds the 1/m**2 terms from SI §3C (the variances of the squared prototype-noise
+norms, 2 tr(C**2) / m**2, over 4 tr(C_a)**2):
+    + 1/(2 D_a m**2) + (tr(C_b)/tr(C_a))**2 / (2 D_b m**2).
+The official k-way code has the ratio unsquared; its radii are equal, where the two agree
+(2026-12-02 review).
 
 Generalization error: eps_a = H(SNR_a) = norm.sf(SNR_a) (Gaussian tail).
 """
@@ -83,12 +94,14 @@ def pair_terms(a: ManifoldStats, b: ManifoldStats) -> dict[str, float]:
     dist2 = float(dx0 @ dx0)
     sum_r2_a = float((a.R**2).sum())
     sum_r2_b = float((b.R**2).sum())
-    signal = dist2 / a.total_var
+    lam_a, lam_b = a.R**2 / a.P, b.R**2 / b.P  # covariance eigenvalues
+    tr_a = float(lam_a.sum())
+    signal = dist2 / tr_a
     dx0_hat = dx0 / np.sqrt(dist2) if dist2 > 0 else dx0
-    csa = float(((a.U @ dx0_hat) ** 2 * a.R**2).sum() / sum_r2_a)
-    csb = float(((b.U @ dx0_hat) ** 2 * b.R**2).sum() / sum_r2_a)
+    csa = float(((a.U @ dx0_hat) ** 2 * lam_a).sum() / tr_a)
+    csb = float(((b.U @ dx0_hat) ** 2 * lam_b).sum() / tr_a)
     cosphi = a.U @ b.U.T
-    ss = float((cosphi**2 * a.R[:, None] ** 2 * b.R[None, :] ** 2).sum() / sum_r2_a**2)
+    ss = float((cosphi**2 * lam_a[:, None] * lam_b[None, :]).sum() / tr_a**2)
     return {
         "signal": signal,
         "radius_ratio": b.total_var / a.total_var,
@@ -117,7 +130,8 @@ def snr_from_terms(
     dim_term = inv_m / t["D_a"]
     noise2 = dim_term + t["overlap_a"] + t["overlap_b"] * inv_m + t["ss"] * inv_m
     if full:
-        noise2 = noise2 + inv_m**2 / (2 * t["D_a"]) + t["radius_ratio"] * inv_m**2 / (2 * t["D_b"])
+        noise2 = (noise2 + inv_m**2 / (2 * t["D_a"])
+                  + t["radius_ratio"] ** 2 * inv_m**2 / (2 * t["D_b"]))
     snr = 0.5 * (t["signal"] + bias) / np.sqrt(noise2)
     return {
         "snr": snr,

@@ -7,7 +7,10 @@ from icl_geometry.analysis.causal import (
     bootstrap_mean,
     exp1_order_pairs,
     exp2_pairs,
+    group_bootstrap,
+    paired_change_ci,
     recovery,
+    recovery_ci,
 )
 from icl_geometry.tasks.prompts import PromptConfig, generate
 
@@ -79,3 +82,33 @@ def test_recovery_and_bootstrap():
     v = np.r_[np.ones(50), np.zeros(50)]
     lo, hi = bootstrap_mean(v, np.repeat(np.arange(20), 5), n_boot=300)
     assert lo < 0.5 < hi
+
+
+def test_group_bootstrap_resamples_whole_groups():
+    # one group holds every 1: a draw either has it or not, so means sit at multiples of 1/20
+    v = np.r_[np.ones(5), np.zeros(95)]
+    draws = group_bootstrap({"v": v}, np.repeat(np.arange(20), 5), lambda m: m["v"],
+                            n_boot=200)
+    assert np.allclose(draws * 20, np.round(draws * 20))
+    assert 0 <= draws.min() and draws.max() <= 1
+
+
+def test_recovery_ci_brackets_the_point_estimate():
+    rng = np.random.default_rng(0)
+    n = 400
+    df = pd.DataFrame({"query_item": np.repeat([f"i{k}" for k in range(40)], n // 40),
+                       "baseline_correct": rng.random(n) < 0.2,
+                       "source_correct": rng.random(n) < 0.8,
+                       "correct": rng.random(n) < 0.5})
+    point = recovery(df.correct.mean(), df.baseline_correct.mean(), df.source_correct.mean())
+    lo, hi = recovery_ci(df, n_boot=500)
+    assert lo < point < hi and 0 < lo and hi < 1
+
+
+def test_paired_change_ci():
+    before = np.zeros(200)
+    after = np.r_[np.ones(100), np.zeros(100)]
+    lo, hi = paired_change_ci(after, before, np.repeat(np.arange(40), 5), n_boot=500)
+    assert lo < 0.5 < hi and lo > 0.2
+    lo0, hi0 = paired_change_ci(before, before, np.repeat(np.arange(40), 5), n_boot=100)
+    assert lo0 == hi0 == 0

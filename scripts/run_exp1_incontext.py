@@ -92,7 +92,7 @@ def main() -> None:
     beh = pd.read_parquet(src / "behavior.parquet")
     df = add_order_columns(_merged(prompts[prompts.experiment == "exp1"], beh)
                            .reset_index(drop=True))
-    cache = io.REPO_ROOT / meta["activation_cache"]
+    cache = io.repo_path(meta["activation_cache"])
     q_acts, q_index = io.load_activations(cache, "query_item")
     d_states, d_index, contexts, kept = io.load_demo_states(cache)
     q_row = df.prompt_id.map(dict(zip(q_index.prompt_id, q_index.row, strict=True))).to_numpy()

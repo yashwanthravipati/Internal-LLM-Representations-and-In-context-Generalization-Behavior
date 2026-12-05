@@ -77,6 +77,19 @@ def rel_path(path: str | Path) -> str:
         return str(path)
 
 
+REMOTE_REPO = "/repo"  # the repo root inside Modal containers (scripts/modal_app.py)
+
+
+def repo_path(path: str | Path) -> Path:
+    """A path recorded by a run, made local: relative paths are taken from the repo root, and
+    absolute paths under the Modal container's /repo are mapped onto this checkout, so runs
+    made on Modal can be re-analysed here (2026-12-02 review)."""
+    p = str(path)
+    if p == REMOTE_REPO or p.startswith(REMOTE_REPO + "/"):
+        return REPO_ROOT / p[len(REMOTE_REPO):].lstrip("/")
+    return REPO_ROOT / p
+
+
 def model_short_name(model_id: str) -> str:
     """'Qwen/Qwen3.5-0.8B' -> 'qwen3.5-0.8b' (used in run IDs and cache paths)."""
     return model_id.split("/")[-1].lower()

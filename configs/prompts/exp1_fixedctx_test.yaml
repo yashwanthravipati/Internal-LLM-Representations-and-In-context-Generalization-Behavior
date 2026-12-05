@@ -1,0 +1,20 @@
+# Fixed-context Exp 1 set on the test split (D-035): exp1_fixedctx_val with split: test and
+# nothing else changed. One demo set per (pair, m, label map); every test item of the two
+# categories not used as a demo is a query, so in-context geometry can be measured over many
+# items under one context (Kirsanov et al. 2025), held out.
+name: exp1_fixedctx_test
+experiment: exp1
+split: test
+template: arrow
+seed: 3
+min_confidence: high
+knowledge: qwen3.5-2b-base   # D-020 filter
+val_frac: 0.4
+m: [2, 4]
+label_sets: [foo_bar]
+label_maps: [0, 1]
+max_pairs: 120
+n_demo_sets: 1
+n_orders: 1
+n_queries_per_class: -1     # every remaining item
+conditions: [main]

@@ -1,0 +1,21 @@
+# Fixed-context Exp 2 set on the test split, for the pre-registered confirmation of the T-044
+# Exp 2 patching result (D-030, proposed): exp2_fixedctx_val with split: test and nothing else
+# changed. Every test item of each cell not used as a demo is a query of the context, for main
+# and random-label demos, and for the same demos relabelled by the other attribute (swapped_cue:
+# the other-cue source of the patching, review C2).
+name: exp2_fixedctx_test
+experiment: exp2
+split: test
+template: arrow
+seed: 3
+min_confidence: high
+min_confidence_by_domain: {animals: medium}   # as exp2_main_test (review A2)
+knowledge: qwen3.5-2b-base   # D-020 filter
+val_frac: 0.4
+m: [2, 4]
+label_sets: [foo_bar]
+label_maps: [0, 1]
+n_demo_sets: 2
+n_orders: 1
+n_queries_per_cell: -1      # every remaining item
+conditions: [main, random_label, swapped_cue]

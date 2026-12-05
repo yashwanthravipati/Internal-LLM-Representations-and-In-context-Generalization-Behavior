@@ -126,24 +126,24 @@ def draws(test: str, what: str, requested, finite_n, minimum: int) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def frozen_spec(commits: list[str]) -> tuple[dict | None, list[str]]:
-    """The frozen file as of the runs' commits: it must exist, be identical at every commit and
-    say `frozen: true`."""
+def frozen_spec(commits: list[str], path: str = FROZEN) -> tuple[dict | None, list[str]]:
+    """The frozen file (`path`) as of the runs' commits: it must exist, be identical at every
+    commit and say `frozen: true`."""
     problems, texts = [], {}
     for c in sorted(set(commits)):
-        out = subprocess.run(["git", "show", f"{c}:{FROZEN}"], cwd=io.REPO_ROOT,
+        out = subprocess.run(["git", "show", f"{c}:{path}"], cwd=io.REPO_ROOT,
                              capture_output=True, text=True)
         if out.returncode:
-            problems.append(f"{FROZEN} not found at commit {c[:10]}")
+            problems.append(f"{path} not found at commit {c[:10]}")
         else:
             texts[c] = out.stdout
     if not texts:
         return None, problems + ["no frozen choices to check against"]
     if len(set(texts.values())) > 1:
-        problems.append(f"the runs' commits hold different versions of {FROZEN}")
+        problems.append(f"the runs' commits hold different versions of {path}")
     spec = yaml.safe_load(next(iter(texts.values())))
     if not spec.get("frozen"):
-        problems.append(f"{FROZEN} is not frozen at the runs' commit")
+        problems.append(f"{path} is not frozen at the runs' commit")
     return spec, problems
 
 
@@ -256,6 +256,10 @@ def check_p5(path: str, spec: dict | None) -> list[str]:
     s, out = summary(path), []
     if not s.get("cross_fit", False):
         out.append("P5: val features not cross-fitted (review C5)")
+    if config(path).extra.get("layer") is not None:
+        out.append("P5: --layer override (the layer must be selected on val)")
+    if not s.get("incremental_shift_baseline"):
+        out.append("P5: no record of the baseline the gain is over (D-018 full baseline)")
     for key, split in (("val_run", "val"), ("test_run", "test")):
         run = s.get(key)
         if run is None or run_splits(run) != {split}:
@@ -290,9 +294,11 @@ def check_p6(path: str, spec: dict | None, p1: str | None = None) -> list[str]:
         conv = s.get("converged") or {}
         if not conv or not all(conv.values()):  # an empty record proves nothing
             out.append(f"P6: a probit fit did not converge (or none recorded): {conv}")
-        # its SNR comes from a theory run; that must be the checked P1 run (follow-up review)
-        if not same(s.get("theory_run"), p1):
-            out.append(f"P6: theory run {s.get('theory_run')} is not the P1 run ({p1})")
+        # its SNR comes from a theory run; that must be the checked P1 run (follow-up review),
+        # for the val fit as well as the test evaluation (2026-12-02 review)
+        for key in ("theory_run", "fit_theory_run"):
+            if not same(s.get(key), p1):
+                out.append(f"P6: {key} {s.get(key)} is not the P1 run ({p1})")
     else:
         sel = s.get("select_from")
         if not sel or summary(sel).get("split") != "val":
@@ -318,6 +324,30 @@ def check_p6(path: str, spec: dict | None, p1: str | None = None) -> list[str]:
             out.append("P6: layers not from the frozen val lens-geometry run")
     out += draws("P6", "bootstrap draws", config(path).extra.get("n_boot"), g.get("n_boot"),
                  f["min_boot"])
+    return out
+
+
+def test_behavior(run: str) -> set[str]:
+    """The test-split behavior runs a run read (its `behavior` list)."""
+    return {io.rel_path(io.REPO_ROOT / b) for b in as_list(config(run).extra.get("behavior"))
+            if run_splits(b) == {"test"}}
+
+
+def cross_checks(args) -> list[str]:
+    """P2 and P6 must read the same test behavior as P1, and P5 the same test run as the H2
+    source (2026-12-02 review): with a repeated test run either could pick another copy."""
+    out = []
+    if args.p1:
+        ref = test_behavior(args.p1)
+        for key in ("p2", "p6"):
+            run = getattr(args, key)
+            if run and test_behavior(run) != ref:
+                out.append(f"{key.upper()}: test behavior {sorted(test_behavior(run))} is not "
+                           f"P1's {sorted(ref)}")
+    if args.h2 and args.p5:
+        src, t = config(args.h2).extra.get("source_run"), summary(args.p5).get("test_run")
+        if not same(src, t):
+            out.append(f"P5: test run {t} is not the H2 source run {src}")
     return out
 
 
@@ -409,6 +439,7 @@ def main() -> None:
             if d is not None:
                 add("P6", d["rho"] - d["rho_full"], d["difference_ci95"][0],
                     d["difference_ci95"][1], d["p_le_0"], args.p6)
+    problems += cross_checks(args)
     present = {r["test"] for r in rows}
     for test in CLAIMS:  # a missing test counts as p = 1: the family is always six tests
         if test not in present:

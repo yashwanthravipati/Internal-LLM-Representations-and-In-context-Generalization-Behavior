@@ -84,10 +84,12 @@ def frozen_inputs(tmp_path):
     p5 = _write(tmp_path / "p5", {"cross_fit": True, "val_run": v2, "test_run": t2,
                                   "incremental_shift": {"gain": 0.02, "ci_low": -0.01,
                                                         "ci_high": 0.05, "p_le_0": 0.12,
-                                                        "n_boot": 2000}},
+                                                        "n_boot": 2000},
+                                  "incremental_shift_baseline": ["label_bias", "m", "snr"]},
                 {"n_boot": 2000}, model=model)
     p6 = _write(tmp_path / "p6", {"exploratory": False, "fit_split": "val", "split": "test",
                                   "representation": "full", "layer": 9, "theory_run": p1,
+                                  "fit_theory_run": p1,
                                   "converged": {"theory + order": True, "order": True},
                                   "loglik_gain_theory_over_order": {
                                       "gain": 0.01, "ci95": [0.005, 0.015], "p_le_0": 0.0005,
@@ -201,7 +203,8 @@ def test_runner_refuses_anything_off_the_frozen_choices(tmp_path, monkeypatch):
 
     def other_theory(a, s):  # P6-B's SNR from a run other than the checked P1 run
         f = Path(a["--p6"]) / "summary.json"
-        f.write_text(json.dumps(json.loads(f.read_text()) | {"theory_run": a["--p2"]}))
+        f.write_text(json.dumps(json.loads(f.read_text()) | {"theory_run": a["--p2"],
+                                                              "fit_theory_run": a["--p2"]}))
     refused(other_theory, "is not the P1 run")
 
     def few_requested(a, s):  # requested below the frozen minimum
@@ -277,3 +280,20 @@ def test_frozen_spec_is_read_from_the_runs_commits(tmp_path, monkeypatch):
     assert any("not frozen" in p for p in problems)
     _, problems = mod.frozen_spec([c0, c1])
     assert any("different versions" in p for p in problems)
+
+
+def test_runner_cross_checks_the_runs_behind_the_tests(tmp_path, monkeypatch):
+    """P2 and P6 read P1's test behavior; P5 reads the H2 source run; P5 has no --layer
+    override (2026-12-02 review)."""
+    import yaml
+
+    a, spec = frozen_inputs(tmp_path)
+    other = _write(tmp_path / "exp1test_copy", prompt_set=str(tmp_path / "test.jsonl"))
+    for key, change in (("--p2", {"behavior": [other]}), ("--p5", {"layer": 7})):
+        f = Path(a[key]) / "config.yaml"
+        cfg = yaml.safe_load(f.read_text())
+        cfg["extra"] |= change
+        f.write_text(yaml.safe_dump(cfg))
+    out = run_runner(tmp_path, monkeypatch, argv(a) + ["--dry-run"], spec)
+    text = " ".join(json.loads((out / "summary.json").read_text())["problems"])
+    assert "P2: test behavior" in text and "--layer override" in text

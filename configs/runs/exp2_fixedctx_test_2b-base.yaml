@@ -1,0 +1,14 @@
+# D-035: fixed-context Exp 2 set on test (configs/prompts/exp2_fixedctx_test.yaml, the D-030
+# patching set), main, random-label and swapped-cue demos, query-item and decision states, for
+# scripts/run_context_geometry.py. Run after D-030 is frozen.
+exp: exp2
+model: Qwen/Qwen3.5-2B-Base
+prompt_set: data/prompts/exp2_fixedctx_test.jsonl
+desc: fixedctx-test
+positions: [query_item, decision]
+batch_size: 16
+dtype: float32     # D-017
+device: auto
+seed: 0
+calibrate: true
+cache_activations: true

@@ -191,9 +191,10 @@ def main() -> None:
             f"## Spearman rho with the LLM margin at layer {best}", "",
             "Within m: across all prompts with the same m. Within task: among the prompts of "
             "one (pair, direction, m), which differ only in the demos and query drawn. 95% CIs "
-            "from a bootstrap over categories. Permutation null, 95th percentile, for the "
-            f"demo prototype: {summary['null_95pct_within_m']:.3f} within m, "
-            f"{summary['null_95pct_within_task']:.3f} within task.", "",
+            "from a bootstrap over categories (the inference to use). Permutation null, 95th "
+            f"percentile, for the demo prototype: {summary['null_95pct_within_m']:.3f} within "
+            "m (prompts shuffled: too narrow, since prompts share categories; a reference "
+            f"only), {summary['null_95pct_within_task']:.3f} within task.", "",
             table.drop(columns="column").round(3).to_markdown(index=False), "",
             "Partial rho within m: demo prototype given the category centroid "
             f"{summary['partial_proto_given_centroid']:.3f}; category centroid given the demo "

@@ -15,7 +15,12 @@ the job then runs on Modal with no client attached, and `::pull` fetches the out
     uv run --group remote modal run scripts/modal_app.py::submit --cpu --long \
         --cmd "scripts/run_exp2_h2.py ..."        # hours: 16 cores, non-preemptible
 
-The deployed app holds the code as it was at deploy time: redeploy after changing code.
+The deployed app holds the code as it was at deploy time: redeploy after changing code. Two
+guards (2026-12-02 review): `modal deploy` refuses a dirty tree (runs would record dirty: true
+and a pre-registered test run would not count), and writes the deployed commit to
+results/.modal_deploy.json; `submit` refuses when the local HEAD is not that commit (new commits
+since the deploy would otherwise run on stale code). NEURO240_ALLOW_DIRTY=1 overrides both (smoke
+tests only).
 
 `make remote CMD="..."`, `make remote-cpu CMD="..."` and `make remote-pull` wrap these.
 
@@ -53,6 +58,7 @@ import secrets
 import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import modal
@@ -73,6 +79,7 @@ TIMEOUT = 6 * 3600
 TREE = "_tree"  # results-volume dir for files written outside results/ and data/cache/
 PULL_STATE = REPO / "results" / ".modal_pull.json"  # volume path -> mtime at the last pull
 UPLOAD = ["src", "scripts", "configs", "data/items", "data/prompts", "data/external"]
+DEPLOY_STATE = REPO / "results" / ".modal_deploy.json"  # commit of the last deploy
 
 app = modal.App("neuro240-icl-geometry")
 results_vol = modal.Volume.from_name("neuro240-results", create_if_missing=True)
@@ -92,8 +99,6 @@ if modal.is_local():
 
 def git_env() -> dict[str, str]:
     """Local commit and dirty flag for run metadata (empty strings when unknown)."""
-    import sys
-
     sys.path.insert(0, str(REPO / "src"))
     from icl_geometry.io import local_git_state
 
@@ -105,6 +110,39 @@ def git_env() -> dict[str, str]:
 # the git state of the uploaded code; only evaluated locally (the container has no .git and
 # runs on the image built here)
 GIT_ENV = git_env() if modal.is_local() else {}
+
+
+def deploy_problems(git: dict[str, str], allow_dirty: bool) -> list[str]:
+    """Why the tree must not be deployed (empty: deploy). `git` as from `git_env()`."""
+    if allow_dirty:
+        return []
+    out = []
+    if not git.get("ICL_GIT_COMMIT"):
+        out.append("no git commit")
+    if git.get("ICL_GIT_DIRTY") != "0":
+        out.append("the tree is dirty (commit first; NEURO240_ALLOW_DIRTY=1 for smoke tests)")
+    return out
+
+
+def submit_problems(deployed: dict | None, local: dict[str, str], allow: bool) -> list[str]:
+    """Why a job must not be submitted to the deployed app (empty: submit)."""
+    if allow:
+        return []
+    if deployed is None:
+        return [f"no deploy record ({DEPLOY_STATE.name}): deploy from this tree first"]
+    if deployed.get("ICL_GIT_COMMIT") != local.get("ICL_GIT_COMMIT"):
+        return [f"the deployed app runs {str(deployed.get('ICL_GIT_COMMIT'))[:10]}, local HEAD "
+                f"is {str(local.get('ICL_GIT_COMMIT'))[:10]}: redeploy"]
+    return []
+
+
+ALLOW_DIRTY = os.environ.get("NEURO240_ALLOW_DIRTY") == "1"
+if modal.is_local() and sys.argv[1:2] == ["deploy"]:
+    _p = deploy_problems(GIT_ENV, ALLOW_DIRTY)
+    if _p:
+        raise SystemExit("refusing to deploy: " + "; ".join(_p))
+    DEPLOY_STATE.parent.mkdir(parents=True, exist_ok=True)
+    DEPLOY_STATE.write_text(json.dumps(GIT_ENV))
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
@@ -278,6 +316,10 @@ def submit(cmd: str, cpu: bool = False, large: bool = False, long: bool = False)
     once. The call belongs to the deployed app, so it keeps running when this client exits."""
     argv = parse_cmd(cmd)
     name = function_name(cpu, large, long)
+    deployed = json.loads(DEPLOY_STATE.read_text()) if DEPLOY_STATE.exists() else None
+    problems = submit_problems(deployed, GIT_ENV, ALLOW_DIRTY)
+    if problems:
+        raise SystemExit("refusing to submit: " + "; ".join(problems))
     # {}: the job records the git state baked into the deployed image (the code it runs),
     # not the state of the tree at submit time
     call = modal.Function.from_name(app.name, name).spawn(argv, {})

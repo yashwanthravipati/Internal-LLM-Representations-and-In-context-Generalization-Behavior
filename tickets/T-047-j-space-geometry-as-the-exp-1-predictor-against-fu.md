@@ -1,14 +1,14 @@
 ---
 id: T-047
 title: J-space geometry as the Exp 1 predictor, against full states and matched random subspaces
-status: todo
+status: review
 phase: 4
 priority: P1
 depends_on: [T-026]
 owner: claude
 estimate: L
 tags: [jlens, exp1, feedback]
-updated: 2026-11-28
+updated: 2026-12-02
 ---
 
 # T-047 — J-space geometry as the Exp 1 predictor, against full states and matched random subspaces
@@ -30,3 +30,5 @@ The feedback asks for a better predictor of behavior (D-022). H5 asked whether J
 
 ## Work log
 - 2026-11-28 (claude): Implementation of method A (D-024), no runs. `lens/codes.py` (J-space component and concept-score code per item, J-lens or logit lens), `scripts/make_lens_codes.py` (step 1, needs the model: codes of every neutral item at 3 middle lens layers, category names always in the vocabulary) and `scripts/run_exp1_lens_geometry.py` (step 2, CPU: Eq. 1 and the prompt-level learners in each representation — full, jspace, jspace_logit, concepts, concepts_logit, PCA and random subspaces matched to the J-space rank and the concept-code size — the D-016 statistic and the order + learner CV per representation and layer, the paired ρ difference to full at the selected layers, and a tasks table for method B). Figure `exp1_lens_geometry`; end-to-end test on the tiny model. Lens fits exist for 2B-Base and 9B-Base.
+- 2026-12-02 (claude): Done through the D-023 runs: lens codes (`results/20261130-0340_lenscodes_qwen3.5-2b-base_neutral`), the val comparison (`results/20261130-0422_exp1lensgeom_qwen3.5-2b-base_lens-geometry`: J-space -0.217 [-0.360, -0.068] vs full states, so method A was not chosen for P6) and the test run with layers from val (`results/20261130-1940_exp1lensgeom_qwen3.5-2b-base_lens-geometry-8650c9`: J-space rho 0.193 vs full 0.384, difference CI [-0.358, -0.027]; PCA and random subspaces of matched size are close to full). Answer: J-space geometry does not predict Exp 1 difficulty better than full states.
+- 2026-12-02 (claude): Review: the dimension-matched baselines were degenerate (J-space codes span all 724 item dimensions, so pca_724 = full). Replaced by `jspace_random` (the same pursuit over random atoms); `jspace_logit` (rho 0.336 vs J-space 0.193 vs full 0.384) is the existing sparsity-matched control. `effective_dim` added. Rerun pending (with D-033). Limitation: the concept vocabulary is mostly code tokens.

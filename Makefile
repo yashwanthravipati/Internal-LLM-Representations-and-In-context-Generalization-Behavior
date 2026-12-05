@@ -3,7 +3,8 @@
 #   make exp1 VAL=results/<exp1 val run> TEST=results/<exp1 test run>
 # Model stages run on Modal instead of this laptop (T-008, D-017), e.g.
 #   make remote CMD="scripts/run_neutral.py --model Qwen/Qwen3.5-2B-Base"
-#   make remote DETACH=1 CMD="..."   # keeps running if the laptop disconnects; then remote-pull
+#   make remote DETACH=1 CMD="..."   # still cancelled if the client disconnects: for long jobs,
+#   deploy and submit instead (scripts/modal_app.py, docs/RUNLOG.md)
 
 MODEL ?= Qwen/Qwen3.5-2B-Base
 MANIFEST ?= figures/manifest.yaml

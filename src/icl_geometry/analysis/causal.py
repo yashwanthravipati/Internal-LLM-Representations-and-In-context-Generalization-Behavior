@@ -80,6 +80,97 @@ def recovery(acc_patched: float, acc_target: float, acc_source: float) -> float:
     return float((acc_patched - acc_target) / gap) if abs(gap) > 1e-9 else float("nan")
 
 
+def group_bootstrap(columns: dict[str, np.ndarray], groups: np.ndarray, stat,
+                    n_boot: int = 2000, seed: int = 0) -> np.ndarray:
+    """Bootstrap draws of `stat(means)`, resampling groups (query items) with all their rows.
+    `means` maps each column name to its mean over the resampled rows, so ratios of means
+    (recovery) and differences of paired means are resampled together."""
+    g = pd.Series(np.asarray(groups)).astype("category").cat.codes.to_numpy()
+    n = int(g.max()) + 1
+    counts = np.bincount(g, None, n)
+    sums = {k: np.bincount(g, np.asarray(v, dtype=float), n) for k, v in columns.items()}
+    rng = np.random.default_rng(seed)
+    out = np.empty(n_boot)
+    for b in range(n_boot):
+        w = np.bincount(rng.integers(0, n, n), minlength=n)
+        tot = max((w * counts).sum(), 1)
+        out[b] = stat({k: (w * s).sum() / tot for k, s in sums.items()})
+    return out
+
+
+def demo_contexts(prompts: pd.DataFrame) -> pd.Series:
+    """prompt_id -> the prompt's demo context: its text without the final (query) line. Exp 2
+    targets with the same demos share one, and the patching effect at the answer position
+    depends on those demos, so a bootstrap over contexts treats them as one cluster (D-030)."""
+    p = prompts.set_index("prompt_id")
+    return p.text.str.rsplit("\n", n=1).str[0]
+
+
+def recovery_ci(df: pd.DataFrame, n_boot: int = 2000, seed: int = 0,
+                group: str = "query_item") -> tuple[float, float]:
+    """95% CI of `recovery` over `group` (query items by default), from rows with correct,
+    baseline_correct and source_correct (as in patched.parquet). Draws where the source and
+    target accuracies tie are dropped."""
+    draws = recovery_draws(df, n_boot, seed, group)
+    draws = draws[np.isfinite(draws)]
+    return float(np.percentile(draws, 2.5)), float(np.percentile(draws, 97.5))
+
+
+def paired_change_ci(after: np.ndarray, before: np.ndarray, groups: np.ndarray,
+                     n_boot: int = 2000, seed: int = 0) -> tuple[float, float]:
+    """95% CI of mean(after - before) over query items (paired rows)."""
+    draws = group_bootstrap({"d": np.asarray(after, float) - np.asarray(before, float)},
+                            groups, lambda m: m["d"], n_boot, seed)
+    return float(np.percentile(draws, 2.5)), float(np.percentile(draws, 97.5))
+
+
+def bootstrap_p(draws: np.ndarray, null: float, greater: bool = True) -> float:
+    """One-sided bootstrap p of `estimate > null` (or `< null`): the share of draws on the
+    null side, (1 + #) / (1 + n) so it is never 0."""
+    d = np.asarray(draws, dtype=float)
+    d = d[np.isfinite(d)]
+    if not len(d):
+        return float("nan")
+    k = np.sum(d <= null) if greater else np.sum(d >= null)
+    return float((1 + k) / (1 + len(d)))
+
+
+def equivalence(draws: np.ndarray, margin: float) -> dict:
+    """Two one-sided bootstrap tests that the estimate lies inside (-margin, margin): p is the
+    larger of the two, so H0 (outside the margin) is rejected at 5% exactly when the 90%
+    bootstrap interval lies inside the margin (up to the +1 correction)."""
+    d = np.asarray(draws, dtype=float)
+    d = d[np.isfinite(d)]
+    if not len(d):  # undefined everywhere (e.g. recovery with tied accuracies): no test
+        return {"p": float("nan"), "ci90": [float("nan"), float("nan")]}
+    p = max(bootstrap_p(d, -margin, greater=True), bootstrap_p(d, margin, greater=False))
+    return {"p": p, "ci90": [float(np.percentile(d, 5)), float(np.percentile(d, 95))]}
+
+
+def recovery_draws(df: pd.DataFrame, n_boot: int = 2000, seed: int = 0,
+                   group: str = "query_item") -> np.ndarray:
+    """Bootstrap draws of recovery over `group` (rows as in patched.parquet). Draws where the
+    resampled source and target accuracies tie are NaN."""
+    return group_bootstrap(
+        {"p": df.correct, "t": df.baseline_correct, "s": df.source_correct},
+        df[group].to_numpy(), lambda m: recovery(m["p"], m["t"], m["s"]), n_boot, seed)
+
+
+def paired_contrast(a: pd.DataFrame, b: pd.DataFrame, n_boot: int = 2000,
+                    seed: int = 0, group: str = "query_item") -> tuple[float, np.ndarray, int]:
+    """(estimate, bootstrap draws, n) of mean accuracy under condition a minus under condition b
+    on the same targets (rows as in patched.parquet; resampling `group`, query items by
+    default)."""
+    a, b = a.set_index("target_id"), b.set_index("target_id")
+    common = a.index.intersection(b.index)
+    if not len(common):
+        raise ValueError("the two conditions share no targets")
+    a, b = a.loc[common], b.loc[common]
+    d = a.correct.to_numpy(float) - b.correct.to_numpy(float)
+    draws = group_bootstrap({"d": d}, a[group].to_numpy(), lambda m: m["d"], n_boot, seed)
+    return float(d.mean()), draws, len(common)
+
+
 def bootstrap_mean(values: np.ndarray, groups: np.ndarray, n_boot: int = 1000,
                    seed: int = 0) -> tuple[float, float]:
     """95% CI of the mean, resampling groups (query items) with all their rows."""

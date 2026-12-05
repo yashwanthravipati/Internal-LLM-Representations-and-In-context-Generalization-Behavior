@@ -1,0 +1,47 @@
+# D-030 (PROPOSED: awaiting the student's sign-off): a small pre-registered family that tests
+# the T-044 patching results on the test split. Every value here was chosen from the val
+# patching runs and their analysis, before any test patching run exists:
+#   val runs  results/20261130-0424_patching_qwen3.5-2b-base_exp1-order (1,000 targets)
+#             results/20261130-0424_patching_qwen3.5-2b-base_exp2 (720 targets)
+#   analysis  scripts/analyze_patching.py on them (exp1_states.csv, exp2 contrasts)
+# Equivalence margins follow P4's rule (D-023): a quarter of the matching val effect.
+#
+# At the freeze: set `frozen: true`, commit, and only then launch the two test runs (commands in
+# docs/RUNLOG.md, "Next compute batch"). scripts/run_patching_confirmatory.py reads this file
+# from the commit the test runs recorded and refuses runs that don't match it.
+frozen: false
+model: Qwen/Qwen3.5-2B-Base
+model_revision: b1485b2fa6dfa1287294f269f5fb618e03d52d7c   # as in both val runs
+alpha: 0.05
+min_boot: 2000                      # bootstrap draws (p resolution 0.0005)
+val_runs:
+  exp1: results/20261130-0424_patching_qwen3.5-2b-base_exp1-order
+  exp2: results/20261130-0424_patching_qwen3.5-2b-base_exp2
+
+exp1:                               # run_patching.py --design exp1-order
+  prompt_set: data/prompts/exp1_orderpairs_test.jsonl
+  prompt_set_hash: 7891bc37d817     # 3,840 prompts, 1,920 pairs; test items only
+  windows: "query_item:5-14"        # --exp1-windows (the D-021 query window)
+  bootstrap_unit: query_item        # each target has its own demos
+  C1:                               # answer position, one state
+    condition: decision state 17    # the largest val recovery before the near-output states
+    threshold: 0.5                  # H: recovery > 0.5 (val: 0.940 [0.874, 1.006])
+  C2:                               # query word, states 5-14 at once
+    condition: query_item window 5-14
+    margin: 0.23504                 # H: |recovery| < 0.25 x 0.940 (val, state 17)
+
+exp2:                               # run_patching.py --design exp2
+  prompt_set: data/prompts/exp2_fixedctx_test.jsonl
+  prompt_set_hash: 63235b590218     # 6,912 prompts, 1,088 incongruent targets; test items only
+  query_window: "5-14"              # D-021
+  decision_window: "15-19"          # D-021
+  bootstrap_unit: demo_context      # ~17 targets share each set of demos (64 contexts); the
+                                    # decision-patch effect depends on them (val C3 CI
+                                    # [-0.171, -0.068] vs [-0.151, -0.080] over query items)
+  C3:                               # answer position: the rule is applied there
+    a: decision <- other cue
+    b: decision <- shuffled         # H: accuracy(a) - accuracy(b) < 0 (val: -0.117 [-0.151, -0.080])
+  C4:                               # query word: the rule is not stored there
+    a: item <- other cue
+    b: item <- shuffled
+    margin: 0.02917                 # H: |accuracy(a) - accuracy(b)| < 0.25 x 0.117 (val C3)

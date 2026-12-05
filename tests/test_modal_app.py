@@ -55,3 +55,15 @@ def test_function_name():
         ma.function_name(cpu=True, large=True)
     with pytest.raises(SystemExit):  # --long is a CPU option
         ma.function_name(cpu=False, large=False, long=True)
+
+
+def test_deploy_and_submit_guards():
+    clean = {"ICL_GIT_COMMIT": "abc123", "ICL_GIT_DIRTY": "0"}
+    assert ma.deploy_problems(clean, False) == []
+    assert ma.deploy_problems({"ICL_GIT_COMMIT": "abc123", "ICL_GIT_DIRTY": "1"}, False)
+    assert ma.deploy_problems({"ICL_GIT_COMMIT": "", "ICL_GIT_DIRTY": ""}, False)
+    assert ma.deploy_problems({"ICL_GIT_COMMIT": "abc123", "ICL_GIT_DIRTY": "1"}, True) == []
+    assert ma.submit_problems(clean, clean, False) == []
+    assert ma.submit_problems(None, clean, False)
+    assert "redeploy" in ma.submit_problems(clean, {"ICL_GIT_COMMIT": "def456"}, False)[0]
+    assert ma.submit_problems(None, clean, True) == []

@@ -13,7 +13,9 @@ the two categories; Exp 2: the cued attribute's values and, separately, the uncu
 the same items' no-demo states likewise. Measures (analysis/incontext.py::two_class_geometry):
 leave-one-out nearest-centroid accuracy, Sorscher's normalized centroid distance and dimension,
 and the simulated capacity's critical dimension. Reported: in-context minus no-demo, averaged
-over contexts, with a 95% bootstrap over contexts; Exp 2 by condition (main vs random label),
+over contexts, with a 95% bootstrap over clusters of contexts that share their query items (Exp
+1: the category pair; Exp 2: the domain and cued attribute; 2026-12-02 review: contexts are not
+independent); Exp 2 by condition (main vs random label),
 so the mapping (main vs random label, our H2 contrast) and the examples themselves (context vs
 no demos, Kirsanov's contrast) are separated.
 
@@ -31,6 +33,7 @@ import pandas as pd
 from make_figures import context_geometry
 
 from icl_geometry import io
+from icl_geometry.analysis.causal import group_bootstrap
 from icl_geometry.analysis.incontext import two_class_geometry
 from icl_geometry.plotting import apply_style, depth, save
 
@@ -42,17 +45,19 @@ def load_run(path: str):
     cfg = io.RunConfig.from_yaml(src / "config.yaml")
     meta = json.loads((src / "metadata.json").read_text())
     prompts = pd.DataFrame(io.read_jsonl(io.REPO_ROOT / cfg.prompt_set))
-    acts, index = io.load_activations(io.REPO_ROOT / meta["activation_cache"], "query_item")
+    acts, index = io.load_activations(io.repo_path(meta["activation_cache"]), "query_item")
     rows = dict(zip(index.prompt_id, index.row, strict=True))
     return cfg, prompts.assign(row=prompts.prompt_id.map(rows)), acts
 
 
-def boot_mean(v: np.ndarray, n_boot: int, seed: int = 0) -> tuple[float, float]:
-    v = v[np.isfinite(v)]
-    if len(v) < 2:
+def boot_mean(v: np.ndarray, clusters: np.ndarray, n_boot: int,
+              seed: int = 0) -> tuple[float, float]:
+    """95% CI of the mean of v, resampling clusters (contexts sharing query items)."""
+    ok = np.isfinite(v)
+    v, clusters = v[ok], np.asarray(clusters)[ok]
+    if len(np.unique(clusters)) < 2:
         return float("nan"), float("nan")
-    rng = np.random.default_rng(seed)
-    means = [v[rng.integers(0, len(v), len(v))].mean() for _ in range(n_boot)]
+    means = group_bootstrap({"v": v}, clusters, lambda m: m["v"], n_boot, seed)
     return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
 
 
@@ -114,7 +119,10 @@ def main() -> None:
                     X_0 = np.asarray(nacts[nr.to_numpy().astype(int), s], dtype=np.float32)
                     a = two_class_geometry(X_in, y, args.capacity_draws, seed=cid)
                     b = two_class_geometry(X_0, y, args.capacity_draws, seed=cid)
-                    recs.append({"context": cid, "condition": g.condition.iloc[0],
+                    cluster = ("|".join(sorted(g.category_pair.iloc[0])) if exp == "exp1"
+                               else f"{g.domain.iloc[0]}|{g.cued_attr.iloc[0]}")
+                    recs.append({"context": cid, "cluster": cluster,
+                                 "condition": g.condition.iloc[0],
                                  "m": int(g.m.iloc[0]), "attribute": attr, "state": s,
                                  "depth": float(depth(s, n_states)), "n_items": len(g),
                                  **{f"{k}_context": a[k] for k in MEASURES},
@@ -127,11 +135,13 @@ def main() -> None:
         rows = []
         for (cond, attr, s), g in per.groupby(["condition", "attribute", "state"]):
             row = {"condition": cond, "attribute": attr, "state": s,
-                   "depth": float(g.depth.iloc[0]), "n_contexts": len(g)}
+                   "depth": float(g.depth.iloc[0]), "n_contexts": len(g),
+                   "n_clusters": int(g.cluster.nunique())}
             for k in MEASURES:
                 for kind in ("context", "nodemo", "diff"):
                     row[f"{k}_{kind}"] = float(np.nanmean(g[f"{k}_{kind}"]))
-                lo, hi = boot_mean(g[f"{k}_diff"].to_numpy(), args.n_boot)
+                lo, hi = boot_mean(g[f"{k}_diff"].to_numpy(), g.cluster.to_numpy(),
+                                   args.n_boot)
                 row[f"{k}_diff_ci_low"], row[f"{k}_diff_ci_high"] = lo, hi
             rows.append(row)
         prof = pd.DataFrame(rows)
@@ -149,7 +159,8 @@ def main() -> None:
                  "**EXPLORATORY (T-027).** Fixed-context run "
                  f"`{args.run}`, no-demo run `{args.nodemo}`; {summary['n_contexts']} contexts, "
                  f"median {summary['items_per_context']:.0f} query items each. diff = in "
-                 "context minus no demo; 95% CI from a bootstrap over contexts. n_star: "
+                 "context minus no demo; 95% CI from a bootstrap over clusters of contexts "
+                 "sharing query items (category pairs / domain x cue). n_star: "
                  "critical dimension of simulated capacity (lower = more separable).", "",
                  prof[cols].round(3).to_markdown(index=False), "",
                  "![geometry](context_geometry.png)", ""]

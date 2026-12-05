@@ -19,7 +19,8 @@ other-cue source, the source's own correct label is the target's incorrect one, 
 `source_accuracy` = how often the unpatched source gives the target's correct answer, and
 `recovery` = the share of the target-to-source difference in that accuracy the patch restores.
 * exp1-order: targets whose answer breaks an alternating label sequence get the decision or
-  query-item state from the same demos in a non-alternating order, one state at a time.
+  query-item state from the same demos in a non-alternating order, one state at a time, and
+  (with --exp1-windows) over a window of states at once.
   Reported per position and state: accuracy and the share of the target-to-source accuracy
   difference the patch restores.
 
@@ -54,6 +55,31 @@ def parse_window(spec: str) -> list[int]:
     return list(range(lo, hi + 1))
 
 
+FROZEN = "configs/patching_confirmatory.yaml"
+
+
+def require_frozen(design: str, phash: str) -> None:
+    """A full run on the test split is the D-030 test: refuse it unless the frozen file says
+    `frozen: true`, names this prompt set's hash for the design and the tree is clean and
+    committed (on Modal: the deployed image's state). Checked before the model is loaded, so a
+    premature launch costs nothing and does not look at the test split."""
+    import yaml
+
+    spec = yaml.safe_load((io.REPO_ROOT / FROZEN).read_text())
+    part = spec.get("exp1" if design == "exp1-order" else "exp2", {})
+    problems = []
+    if not spec.get("frozen"):
+        problems.append(f"{FROZEN} is not frozen")
+    if part.get("prompt_set_hash") != phash:
+        problems.append(f"prompt set hash {phash}, frozen {part.get('prompt_set_hash')}")
+    git = io.git_state()
+    if git["dirty"] is not False or not git["commit"]:
+        problems.append(f"the tree is not clean and committed ({git})")
+    if problems:
+        raise SystemExit("refusing a full test-split patching run (D-030): " + "; ".join(problems)
+                         + ". Use --limit for a smoke test.")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--design", required=True, choices=["exp2", "exp1-order"])
@@ -62,12 +88,20 @@ def main() -> None:
     ap.add_argument("--query-window", default="5-14", help="exp2, D-021")
     ap.add_argument("--decision-window", default="15-19", help="exp2, D-021")
     ap.add_argument("--state-step", type=int, default=1, help="exp1-order sweep")
+    ap.add_argument("--exp1-windows", default=None,
+                    help="exp1-order: extra conditions patching a window of states at once, "
+                         "e.g. 'query_item:5-14,decision:15-19' (D-030, proposed)")
     ap.add_argument("--limit", type=int, default=None, help="random subset of targets")
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--n-boot", type=int, default=1000)
     args = ap.parse_args()
 
-    prompts = pd.DataFrame(io.read_jsonl(io.REPO_ROOT / args.prompt_set))
+    records = io.read_jsonl(io.REPO_ROOT / args.prompt_set)
+    prompts = pd.DataFrame(records)
+    phash = io.prompt_set_hash(records)
+    splits = sorted(set(prompts.split))
+    if splits == ["test"] and args.limit is None:
+        require_frozen(args.design, phash)
     pairs = exp2_pairs(prompts) if args.design == "exp2" else exp1_order_pairs(prompts)
     if args.limit:
         keep = pd.Series(pairs.target_id.unique()).sample(
@@ -76,7 +110,9 @@ def main() -> None:
     byid = prompts.set_index("prompt_id")
 
     cfg = io.RunConfig(exp="patching", model=args.model, prompt_set=args.prompt_set,
-                       desc=args.design, extra=vars(args) | {"n_pairs": len(pairs)})
+                       desc=args.design, extra=vars(args) | {
+                           "n_pairs": len(pairs),
+                           "prompt_set_hash": phash, "splits": splits})
     with io.Run(cfg) as run:
         lm = load_model(args.model)
         L = lm.n_layers
@@ -122,6 +158,11 @@ def main() -> None:
             sweep = list(range(1, L + 1, args.state_step))
             conditions = [(f"{pos} state {s}", pos, "other_order", [s])
                           for pos in ("decision", "query_item") for s in sweep]
+            for spec in filter(None, (args.exp1_windows or "").split(",")):
+                pos, win = spec.split(":")
+                if pos not in ("decision", "query_item"):
+                    raise SystemExit(f"unknown position {pos!r} in --exp1-windows")
+                conditions.append((f"{pos} window {win}", pos, "other_order", parse_window(win)))
         rows = []
         for name, pos, src, states in conditions:
             sub = pairs[pairs.source == src]

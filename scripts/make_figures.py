@@ -25,6 +25,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yaml
+from matplotlib.ticker import MaxNLocator
 
 from icl_geometry import io
 from icl_geometry.plotting import (
@@ -173,8 +174,11 @@ def exp1_prompt_level(runs):
         for col, label, color in series:
             ax.plot(depth(prof.layer, n), prof[f"rho_within_{kind}_{col}"], color=color,
                     label=label)
+        # the within-m null shuffles prompts and ignores that they share categories, so it
+        # is too low (2026-12-02 review); the within-task null holds the task fixed
         ax.axhline(summ[f"null_95pct_within_{kind}"], color=INK_MUTED, lw=1, ls=":",
-                   label="Permutation null 95%")
+                   label="Prompt-shuffle null 95% (too low: shared categories)" if kind == "m"
+                   else "Within-task permutation null 95%")
         ax.axhline(0, color=INK_MUTED, lw=0.6)
         ax.axvline(depth(summ["selected_layer"], n), color=INK_MUTED, lw=1)
         ax.set(xlabel="Normalized depth (0 = embeddings)", title=title)
@@ -241,6 +245,25 @@ def exp1_incontext(runs):
     run = runs["incontext"]
     prof = pd.read_csv(run / "layer_profile.csv")
     summ = json.loads((run / "summary.json").read_text())
+    if len(prof) == 1:  # the state was fixed on val: one point per series, so bars
+        r = prof.iloc[0]
+        fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.3))
+        ls = summ["learners"]
+        axes[0].bar(range(len(ls)), [r[f"rho_within_m_{c}"] for c in ls],
+                    color=SERIES[:len(ls)])
+        axes[0].set_xticks(range(len(ls)), ls, fontsize=7)
+        axes[0].axhline(0, color=INK_MUTED, lw=0.6)
+        axes[0].set(ylabel="Spearman ρ within m",
+                    title=f"In-context learners vs the LLM margin (state {int(r.state)})")
+        vals = [("m + label only", summ["r2_base"], INK_MUTED),
+                ("order alone", summ["r2_order"], ROLE_COLORS["llm"]),
+                ("in-context\nmargins alone", r.r2_geometry, ROLE_COLORS["prototype"]),
+                ("order + in-context\nmargins", r.r2_order_geometry, ROLE_COLORS["prototype"])]
+        axes[1].bar(range(len(vals)), [v[1] for v in vals], color=[v[2] for v in vals])
+        axes[1].set_xticks(range(len(vals)), [v[0] for v in vals], fontsize=7)
+        axes[1].set(ylabel="Out-of-fold R²", title="Predicting the LLM margin")
+        fig.tight_layout()
+        return fig
     fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.3))
     for color, c in zip(SERIES, summ["learners"], strict=False):
         axes[0].plot(prof.depth, prof[f"rho_within_m_{c}"], color=color, label=c)
@@ -269,15 +292,24 @@ def readout_alignment(runs):
     strata = [s for s in dict.fromkeys(prof.stratum) if s != "all"]
     fig, axes = plt.subplots(1, len(positions), figsize=(4.6 * len(positions), 3.3),
                              sharey=True, squeeze=False)
+    fixed_state = prof.groupby("position").state.nunique().max() == 1
     for ax, pos in zip(axes[0], positions, strict=True):
         p = prof[prof.position == pos]
-        for color, s in zip(SERIES, strata, strict=False):
-            g = p[p.stratum == s]
-            ax.plot(g.depth, g.decoder_accuracy, color=color, label=s)
-            ax.axhline(g.llm_accuracy.iloc[0], color=color, ls="--", lw=0.9)
+        if fixed_state:  # one state per position (fixed from val): bars per stratum
+            g = p[p.stratum.isin(strata)].set_index("stratum").loc[strata]
+            x = np.arange(len(g))
+            ax.bar(x - 0.18, g.decoder_accuracy, 0.36, color=SERIES[4], label="decoder")
+            ax.bar(x + 0.18, g.llm_accuracy, 0.36, color=ROLE_COLORS["llm"], label="LLM")
+            ax.set_xticks(x, [s.replace(" ", "\n", 1) for s in strata], fontsize=7)
+            ax.set(title=f"{pos} (state {int(p.state.iloc[0])})", ylim=(0, 1.02))
+        else:
+            for color, s in zip(SERIES, strata, strict=False):
+                g = p[p.stratum == s]
+                ax.plot(g.depth, g.decoder_accuracy, color=color, label=s)
+                ax.axhline(g.llm_accuracy.iloc[0], color=color, ls="--", lw=0.9)
+            ax.set(xlabel="Normalized depth (0 = embeddings)", title=f"{pos}", ylim=(0, 1.02))
         ax.axhline(0.5, color=INK_MUTED, lw=0.6)
-        ax.set(xlabel="Normalized depth (0 = embeddings)", title=f"{pos}", ylim=(0, 1.02))
-    axes[0][0].set_ylabel("Decoder accuracy (dashed: LLM)")
+    axes[0][0].set_ylabel("Accuracy" if fixed_state else "Decoder accuracy (dashed: LLM)")
     axes[0][-1].legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.01, 1))
     fig.tight_layout()
     return fig
@@ -326,7 +358,8 @@ def exp1_label_readout(runs):
         ax.axhline(0, color=INK_MUTED, lw=0.6)
         ax.set(xlabel="Normalized depth (0 = embeddings)", title=f"m = {m} ({summ['lens']})")
     axes[0][0].set_ylabel("Lens logit: correct − incorrect")
-    axes[0][-1].legend(fontsize=7, title="answer vs demo pattern", title_fontsize=7)
+    most = max(axes[0], key=lambda a: len(a.get_lines()))
+    most.legend(fontsize=7, title="answer vs demo pattern", title_fontsize=7)
     fig.tight_layout()
     return fig
 
@@ -376,6 +409,9 @@ def exp1_lens_geometry(runs):
                 ax.plot(g.layer, g[col], color=main[rep], marker="o", ms=3, label=rep)
             elif rep.startswith("pca"):
                 ax.plot(g.layer, g[col], color=INK_MUTED, ls="--", lw=1, label=rep)
+            elif rep == "jspace_random_0":  # the sparsity-matched control (one shown)
+                ax.plot(g.layer, g[col], color=ROLE_COLORS["jspace"], ls=":", lw=1.2,
+                        label="jspace, random atoms")
             else:
                 ax.plot(g.layer, g[col], color=GRID, lw=1)
         ax.set(xlabel="Lens layer", title=title)
@@ -411,6 +447,8 @@ def patching(runs):
     else:
         fig, ax = plt.subplots(figsize=(6.2, 3.3))
         n = meta["n_layers"] + 1
+        lo_hi = summ.states.astype(str).str.split("-")
+        summ = summ[lo_hi.str[0] == lo_hi.str[-1]]  # one state at a time (not --exp1-windows)
         for pos, color in (("decision", ROLE_COLORS["llm"]), ("query_item", SERIES[2])):
             g = summ[summ.position == pos].sort_values("state")
             if len(g):
@@ -424,6 +462,361 @@ def patching(runs):
         ax.set(ylim=(0, 1), xlabel="Patched state (normalized depth)", ylabel="Accuracy",
                title="Exp 1: where does the demo order take over?")
         ax.legend(fontsize=7)
+    fig.tight_layout()
+    return fig
+
+
+def patching_summary(runs):
+    """T-044 analysis (scripts/analyze_patching.py): Exp 1 recovery by patched state, with the
+    near-output states shaded; Exp 2 accuracy change and follows-source shift per condition."""
+    run = runs["patchanalysis"]
+    st = pd.read_csv(run / "exp1_states.csv")
+    cond = pd.read_csv(run / "exp2_conditions.csv")
+    summ = json.loads((run / "summary.json").read_text())
+    n = summ["n_layers"] + 1
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.4), gridspec_kw={"width_ratios": [1.3, 1]})
+    ax = axes[0]
+    for pos, color, label in (("decision", ROLE_COLORS["llm"], "answer position"),
+                              ("query_item", SERIES[2], "query word")):
+        g = st[st.position == pos].sort_values("state")
+        x = depth(g.state, n)
+        ax.plot(x, g.recovery, color=color, marker="o", ms=3, label=label)
+        ax.fill_between(x, g.recovery_ci_low, g.recovery_ci_high, color=color, alpha=0.15,
+                        lw=0)
+    late = summ["exp1"]["late_from"]
+    ax.axvspan(depth(late - 0.5, n), 100, color=GRID, alpha=0.6, lw=0,
+               label="near the output")
+    ax.axhline(0, color=INK_MUTED, lw=0.6)
+    ax.set(ylim=(-0.2, 1.1), xlabel="Patched state (normalized depth)",
+           ylabel="Share of the accuracy gap restored",
+           title="Exp 1: patching in a non-alternating order")
+    ax.legend(fontsize=7, loc="upper left")
+    ax = axes[1]
+    x = np.arange(len(cond))
+    for off, col, color, label in ((-0.18, "change", ROLE_COLORS["llm"], "accuracy change"),
+                                   (0.18, "follows_shift", ROLE_COLORS["uncued"],
+                                    "follows the source (vs unpatched)")):
+        ax.bar(x + off, cond[col], 0.36, color=color, label=label)
+        ax.errorbar(x + off, cond[col], yerr=[cond[col] - cond[f"{col}_ci_low"],
+                                              cond[f"{col}_ci_high"] - cond[col]],
+                    fmt="none", color=INK_MUTED, lw=1)
+    ax.axhline(0, color=INK_MUTED, lw=0.6)
+    ax.set_xticks(x, [c.replace(" <- ", "\n← ") for c in cond.condition], fontsize=7)
+    ax.set(ylabel="Change from unpatched", title="Exp 2: patching from another prompt")
+    ax.legend(fontsize=7)
+    fig.tight_layout()
+    return fig
+
+
+def exp1_gap(runs):
+    """Exploratory gap split (scripts/run_exp1_gap.py): error of the LLM, the prototype learner
+    on the prompt's own demos, the theory and a linear decoder of the LLM's own answer-position
+    state, per m and pattern answer; the theory gap's share is printed over each LLM bar."""
+    run = runs["gap"]
+    g = pd.read_csv(run / "gap.csv")
+    gs = json.loads((run / "summary.json").read_text()) if (run / "summary.json").exists() else {}
+    tl, pl = gs.get("theory_layer"), gs.get("prototype_layer")
+    ms = sorted(g.m.unique())
+    cells = [(m, pa) for m in ms for pa in ("continues", "breaks", "none")
+             if ((g.m == m) & (g.pattern_answer == pa)).any()]
+    if all(((g.m == m) & (g.pattern_answer != "all")).sum() <= 1 for m in ms[1:]):
+        cells = [(m, pa) for m, pa in cells if m == ms[0]] + [(m, "all") for m in ms[1:]]
+    series = [("llm_error", ROLE_COLORS["llm"], "LLM"),
+              ("prototype_error", ROLE_COLORS["prototype"],
+               "Prototype learner (own demos" + (f", state {pl})" if pl is not None else ")")),
+              ("theory_error", ROLE_COLORS["theory"],
+               "Theory (Eq. 1" + (f", state {tl})" if tl is not None else ")")),
+              ("decoder_error_decision", SERIES[4], "Linear decoder of the LLM's state")]
+    series = [s for s in series if s[0] in g]
+    fig, ax = plt.subplots(figsize=(7.2, 3.4))
+    w = 0.8 / len(series)
+    for k, (col, color, label) in enumerate(series):
+        xs, ys = [], []
+        for x, (m, pa) in enumerate(cells):
+            r = g[(g.m == m) & (g.pattern_answer == pa)].iloc[0]
+            xs.append(x + (k - (len(series) - 1) / 2) * w)
+            ys.append(r[col])
+            if col == "llm_error":
+                ax.errorbar(xs[-1], r[col], yerr=[[r[col] - r.llm_error_ci_low],
+                                                  [r.llm_error_ci_high - r[col]]],
+                            color=INK_MUTED, lw=1)
+                if pa != "all" and "share_of_gap" in r and np.isfinite(r.share_of_gap):
+                    ax.text(xs[-1], r[col] + 0.04, f"{100 * r.share_of_gap:.0f}%", ha="center",
+                            fontsize=7, color=INK_MUTED)
+        ax.bar(xs, ys, w, color=color, label=label)
+    names = {"continues": "answer continues\nthe label pattern",
+             "breaks": "answer breaks\nthe label pattern", "none": "no simple\npattern",
+             "all": "all prompts"}
+    ax.set_xticks(range(len(cells)), [f"m = {m}\n{names[pa]}" for m, pa in cells], fontsize=7)
+    ax.set(ylim=(0, 1), ylabel="Error rate",
+           title="Where the gap between the model and the theory comes from")
+    ax.text(0.01, 0.97, "% over a bar: share of that m's theory gap", transform=ax.transAxes,
+            fontsize=7, color=INK_MUTED, va="top")
+    ax.legend(fontsize=7, loc="upper right")
+    fig.tight_layout()
+    return fig
+
+
+def exp1_layer_story(runs):
+    """Three views of the answer position at m = 2, by depth: (a) a linear decoder of the correct
+    label on the LLM's state (readout_alignment run), against the LLM's own accuracy (dashed);
+    (b) how often the lens puts the correct label ahead (label-readout run); (c) how much of the
+    accuracy gap patching in a non-alternating order restores (patching analysis). Each panel
+    names its split, since the runs come from different splits."""
+    align = pd.read_csv(runs["align"] / "profile.csv")
+    labels = pd.read_csv(runs["labels"] / "profile.csv")
+    lsum = json.loads((runs["labels"] / "summary.json").read_text())
+    st = pd.read_csv(runs["patchanalysis"] / "exp1_states.csv")
+    psum = json.loads((runs["patchanalysis"] / "summary.json").read_text())
+
+    def split_of(run):
+        try:
+            return "+".join(sorted(io.run_splits(run))) or "?"
+        except (OSError, KeyError, ValueError):
+            return "split unknown"
+
+    n = psum["n_layers"] + 1
+    colors = {"continues": ROLE_COLORS["congruent"], "breaks": ROLE_COLORS["incongruent"],
+              "none": ROLE_COLORS["llm"]}
+    names = {"continues": "answer continues the pattern", "breaks": "answer breaks it",
+             "none": "no simple pattern"}
+    fig, axes = plt.subplots(1, 3, figsize=(12, 3.4), sharex=True)
+    ax = axes[0]
+    dec = align[align.position == "decision"]
+    for pa, color in colors.items():
+        g = dec[dec.stratum == f"m=2 {pa}"].sort_values("state")
+        if len(g):
+            ax.plot(depth(g.state, n), g.decoder_accuracy, color=color, label=names[pa])
+            ax.axhline(g.llm_accuracy.iloc[0], color=color, ls="--", lw=0.9)
+    ax.set(ylim=(0, 1.02), ylabel="Accuracy (dashed: the LLM itself)",
+           title=f"Decoder of the answer state ({split_of(runs['align'])})")
+    ax.legend(fontsize=7, loc="lower right")
+    ax = axes[1]
+    for pa, color in colors.items():
+        g = labels[(labels.m == 2) & (labels.pattern_answer == pa)].sort_values("state")
+        if len(g):
+            ax.plot(depth(g.state, n), g.correct_leads, color=color, label=names[pa])
+    ax.axhline(0.5, color=INK_MUTED, lw=0.6)
+    ax.set(ylim=(0, 1.02), ylabel="Share with the correct label ahead",
+           title=f"{lsum.get('lens', 'Lens')}: label it is poised to say "
+                 f"({split_of(runs['labels'])})")
+    ax = axes[2]
+    g = st[st.position == "decision"].sort_values("state")
+    ax.plot(depth(g.state, n), g.recovery, color=ROLE_COLORS["llm"], marker="o", ms=3)
+    ax.fill_between(depth(g.state, n), g.recovery_ci_low, g.recovery_ci_high,
+                    color=ROLE_COLORS["llm"], alpha=0.15, lw=0)
+    late = psum["exp1"]["late_from"]
+    ax.axvspan(depth(late - 0.5, n), 100, color=GRID, alpha=0.6, lw=0)
+    ax.axhline(0, color=INK_MUTED, lw=0.6)
+    ax.set(ylim=(-0.1, 1.1), ylabel="Share of the accuracy gap restored",
+           title=f"Patching the answer state ({'+'.join(psum['splits'])})")
+    for a in axes:
+        a.set_xlabel("Normalized depth (0 = embeddings)")
+    fig.tight_layout()
+    return fig
+
+
+def confirmatory_summary(runs):
+    """The six pre-registered tests (D-023): estimate and CI per test against its null value
+    (P4: the equivalence margin, 90% CI), with the Holm-corrected p."""
+    fam = pd.read_csv(runs["confirmatory"] / "family.csv")
+    summ = json.loads((runs["confirmatory"] / "summary.json").read_text())
+    delta = float(summ.get("frozen", {}).get("h2", {}).get("delta") or np.nan)
+    short = {"P1": "Theory error vs LLM error\n(Spearman ρ within m)",
+             "P2": "Order effect at m = 2\n(accuracy, continues − breaks)",
+             "P3": "Answer position: cued − uncued\n(ΔSNR vs shuffled labels)",
+             "P4": "Query item: cued ΔSNR\n(equivalence margin ±δ)",
+             "P5": "Shift score predicts correctness\n(AUROC gain)",
+             "P6": "Theory + order vs order alone\n(log-likelihood, nats/prompt)"}
+    fig, axes = plt.subplots(2, 3, figsize=(10.5, 4.4))
+    for ax, (_, r) in zip(axes.flat, fam.iterrows(), strict=False):
+        color = ROLE_COLORS["llm"] if r.reject_h0 else INK_MUTED
+        ax.errorbar([r.estimate], [0], xerr=[[r.estimate - r.ci_low], [r.ci_high - r.estimate]],
+                    fmt="o", color=color, ms=7, capsize=0, elinewidth=2)
+        ax.axvline(0, color=INK_MUTED, lw=0.8)
+        margin = delta if r.test == "P4" and np.isfinite(delta) else 0.0
+        for sign in ((-1, 1) if margin else ()):
+            ax.axvline(sign * margin, color=ROLE_COLORS["theory"], lw=1, ls="--")
+        lo, hi = min(r.ci_low, 0, -margin), max(r.ci_high, 0, margin)
+        pad = 0.15 * (hi - lo or 1)
+        ax.set(xlim=(lo - pad, hi + pad), yticks=[], ylim=(-1, 1))
+        ax.xaxis.set_major_locator(MaxNLocator(nbins=4))
+        ax.set_title(f"{r.test}: {short.get(r.test, r.test)}", fontsize=8, loc="left")
+        verdict = "confirmed" if r.reject_h0 else "not confirmed"
+        ax.text(0.98, 0.08, f"Holm p = {r.p_holm:.2g} · {verdict}\n{int(100 * r.ci_level)}% CI",
+                transform=ax.transAxes, ha="right", va="bottom", fontsize=7, color=INK_MUTED)
+        ax.grid(axis="y", visible=False)
+    fig.suptitle("Confirmatory tests on the held-out test split (Holm–Bonferroni, α = 0.05)",
+                 fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
+def exp1_prompt_predictor(runs):
+    """Prompt-level predictor (scripts/run_exp1_prompt_predictor.py): test log-likelihood of each
+    model relative to order alone, and observed vs predicted error by m and pattern answer."""
+    run = runs["promptpred"]
+    sc = pd.read_csv(run / "test_scores.csv")
+    cal = pd.read_csv(run / "calibration.csv")
+    base = sc.set_index("model").loglik["order"]
+    # models with the order terms, against order alone (with its m intercept); the P6 reference
+    # row has no m term, so "minus order alone" would misstate it: it stays in the table only
+    sc = sc[sc.model.str.contains("order") & (sc.model != "order")
+            & ~sc.model.str.startswith("P6")].assign(gain=lambda d: d.loglik - base)
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.4), gridspec_kw={"width_ratios": [1, 1.2]})
+    ax = axes[0]
+    ax.barh(range(len(sc)), sc.gain, color=[ROLE_COLORS["theory"] if m == "theory + order"
+                                            else ROLE_COLORS["llm"] if "prior" in m
+                                            else ROLE_COLORS["prototype"] for m in sc.model])
+    ax.set_yticks(range(len(sc)), sc.model, fontsize=7)
+    ax.axvline(0, color=INK_MUTED, lw=0.8)
+    ax.set(xlabel="Log-likelihood per prompt minus order (+ m) alone (nats)",
+           title="Predicting the LLM's answers (test)")
+    ax = axes[1]
+    cells = cal[["m", "pattern_answer"]].astype(str).agg(" ".join, axis=1).tolist()
+    x = np.arange(len(cal))
+    ax.plot(x, cal.observed_error, "o", color=INK_MUTED, ms=9, label="observed")
+    shown = [c for c in cal.columns if c.startswith("predicted_error_")
+             and c.removeprefix("predicted_error_") in ("theory", "order", "theory + order")]
+    shown += [c for c in cal.columns if c.startswith("predicted_error_")
+              and c.endswith(" + order") and "theory" not in c and "prior" not in c][:1]
+    shown += [c for c in cal.columns if c.startswith("predicted_error_")
+              and c.endswith(" + prior + order") and "theory" not in c][:1]
+    palette = {"theory": SERIES[4], "order": INK_MUTED,
+               "theory + order": ROLE_COLORS["theory"]}  # as in the left panel
+    for c in shown:
+        name = c.removeprefix("predicted_error_")
+        ax.plot(x, cal[c], "_", color=palette.get(name, ROLE_COLORS["llm"] if "prior" in name
+                                                  else ROLE_COLORS["prototype"]), ms=16,
+                mew=2.5, label=name)
+    ax.set_xticks(x, [c.replace(" ", "\n", 1) for c in cells], fontsize=7)
+    ax.set(ylim=(0, 1), ylabel="Error rate", title="Observed vs predicted error (test)")
+    ax.legend(fontsize=7, loc="upper right")
+    fig.tight_layout()
+    return fig
+
+
+def steering(runs):
+    """D-031 (scripts/run_steering.py): (a) val, the order effect after ablating the order
+    direction vs variance-matched random directions, by state; (b) test, accuracy by pattern
+    answer per condition; (c) test, the ablation minus the matched controls, 95% CIs."""
+    sel = pd.read_csv(runs["select"] / "selection.csv")
+    ssum = json.loads((runs["select"] / "summary.json").read_text())
+    cond = pd.read_csv(runs["test"] / "conditions.csv")
+    beyond = pd.read_csv(runs["test"] / "beyond_matched.csv")
+    fig, axes = plt.subplots(1, 3, figsize=(12, 3.5), gridspec_kw={"width_ratios": [1, 1.1, 1]})
+
+    ax = axes[0]
+    ax.plot(sel.state, sel.order_effect, "o-", color=ROLE_COLORS["llm"],
+            label="order direction removed")
+    ax.plot(sel.state, sel.order_effect_matched, "s--", color=INK_MUTED,
+            label="matched random removed")
+    ax.axhline(ssum["unablated_order_effect"], color=ROLE_COLORS["theory"], lw=1, ls=":",
+               label="unablated")
+    ax.axvline(ssum["selected_state"], color=GRID, lw=6, zorder=0)
+    ax.axhline(0, color=INK_MUTED, lw=0.6)
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.set(xlabel="Residual state", ylabel="Order effect (continues − breaks)",
+           title=f"Choosing the state (val): {ssum['selected_state']}")
+    ax.legend(fontsize=7, loc="best")
+
+    ax = axes[1]
+    groups = {"unablated": cond[cond.condition == "unablated"],
+              "order direction removed": cond[cond.condition == "ablated"],
+              "matched random*": cond[cond.condition.str.startswith("matched")],
+              "isotropic random*": cond[cond.condition.str.startswith("random")],
+              "correct-label direction removed*": cond[cond.condition == "category"]}
+    colors = dict(zip(groups, [ROLE_COLORS["theory"], ROLE_COLORS["llm"], INK_MUTED, GRID,
+                               ROLE_COLORS["prototype"]], strict=True))
+    groups = {k: v for k, v in groups.items() if len(v)}
+    pas = ["continues", "breaks", "none"]
+    w = 0.8 / len(groups)
+    for i, (name, g) in enumerate(groups.items()):
+        vals = [g[f"accuracy_{pa}"].mean() if f"accuracy_{pa}" in g else np.nan for pa in pas]
+        ax.bar(np.arange(len(pas)) + (i - (len(groups) - 1) / 2) * w, vals, w,
+               color=colors[name], label=name)
+    ax.axhline(0.5, color=INK_MUTED, lw=0.6, ls=":")
+    ax.set_xticks(range(len(pas)), [f"answer {p}\nthe pattern" if p != "none" else
+                                    "no simple\npattern" for p in pas], fontsize=8)
+    n_sub = int(cond[cond.condition.str.startswith("matched")].n.max()) \
+        if cond.condition.str.startswith("matched").any() else 0
+    ax.set(ylim=(0, 1), ylabel="Accuracy (m = 2)", title="Accuracy by pattern answer (test)")
+    ax.set_xlabel(f"* on a {n_sub:,}-prompt subset of the same prompts", fontsize=7,
+                  color=INK_MUTED)
+    ax.legend(fontsize=6, loc="upper right")
+
+    ax = axes[2]
+    names = {"order_effect": "Order effect", "accuracy_breaks": "Accuracy, breaks",
+             "accuracy_continues": "Accuracy, continues",
+             "accuracy_none": "Accuracy, no pattern", "accuracy": "Accuracy, all"}
+    b = beyond.iloc[::-1].reset_index(drop=True)
+    for i, r in b.iterrows():
+        color = INK_MUTED if r.ci_low <= 0 <= r.ci_high else ROLE_COLORS["llm"]
+        ax.errorbar([r.ablated_minus_matched], [i],
+                    xerr=[[r.ablated_minus_matched - r.ci_low], [r.ci_high -
+                                                                  r.ablated_minus_matched]],
+                    fmt="o", color=color, ms=6, capsize=0, elinewidth=1.5)
+    ax.axvline(0, color=INK_MUTED, lw=0.8)
+    ax.set_yticks(range(len(b)), [names.get(m, m) for m in b.metric], fontsize=8)
+    ax.set(xlabel="Order direction minus matched random", title="Beyond the control (test)")
+    ax.grid(axis="y", visible=False)
+    link = runs["test"] / "theory_link.csv"
+    if link.exists():
+        ax.set_ylim(-1.4, len(b) - 0.5)  # room for the note below the points
+        t = pd.read_csv(link).set_index("condition")
+        if {"unablated", "ablated"} <= set(t.index):
+            ax.text(0.02, 0.02, "Gap to Eq. 1 error (m = 2):\n"
+                    f"unablated {t.gap['unablated']:+.3f}, removed {t.gap['ablated']:+.3f}",
+                    transform=ax.transAxes, fontsize=7, color=INK_MUTED, va="bottom")
+    fig.tight_layout()
+    return fig
+
+
+def readout_bottleneck(runs):
+    """D-035: where the answer is lost, on m = 2 prompts with no simple label pattern (and, in
+    a second row, on prompts whose answer breaks the pattern). Per model: a linear decoder of
+    the LLM's own states by depth (val profile; test points at the states fixed on val), against
+    the theory and the prototype learner on the prompt's own demos (test gap run) and what the
+    LLM answers (test). Keys: align (val readout-alignment run), align_test (test run), gap
+    (test gap run); a second model with the same keys suffixed `_b`."""
+    models = [""] + (["_b"] if "align_b" in runs else [])
+    strata = [("m=2 none", "none", "no simple pattern"),
+              ("m=2 breaks", "breaks", "answer breaks the pattern")]
+    fig, axes = plt.subplots(len(strata), len(models), figsize=(5.2 * len(models), 6.4),
+                             sharey=True, squeeze=False)
+    for j, sfx in enumerate(models):
+        val = pd.read_csv(runs[f"align{sfx}"] / "profile.csv")
+        test = pd.read_csv(runs[f"align_test{sfx}"] / "profile.csv")
+        gap = (pd.read_csv(runs[f"gap{sfx}"] / "gap.csv") if f"gap{sfx}" in runs else None)
+        name = _model(runs[f"align{sfx}"]).split("/")[-1]
+        n = _n_states(runs[f"align{sfx}"])
+        for i, (stratum, pa, label) in enumerate(strata):
+            ax = axes[i][j]
+            for pos, color in (("query_item", SERIES[3]), ("decision", SERIES[4])):
+                g = val[(val.position == pos) & (val.stratum == stratum)].sort_values("state")
+                ax.plot(depth(g.state, n), g.decoder_accuracy, color=color, lw=1.5,
+                        label=f"decoder, {pos.replace('_', ' ')} (val)")
+                t = test[(test.position == pos) & (test.stratum == stratum)]
+                ax.plot(depth(t.state, n), t.decoder_accuracy, "o", color=color, ms=6,
+                        label=f"decoder, {pos.replace('_', ' ')} (test)")
+            t = test[test.stratum == stratum]
+            if len(t):
+                ax.axhline(t.llm_accuracy.iloc[0], color=ROLE_COLORS["llm"], lw=2,
+                           label="LLM's answers (test)")
+            if gap is not None:
+                r = gap[(gap.m == 2) & (gap.pattern_answer == pa)]
+                if len(r):
+                    ax.axhline(1 - r.theory_error.iloc[0], color=ROLE_COLORS["theory"], ls="--",
+                               lw=1.2, label="theory, Eq. 1 (test)")
+                    ax.axhline(1 - r.prototype_error.iloc[0], color=ROLE_COLORS["prototype"],
+                               ls=":", lw=1.5, label="prototype learner, own demos (test)")
+            ax.axhline(0.5, color=INK_MUTED, lw=0.6, ls=":")
+            ax.set(ylim=(0.2, 1.02), title=f"{name}: m = 2, {label}")
+            if i == len(strata) - 1:
+                ax.set_xlabel("Normalized depth (0 = embeddings)")
+            if j == 0:
+                ax.set_ylabel("Accuracy")
+    axes[0][-1].legend(fontsize=6, loc="lower right")
     fig.tight_layout()
     return fig
 
@@ -700,7 +1093,10 @@ def h5_auroc(runs):
 FIGURES = {f.__name__: f for f in (
     exp1_rho_by_layer, exp1_scatter, exp1_learning_curves, exp1_prompt_level, exp1_order,
     exp1_incontext, readout_alignment, context_geometry, exp1_label_readout,
-    exp1_sequence_theory, exp1_lens_geometry, patching, exp1_human_geometry, exp1_logit,
+    exp1_sequence_theory, exp1_lens_geometry, patching, patching_summary, exp1_gap,
+    exp1_layer_story, confirmatory_summary, exp1_prompt_predictor, steering,
+    readout_bottleneck, exp1_human_geometry,
+    exp1_logit,
     theory_vs_prototype_synthetic,
     theory_vs_prototype_neutral, h2_profile, h2_by_cue, h3_auroc, h4_readout, h5_auroc)}
 

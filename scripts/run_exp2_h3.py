@@ -113,7 +113,11 @@ def main() -> None:
                         neutral_matrix(both, neutral, row_of, n_states - 1))
         xq, xd = acts_q[:, layer].astype(np.float64), acts_d[:, n_states - 1].astype(np.float64)
         both["shift_score"] = feat(lambda fm: shift_feature_from(both, xq, nm, fm))
-        both["circular_decision_proj"] = feat(lambda fm: shift_feature_from(both, xd, nml, fm))
+        # the circular reference reads the output-encoding state on the *label* axis: within a
+        # label set and label map each cued value has one label (2026-12-02 review: fit across
+        # them, the label signal cancelled and the reference sat at chance by construction)
+        both["circular_decision_proj"] = feat(lambda fm: shift_feature_from(
+            both, xd, nml, fm, by=("domain", "cued_attr", "label_set", "label_map")))
         both["label_bias"] = both.get("cf_margin", 0.0)
         both["m_f"] = both.m.astype(float)
         both["neutral_proj"] = feat(lambda fm: neutral_feature_from(both, nm, fm))

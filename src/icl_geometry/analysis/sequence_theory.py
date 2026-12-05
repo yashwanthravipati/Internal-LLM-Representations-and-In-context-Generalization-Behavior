@@ -77,6 +77,38 @@ def design_matrix(df: pd.DataFrame, model: str, labels: list[str]) -> tuple[np.n
     return X, offset, names
 
 
+def design_columns(df: pd.DataFrame, labels: list[str], snr: bool = False, order: bool = False,
+                   evidence: tuple[str, ...] = (),
+                   m_levels: list[int] | None = None) -> tuple[np.ndarray, list[str]]:
+    """(X, column names) with every coefficient fitted: a gain on SNR (`snr`), the order
+    indicators (`order`), one gain per per-prompt evidence column (`evidence`, e.g. an
+    in-context learner's margin), an intercept per m after the first of `m_levels` (the MODELS
+    have none, so prompts with no simple pattern share one baseline across m) and the label
+    intercepts. snr + order reproduces the "theory + order" model of MODELS; order alone,
+    "order"."""
+    cols, names = [], []
+    for m in (m_levels or [])[1:]:
+        cols.append((df.m == m).to_numpy(float))
+        names.append(f"delta_m{m}")
+    if snr:
+        cols.append(df.snr.to_numpy(float))
+        names.append("alpha")
+    for c in evidence:
+        cols.append(df[c].to_numpy(float))
+        names.append(f"w_{c}")
+    if order:
+        of = order_features(df)
+        for c in ORDER_FEATURES:
+            cols.append(of[c].to_numpy())
+            names.append(f"gamma_{c}")
+    cols.append(np.ones(len(df)))
+    names.append(f"beta_{labels[0].strip()}")
+    for lab in labels[1:]:
+        cols.append((df.correct_label == lab).to_numpy(float))
+        names.append(f"beta_{lab.strip()}")
+    return np.column_stack(cols), names
+
+
 GRAD_TOL = 1e-6  # convergence: largest |gradient| of the summed NLL, per prompt
 
 

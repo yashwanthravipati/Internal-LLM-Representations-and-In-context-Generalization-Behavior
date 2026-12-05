@@ -97,7 +97,7 @@ def main() -> None:
     else:
         train_mask = None
     df["stratum"] = strata(df, exp)
-    cache = io.REPO_ROOT / meta["activation_cache"]
+    cache = io.repo_path(meta["activation_cache"])
 
     desc = args.desc or f"{args.decoder}-{args.train_on}"
     out_cfg = io.RunConfig(exp="readoutalign", model=cfg.model, prompt_set=cfg.prompt_set,

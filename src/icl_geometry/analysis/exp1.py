@@ -221,6 +221,35 @@ def category_resamples(tasks: pd.DataFrame, n_boot: int = 1000,
         yield np.repeat(rows, w.astype(int))
 
 
+def category_bootstrap(columns: dict[str, np.ndarray], a, b, stat, n_boot: int = 2000,
+                       seed: int = 0) -> np.ndarray:
+    """Bootstrap draws of `stat(means)` resampling categories (the project's category bootstrap,
+    `exp1.category_resamples`): categories are drawn with replacement and each prompt of task
+    (a, b) is weighted count(a) * count(b). `means` maps each column to its weighted mean, so
+    ratios of means are resampled together. Prompts share categories, so this is wider than a
+    bootstrap over category pairs (2026-12-02 review)."""
+    a, b = np.asarray(a), np.asarray(b)
+    task = pd.Series([f"{x}\x00{y}" for x, y in zip(a, b, strict=True)]).astype("category")
+    codes = task.cat.codes.to_numpy()
+    n_task = len(task.cat.categories)
+    first = pd.Series(codes).drop_duplicates().index.to_numpy()
+    ta, tb = np.empty(n_task, object), np.empty(n_task, object)
+    ta[codes[first]], tb[codes[first]] = a[first], b[first]
+    cats = np.array(sorted(set(a) | set(b)))
+    ia = np.searchsorted(cats, ta.astype(str))
+    ib = np.searchsorted(cats, tb.astype(str))
+    counts = np.bincount(codes, minlength=n_task).astype(float)
+    sums = {k: np.bincount(codes, np.asarray(v, float), n_task) for k, v in columns.items()}
+    rng = np.random.default_rng(seed)
+    out = np.empty(n_boot)
+    for i in range(n_boot):
+        c = np.bincount(rng.integers(0, len(cats), len(cats)), minlength=len(cats))
+        w = c[ia] * c[ib]
+        tot = (w * counts).sum()
+        out[i] = stat({k: (w * s).sum() / tot for k, s in sums.items()}) if tot else np.nan
+    return out
+
+
 def bootstrap_ci(tasks: pd.DataFrame, stat: Callable[[pd.DataFrame], float],
                  n_boot: int = 1000, seed: int = 0) -> tuple[float, float]:
     """95% CI of `stat` under the category bootstrap."""
