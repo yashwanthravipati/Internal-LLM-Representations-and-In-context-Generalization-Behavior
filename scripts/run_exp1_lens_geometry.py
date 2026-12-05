@@ -106,7 +106,7 @@ def main() -> None:
     codes_dir = (io.REPO_ROOT / args.codes if args.codes else
                  io.CACHE_DIR / io.model_short_name(args.model) / f"lenscodes_{neutral_dir.name}")
     meta = json.loads((codes_dir / "meta.json").read_text())
-    if meta["neutral_cache"] != io.rel_path(neutral_dir):
+    if io.repo_path(meta["neutral_cache"]).resolve() != neutral_dir.resolve():
         raise SystemExit("the lens codes were made from a different neutral cache")
     code_items = pd.read_parquet(codes_dir / "items.parquet").item.tolist()
     code_row = {it: i for i, it in enumerate(code_items)}
