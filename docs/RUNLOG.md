@@ -99,18 +99,28 @@ tree, val prompts only, juicy0785; plumbing checks, not results):**
   (the permission was declined); the refusal is covered locally by
   `tests/test_patching_confirmatory.py::test_patching_runner_refuses_a_full_test_run_before_the_freeze`.
 
-## PLANNED NEXT (D-037, T-102; added 2026-12-05, nothing built yet)
-Local, from existing data, one job at a time:
-1. Sensitivity vs bias per task.
-2. The Dynamic Belief Model prior.
-3. Calibration with no extra model runs (val fixed context).
-4. Observers frozen in D-037, then evaluated once on test.
-5. Predictions for the m = 4 orders.
+## D-037 / T-102 OBSERVER (2026-12-05; local, no Modal)
+Code: `scripts/run_exp1_observer.py`, `src/icl_geometry/analysis/observer.py` (commits 456f6aa,
+65e38ca). The frozen specification and criteria are in DECISIONS D-037. Local jobs run one at a
+time with 2 threads (the laptop heats up).
+- A first 2B fit (in-sample covariance) was stopped: leak, see D-037. Not used; it wrote no run.
+- Local steps (status in the T-102 work log):
+  1. 2B fit on val: `--mode fit --model Qwen/Qwen3.5-2B-Base --behavior results/20261130-0339_exp1_qwen3.5-2b-base_main-val --theory results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix --fixedctx results/20261130-0339_exp1_qwen3.5-2b-base_fixedctx-val --align results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8`.
+  2. 9B val analysis, corrected Eq. 1 (the old 888cd3 predates D-033): `scripts/run_exp1_analysis.py --model Qwen/Qwen3.5-9B-Base --behavior results/20261130-0442_exp1_qwen3.5-9b-base_main-val-9a8c8c --select-split val --eval-split val --knowledge qwen3.5-2b-base --desc analysis-9b-val-eq1fix`.
+  3. 9B fit on val: `--mode fit --model Qwen/Qwen3.5-9B-Base --behavior results/20261130-0442_exp1_qwen3.5-9b-base_main-val-9a8c8c --theory results/<step 2>`.
+  4. Freeze: `--mode freeze --fit-runs results/<step 1> results/<step 3> --new-prompts data/prompts/exp1_orders70_test.jsonl`, then commit `configs/observer_frozen.yaml` and `docs/predictions/observer_exp1_orders70_test.csv`.
+  5. 2B test, once: `--mode test --model Qwen/Qwen3.5-2B-Base --behavior results/20261130-1652_exp1_qwen3.5-2b-base_main-test-8faa7d --theory results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix --align results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273`.
 
-Needs the go on compute:
-- a new-stimulus prompt set built after the freeze (one short 2B behavior run, A10G, minutes);
-- the 9B observer fit and readout efficiency after jobs 3, 13 and 14 of the batch above;
-- calibration on the test fixed-context run after job 6.
+**Needs the go on compute (add to the batch above when it is approved):**
+
+| # | What | Command | GPU, rough time |
+|---|---|---|---|
+| 15 | D-037 6b: 2B on the 70-order set (built after the freeze; predictions committed) | `scripts/run_behavior.py --config configs/runs/exp1_orders70_test_2b-base.yaml` | A10G, ~5-10 min (16,800 short prompts, no states) |
+
+Then, locally:
+- **After 15:** `uv run python scripts/run_exp1_observer.py --mode test-new --model Qwen/Qwen3.5-2B-Base --behavior results/<run 15>`, then fill `observer_new` in the `observer_orders` manifest entry.
+- **After job 6** (test fixed context): the calibration on test needs a test-mode rerun with `--fixedctx results/<run 6>`. The test mode is one-shot per spec, so run it as a separate, labelled evaluation: `--mode test ... --fixedctx results/<run 6> --desc observer-test-fixedctx`, and report only its calibration rows.
+- **After jobs 3, 13, 14** (9B test): `--mode test --model Qwen/Qwen3.5-9B-Base --behavior results/<run 3> --theory results/<9B chain step 1> --align results/<run 14>`.
 
 ## D-033 RERUNS AND D-036 CHECKS: DONE (2026-12-05, local, clean commits 67dcfbb / d0106a0 / b6815e0)
 No deployment (the student: "dont launch any deployment yet"). All runs `ok`, clean:

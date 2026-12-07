@@ -104,3 +104,17 @@ Closest precedents: Bigelow et al. 2025 (additive prior + evidence fitted to an 
   - frozen specification before test;
   - falsifiable predictions on m = 4 orders and on a new-stimulus set (one short GPU run, needs the go);
   - 2B vs 9B prior over-weighting and evidence efficiency.
+- 2026-12-05 (claude): Implemented at the student's request ("do all the implementation for it").
+  - **Code:** `src/icl_geometry/analysis/observer.py`, `scripts/run_exp1_observer.py` (fit/freeze/test/test-new modes; test modes refuse unless `configs/observer_frozen.yaml` is committed unchanged and the tree is clean). Figures `observer_summary`, `observer_orders` in `scripts/make_figures.py` (manifest entries pending runs).
+  - **Tests:** `tests/test_observer.py` (DBM against Laplace's rule, recency, sequence-fit recovery, LLR against a direct computation, the leak check, calibration, SDT recovery, logistic and switching recovery), `tests/test_observer_script.py`, figure fixtures. Commits 456f6aa, 65e38ca.
+  - **6b prompt set:** `configs/prompts/exp1_orders70_test.yaml` (16,800 test prompts, hash f2d46ca24ffc; all 70 m = 4 orders x 240 prompts, label-balanced, 0 items shared with any val set) and `configs/runs/exp1_orders70_test_2b-base.yaml` (needs the go on compute).
+  - **A leak found and fixed:** the first 2B fit whitened with a covariance pooled over all items, the prompt's own included. With fewer items than dimensions, the ideal observer was 100% correct on val at every shrinkage < 1. Stopped, not used. Sigma now comes from the other categories (leave-pair-out, Woodbury); D-037 updated.
+  - **2B fit on val:** `results/20261205-1801_exp1observer_qwen3.5-2b-base_observer-fit-2b`.
+    - Selection: state 7, lam = 1 (Euclidean). Whitening makes a more accurate ideal observer (0.98 vs 0.967) but predicts the model less well.
+    - DBM: alpha_trans 1.0, alpha_label 0.05 (both at grid edges), R^2 0.572 vs flexible linear 0.679 and pattern categories 0.706.
+    - OOF gain over order (nats/prompt): Bayesian +0.0122, simple +0.0112, prototype + order +0.0094, theory + order +0.0028, switching -0.039, measured prior + order +0.059.
+    - Weights: prior/evidence SD m2 5.06 [3.91, 7.22], m4 0.81 [0.63, 1.07]; evidence weight m2 0.071 [0.052, 0.087], m4 0.200 [0.165, 0.234].
+    - Calibration, no extra pass: fixed context 0.716 -> 0.752 (N/A 0.715; batch 0.812 / 0.835; best threshold 0.911); main val, known label sets: 0.748 -> 0.772.
+    - SDT: theory vs d' 0.592 vs soft error 0.591 (no gain); criterion -0.10; task level with the predicted prior removed 0.382 vs raw 0.388 (no gain).
+    - Readout efficiency: m2 0.24-0.30, m4 0.72-0.86.
+  - **9B theory, corrected (D-033):** `results/20261205-1801_exp1_qwen3.5-9b-base_analysis-9b-val-eq1fix` (val, state 20, rho 0.351; the old 888cd3 gave 0.341).
