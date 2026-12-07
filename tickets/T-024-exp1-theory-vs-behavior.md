@@ -1,14 +1,14 @@
 ---
 id: T-024
 title: "Experiment 1 analysis: theory vs LLM few-shot behavior (MVP)"
-status: todo
+status: review
 phase: 2
 priority: P0
 depends_on: [T-016, T-021, T-023]
 owner: unassigned
 estimate: L
 tags: [analysis, exp1, milestone, core]
-updated: 2026-10-25
+updated: 2026-12-07
 ---
 
 # T-024 — Experiment 1 analysis: theory vs LLM few-shot behavior (MVP)
@@ -57,3 +57,8 @@ This is **the core Project 5 deliverable and milestone M2.** Does Sorscher-theor
 - 2026-11-28 (claude): Test-split design updated at the student's request (D-010 update; no runs): balanced demo orders (`order_design: balanced`, every task and both split halves see the same label sequences), 32 prompts per task direction, two label pairs (foo/bar, zip/zap). `configs/prompts/exp1_main_{val,test}.yaml` regenerated locally (val 55,744 prompts, test 59,520; checked: identical label-sequence mix for all 930 m = 2 tasks and all m = 4 tasks), run configs save query, decision and demo-item states (demo states every 2nd layer). The val split is rerun with this design and selects the layer for the test (D-023 P1). Draft confirmatory plan: D-023 (proposed).
 - 2026-12-02 (claude): D-033: Eq. 1 corrected for unequal category sizes. P1 as pre-registered stays 0.384 (confirmed); corrected at the frozen state 9 it is 0.419 (scratch recomputation; val would now pick state 13, tied with 9, test 0.398). Corrected reruns of the affected analyses are pending a clean commit (docs/RUNLOG.md, D-033 reruns). The confirmatory runner gained cross-checks (P2/P6 read P1's test behavior, P6's fit theory run is P1's, P5 reads the H2 source and has no --layer override); the real D-023 inputs pass them.
 - 2026-12-05 (claude): D-033 reruns from clean commits: corrected Exp 1 analysis `results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix` (val selects state 13; test rho 0.398 [0.236, 0.522]; 0.419 at the frozen state 9); corrected P6 0.0129 [0.0093, 0.0163]. Figures `*_eq1fix` added; the pre-registered figures keep the frozen runs.
+- 2026-12-07 (claude): Status to review.
+  - **Done:** the primary metric is on the held-out split with CI and permutation null (P1, D-023: 0.384 [0.221, 0.508]; corrected D-033: 0.398 at state 13). Figures by script: `exp1_scatter`, `exp1_rho_by_layer`, `exp1_learning_curves` (+ `_eq1fix`). Report: `results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix/REPORT.md`.
+  - **Not produced:** the term-decomposition and asymmetry figures (tasks 4-5).
+  - **Superseded by D-010:** the m grid, now m = 2, 4.
+  - Summary in `docs/RESULTS_SUMMARY.md`.

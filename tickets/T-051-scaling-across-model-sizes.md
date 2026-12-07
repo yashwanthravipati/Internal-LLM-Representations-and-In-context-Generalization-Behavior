@@ -1,14 +1,14 @@
 ---
 id: T-051
 title: "Larger model: Qwen3.5-9B-Base (scaling across model sizes)"
-status: todo
+status: review
 phase: 5
 priority: P1
 depends_on: [T-026]
 owner: claude
 estimate: M
 tags: [scaling, feedback, model-run]
-updated: 2026-11-28
+updated: 2026-12-07
 ---
 
 # T-051 — Larger model: Qwen3.5-9B-Base (scaling across model sizes)
@@ -49,3 +49,4 @@ Promoted from a stretch goal by the midterm feedback (D-022): performance is low
   - **Decoder:** val `…0759_readoutalign_…-3966a7`, test `…1422_readoutalign_…-03588b`.
   - **Observer test:** `…0931_exp1observer_…-9b` (readout efficiency m = 2 0.36-0.48, m = 4 0.83-0.98).
   - Figure `readout_bottleneck` now has both models. Exploratory (T-051 is a stretch item).
+- 2026-12-07 (claude): Status to review. 2B and 9B side by side (Exp 1 statistic, order effect, gap, decoder, observer) on the same val and test prompts: `results/INDEX.md` (canonical runs) and `docs/RESULTS_SUMMARY.md`. Exp 2 on 9B was not run (not warranted by the plan).

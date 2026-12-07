@@ -1,0 +1,149 @@
+# Results summary (handoff for the report and presentation)
+
+Status on 2026-12-07: **every planned analysis has run.** This page lists each headline result once, with:
+- its status;
+- its numbers and 95% CIs;
+- the run it comes from (in `results/`);
+- the figure that shows it (in `figures/`).
+
+Details and reasoning are in `docs/DECISIONS.md` (decision numbers below). The canonical run behind each number is listed in `results/INDEX.md`.
+
+**Status labels.** Keep them on the slides.
+- **Pre-registered**: the analysis was frozen before the test split was touched, evaluated once, and Holm-corrected within its family.
+- **Secondary**: pre-specified in D-023, with CIs but no multiplicity claim.
+- **Exploratory**: designed after test results were seen. Choices were made on val, and some analyses were frozen before test (said where so).
+
+## Setup in one paragraph
+This is Neuro 240 Project 5. The question: does the geometry of an LLM's internal representations predict its few-shot in-context categorization?
+
+The theory is Sorscher, Ganguli & Sompolinsky (2022). Its Eq. 1 gives the few-shot error of a prototype learner from the representation geometry. It was validated on macaque IT cortex and deep vision nets.
+
+- **Main model:** Qwen3.5-2B-Base. **Comparison:** Qwen3.5-9B-Base.
+- **Exp 1:** two categories with arbitrary labels (foo/bar, zip/zap), m = 2 or 4 demos per class, every category pair.
+- **Exp 2:** items that can be grouped two ways (e.g. mammal/bird vs domestic/wild); the demos cue which grouping applies.
+- **Exp 3:** Anthropic's Jacobian lens (Gurnee et al. 2026).
+
+Test split: 89,280 Exp 1 prompts; items held out from every val set (D-009).
+
+## 1. Pre-registered: D-023 primary family (test split, Holm over six)
+Run: `results/20261130-1424_confirmatory_-_d023`. Figure: `confirmatory_summary`.
+
+| Test | Result | Verdict |
+|---|---|---|
+| **P1:** Eq. 1 from neutral representations predicts the LLM's per-task error (Spearman within m) | ρ = 0.384 [0.221, 0.508] at the val-chosen state 9 (m = 2: 0.296, m = 4: 0.473); ceiling 0.874 | confirmed (Holm p 0.002) |
+| **P2:** demo-order effect at m = 2 (accuracy when the answer continues the label pattern − breaks it) | +0.545 [0.522, 0.569] | confirmed |
+| **P3 (Exp 2):** selectivity for the cued grouping at the answer position (states 15-19) | +0.0131 [0.0076, 0.0185] | confirmed |
+| **P4 (Exp 2):** no representational shift at the query item (equivalence within ±0.0084) | −0.0015, 90% CI [−0.0029, −0.0001] | confirmed (equivalent) |
+| **P5 (Exp 2):** the per-prompt shift score predicts held-out accuracy (AUROC gain) | +0.0009 [−0.0002, 0.0020], p 0.062 | **not confirmed** |
+| **P6:** theory + order beats order alone (log-likelihood per prompt) | +0.0119 [0.0077, 0.0156] | confirmed |
+
+**Corrections to keep visible** (D-033, D-032):
+- **Eq. 1 bug.** It mishandled unequal category sizes and was fixed after the freeze. P1 stands as pre-registered.
+  - Corrected: ρ = 0.419 at the frozen state 9.
+  - Val would now pick state 13, where test ρ = 0.398 [0.236, 0.522] (`results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix`).
+  - Corrected P6: +0.0129 [0.0093, 0.0163].
+- **P6 partly stands in for m.** P6's model has no per-m intercept, so part of its gain is SNR standing in for m. With an m term, theory + order still beats order, by +0.0028 [0.0011, 0.0048].
+
+**Neuroscience reading:**
+- P3 + P4 favor selection in the readout (Mante et al. 2013) over compression of the irrelevant dimension (Flesch et al. 2022).
+- P2 is a strong sequential (choice-history) bias, as in two-choice tasks.
+
+## 2. Pre-registered: D-030 patching family (test split, Holm over four)
+Runs:
+- `results/20261207-0547_patching_qwen3.5-2b-base_exp1-order-5f1811`;
+- `results/20261207-0547_patching_qwen3.5-2b-base_exp2-4dd0ff`.
+
+Evaluation: `results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030`. Figures: `patching`, `patching_summary_test`.
+
+| Claim | Result | Verdict |
+|---|---|---|
+| **C1:** patching the answer-position state 17 restores > 50% of the order gap (Exp 1) | 0.996 [0.942, 1.050] | confirmed (Holm p 0.002) |
+| **C2:** patching the query word (states 5-14) restores almost none (equivalence ±0.235) | 0.027 [0.013, 0.041] | confirmed |
+| **C3:** the other cue's answer-position state shifts the answer vs a shuffled control (Exp 2) | −0.116 [−0.177, −0.056] | confirmed |
+| **C4:** the same patch at the query word does nothing (equivalence ±0.029) | −0.002 [−0.013, 0.009] | confirmed |
+
+**Reading:** in both experiments, what changes the answer is carried at the answer position, not in the query word's representation. This is the causal counterpart of P3/P4.
+
+## 3. Secondary (pre-specified in D-023; CIs, no multiplicity claim)
+
+| Analysis | Result | Run / figure |
+|---|---|---|
+| **Template robustness** (T-101; P1/P2 with an "Input:/Output:" template, 23,040 test prompts) | Holds. P1 corrected (D-033): ρ = 0.440 [0.188, 0.623], p 0.002, at the val-chosen state 13; 0.491 at the frozen state 9 (arrow: 0.398 and 0.419). P2 +0.649 [0.617, 0.680] (arrow +0.545). Before the correction, P1 at state 9 was 0.492 | `results/20261207-0939_exp1_qwen3.5-2b-base_analysis-io-eq1fix`, `…1706_exp1p2_…_p2-io-f97434` (behavior `…1652_…_main-test-io-538f8b`) |
+| **Human geometry** (THINGS similarity judgments) in Eq. 1 vs the LLM's own (544 tasks) | human ρ 0.239 [−0.030, 0.444] vs LLM 0.445 [0.286, 0.578]; difference −0.206 [−0.384, −0.057] | `results/20261205-1645_exp1human_…_human-geometry-eq1fix` / `exp1_human_geometry` |
+| **Logistic model** (category bootstrap) | SNR +0.245 log-odds per SD [0.165, 0.355], over order, m and label | `…1649_exp1logit_…-logit-eq1fix` / `exp1_logit` |
+| **Demo order vs geometry** for the LLM's margin (out-of-fold R²) | order adds +0.189 [0.171, 0.209] over geometry; geometry adds +0.028 [0.021, 0.035] over order | `…1647_exp1order_…-order-eq1fix` / `exp1_order` |
+| **Decoder of the model's own states vs its answers** (state 20, from val) | decoder 0.925 vs LLM 0.745; on m = 2 "breaks" prompts 0.866 vs 0.328 | `…1726_readoutalign_…-c8f273` / `readout_alignment` |
+| **H4, rule readout** (J-lens, Exp 2) | a stated rule is readable: explicit − random label +0.096 [0.085, 0.107] (logit lens +0.057). An inferred rule is not: −0.0003 [−0.0018, 0.0011] | `…1956_exp3readoutstats_…-aab5f0` / `h4_readout` |
+| **H5, J-space vs full states** (Exp 2 shift score) | test AUROC 0.47-0.50 (J-space) vs 0.54-0.56 (full): no advantage | `…1937_exp3jspace_…-h5-9e7ef8` / `h5_auroc` |
+| **Method A** (Eq. 1 in J-lens code spaces, Exp 1) | none beats full states. J-space ρ 0.248 vs full 0.398 (difference CI [−0.320, 0.018]); concept codes 0.391 | `…1648_exp1lensgeom_…-eq1fix` / `exp1_lens_geometry` |
+| **Label readout** (T-046) | on m = 2 "breaks" prompts the correct label leads in the lens up to lens layer 13, then the pattern takes over | `…1937_exp1labelreadout_…-4f7757` / `exp1_label_readout` |
+| **9B replication** (test) | P1-equivalent ρ = 0.405 [0.260, 0.530] (state 20 from val); order effect +0.355 [0.326, 0.382]; accuracy 0.825 (2B 0.745) | `…0229_exp1_qwen3.5-9b-base_analysis-9b`, `…0243_exp1p2_…` |
+| **Instruction-tuned 2B** (val only, before the Eq. 1 correction) | ρ 0.480 [0.332, 0.587] at state 14 | `…0728_exp1_qwen3.5-2b_exploratory-b6780d` |
+
+## 4. Exploratory (designed after test results; choices on val)
+
+**Where the theory-behavior gap comes from** (D-032; `results/20261205-1654_exp1gap_…_gap-test`, figure `exp1_gap`).
+- At m = 2 the LLM errs 0.392 vs Eq. 1's 0.089.
+- Prompts with no simple label pattern already carry most of the gap. The order shortcut mostly moves errors between "continues" and "breaks" prompts.
+- This is an accounting split, not a causal one.
+
+**The readout bottleneck, 2B and 9B** (D-035; figure `readout_bottleneck`).
+- A decoder of the model's own states reaches theory-level accuracy (0.87-0.93), while the answers lag:
+  - no-pattern prompts: 2B 0.62, 9B 0.69;
+  - "breaks" prompts: 2B 0.33, 9B 0.51.
+- An m-shot prototype on the model's own in-context states, using only the prompt's demos, also gets 87%, so the decoder isn't just learning the task (D-036).
+- Neuro link: decoders vs behavior (Stringer et al. 2021).
+
+**The content-free prior and calibration** (D-035, D-036; `…1657_exp1priorchecks_…`, figure `prior_checks`).
+- The model's query-blind "N/A" margin predicts its answers far better than geometry: +0.059 nats/prompt over order. But it is a measurement on the model itself, not a theory.
+- A batch estimate of each context's bias raises fixed-context accuracy from 0.716 to 0.812-0.835 (best threshold 0.911). "N/A" calibration does nothing (0.715).
+- Most of the 2B's error in a context is an offset, not failed discrimination.
+- With the prior removed, the theory tracks the model better: ρ 0.398 → 0.449.
+
+**Causal steering** (D-031; `…0614_steering_…_test-79fde9`, figure `steering`).
+- Removing the label-order direction at state 19 lowers the order effect by 0.093 [0.077, 0.110], which is 0.073 [0.043, 0.103] beyond variance-matched random directions.
+- Accuracy is unchanged: it trades between pattern types and doesn't move the model toward the category evidence.
+
+**In-context geometry, Kirsanov design** (D-035; jobs 11/12, figures `context_geometry_exp1`, `context_geometry_exp2`).
+- Exp 1: a demo context sharpens the query items' category separation in middle states (+0.21 to +0.39).
+- Exp 2: a small change, the same for the cued and the uncued grouping, and the same with random-label or swapped-cue demos. So it is not specific to the cued grouping, which agrees with P3/P4 and C3/C4.
+
+**The student's own predictor: a Bayesian observer** (D-037; frozen before test; figures `observer_summary`, `observer_orders`).
+- *The model.* Evidence = the log-likelihood ratio of the prompt's demos in the neutral representations. Prior = Yu & Cohen's (2008) Dynamic Belief Model of sequential expectations over the demo labels. The two are added with fitted weights.
+
+| Result | 2B | 9B |
+|---|---|---|
+| Gain over the order baseline (nats/prompt) | +0.011 [0.006, 0.015] | +0.0059 [0.0029, 0.0091] |
+| Adding prior and evidence vs switching between them | +0.052 [0.045, 0.058] | +0.036 [0.031, 0.042] |
+| vs the best external predictor (prototype + order) | +0.002 [−0.001, 0.004], a tie | −0.0001, a tie |
+| Prior over-weighting at m = 2 (val) | 5.1 [3.9, 7.2] | 3.5 [2.7, 5.1] |
+| Prior over-weighting at m = 4 (val) | 0.81 [0.63, 1.07] | 0.81 [0.57, 1.28] |
+| Evidence used, share of ideal (m = 2 / m = 4) | 7% / 20% | 7% / 29% |
+| Readout efficiency (m = 2 / m = 4) | 0.25-0.31 / 0.71-0.86 | 0.36-0.48 / 0.83-0.98 |
+
+- *Additive vs switching:* the model adds prior and evidence; it doesn't switch between them. Neuro link: choice-history biases (Urai et al. 2019).
+- *2B vs 9B:* the CIs overlap, so no weight difference is shown.
+- *Falsification on new stimuli: confirmed.*
+  - The test: all 70 m = 4 label orders, 16,800 test prompts, built after the freeze.
+  - The frozen prior ranks each order's measured bias (Spearman 0.39, p 0.001) and the model's log-odds (0.70, p < 0.001).
+  - Its accuracy predictions are compressed: 0.85-0.91 predicted vs 0.54-0.97 observed.
+- *Calibration from the label sequence alone, no extra model run:* test fixed-context accuracy 0.735 → 0.779, about 35% of batch calibration's gain.
+- *Negatives:*
+  - the model's evidence matches the Euclidean prototype (Sorscher's learner), not the Bayes-optimal whitened one;
+  - separating sensitivity from bias doesn't improve the theory fit;
+  - the sequence model explains the 9B's prior poorly (R² 0.23-0.25).
+
+## 5. Null and negative results to report
+- **P5:** the shift score doesn't predict held-out accuracy.
+- **H5 and method A:** J-space geometry doesn't beat full states. J-space is worse.
+- **Human geometry:** human (THINGS) geometry predicts the model worse than its own geometry does.
+- **Inferred rules:** they are not readable in the J-lens (H4); only stated rules are.
+- **Steering:** it reduces order-following without improving accuracy.
+- **Observer:** it ties prototype + order rather than beating it. Signal-detection splitting adds nothing.
+
+## 6. Caveats for slides
+- **P1:** report the pre-registered 0.384 as the confirmatory number. Report the corrected values (0.398 at the val-chosen state 13; 0.419 at state 9) as the D-033 correction.
+- **P6:** its gain partly reflects SNR standing in for m (see §1).
+- **Gap shares:** an accounting split, not causal.
+- **Exploratory labels:** everything in §4 is exploratory. The D-037 test evaluations were frozen before test, and 6b was tested on stimuli built after the freeze.
+- **Run IDs:** Modal runs use UTC, laptop runs local time, so IDs from the two hosts don't sort chronologically.

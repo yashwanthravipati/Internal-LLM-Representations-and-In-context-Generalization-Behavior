@@ -1,14 +1,14 @@
 ---
 id: T-044
 title: "Causal tests: activation patching (Exp 2 interchange, Exp 1 order), then J-lens steering"
-status: in-progress
+status: review
 phase: 4
 priority: P1
 depends_on: [T-026, T-041]
 owner: claude
 estimate: M
 tags: [causal, exp1, exp2, jlens]
-updated: 2026-12-02
+updated: 2026-12-07
 ---
 
 # T-044 — Causal tests: activation patching (Exp 2 interchange, Exp 1 order), then J-lens steering
@@ -52,3 +52,4 @@ Promoted from a stretch goal by D-026: every result so far is correlational ("de
     - C4: −0.002 [−0.013, 0.009].
   - **D-031 steering (exploratory):** state 19; order effect −0.093 [−0.110, −0.077]; beyond matched random −0.073 [−0.103, −0.043]; accuracy unchanged. Runs `…0547_steering_…_select-311300`, `…0614_steering_…_test-79fde9`.
   - **Figures:** `patching`, `patching_summary_test`, `steering`. Details in DECISIONS D-030, D-031.
+- 2026-12-07 (claude): Status to review. Patching and steering results on test are in `results/INDEX.md` (canonical runs) and `docs/RESULTS_SUMMARY.md`. For H2a/H2b and the order effect, what changes the answer is carried at the answer position, not the query word (C1-C4). J-lens-based steering was not run; D-031 used the order direction instead.

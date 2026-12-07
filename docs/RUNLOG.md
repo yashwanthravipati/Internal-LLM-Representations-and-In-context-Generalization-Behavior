@@ -26,6 +26,18 @@ Job status without the laptop: modal.com → workspace `juicy0785` → apps → 
 - **Commits:** need the user's OK in each new context (the 2026-11-29 authorisation covered the
   D-023 plan). Never push.
 
+## HANDOFF STATE (2026-12-07): all planned analyses done; nothing on Modal
+- **Read first:** `docs/RESULTS_SUMMARY.md` (headline results with status) and `results/INDEX.md` (canonical run per number).
+- **T-101 (template robustness)** was already done on 2026-11-30.
+  - Today its P1 was rerun locally with the corrected Eq. 1: `results/20261207-0939_exp1_qwen3.5-2b-base_analysis-io-eq1fix`, rho 0.440 [0.188, 0.623].
+  - A duplicate io behavior run was deployed and cancelled after ~2 min by mistake. Not pulled; not a result.
+- **Modal:** the yravipati app is stopped, with no containers. A new batch needs `modal deploy` first.
+- **Not done, by choice:**
+  - Exp 2 on 9B;
+  - J-lens-based steering;
+  - T-024's term-decomposition and asymmetry figures;
+  - instruct-2B test runs (val only).
+
 ## NEXT COMPUTE BATCH (prepared 2026-12-02; nothing launched)
 Everything below is code-ready and tested locally (tiny model, a tiny Qwen3.5-architecture model
 with the real tokenizer and prompt files, synthetic data) and smoke-tested on the real model
