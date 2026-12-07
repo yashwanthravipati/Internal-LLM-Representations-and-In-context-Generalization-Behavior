@@ -1,0 +1,33 @@
+{
+  "figure": {
+    "name": "observer_summary",
+    "ticket": "T-102",
+    "caption": "Observer models of the 2B behavior (D-037) - Bayesian, simple and switching observers vs references (log-likelihood gain over order, val out of fold and test), prior over-weighting and evidence efficiency (2B vs 9B, val), calibration from the label sequence alone, theory vs sensitivity and bias, readout efficiency.",
+    "runs": {
+      "observer_fit": "results/20261205-1801_exp1observer_qwen3.5-2b-base_observer-fit-2b",
+      "observer_test": "results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b",
+      "observer_fit_b": "results/20261207-0036_exp1observer_qwen3.5-9b-base_observer-fit-9b"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "observer_fit": {
+      "run_dir": "results/20261205-1801_exp1observer_qwen3.5-2b-base_observer-fit-2b",
+      "run_id": "20261205-1801_exp1observer_qwen3.5-2b-base_observer-fit-2b",
+      "git_commit": "65e38ca0942e265dcd42a19bc22b45a6b1377bfb",
+      "status": "ok"
+    },
+    "observer_test": {
+      "run_dir": "results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b",
+      "run_id": "20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b",
+      "git_commit": "8e30863a0803e7f64c96a2217f5a2bad85a7a726",
+      "status": "ok"
+    },
+    "observer_fit_b": {
+      "run_dir": "results/20261207-0036_exp1observer_qwen3.5-9b-base_observer-fit-9b",
+      "run_id": "20261207-0036_exp1observer_qwen3.5-9b-base_observer-fit-9b",
+      "git_commit": "65e38ca0942e265dcd42a19bc22b45a6b1377bfb",
+      "status": "ok"
+    }
+  }
+}

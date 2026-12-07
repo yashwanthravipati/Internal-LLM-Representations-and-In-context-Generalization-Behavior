@@ -440,6 +440,35 @@ Format:
        - Existing test prompts: Spearman between the frozen DBM prior and the measured content-free prior per order, per m. With 6 orders per m this is reported descriptively.
        - **The 70-order set (6b, primary falsification test):** Spearman over the 70 m = 4 orders between the frozen predicted prior and (i) the measured content-free prior and (ii) the model's mean first-label log-odds. Each must be above 0 at p < 0.05 for the prediction to count as confirmed. Also reported: the frozen Bayesian observer's predicted accuracy per order vs observed (Spearman).
   - The 70-order prompt set (`configs/prompts/exp1_orders70_test.yaml`, 16,800 test prompts, hash f2d46ca24ffc) was built after this specification was written. Its per-order predictions are written to `docs/predictions/observer_exp1_orders70_test.csv` by `--mode freeze` and committed before its behavior run (which needs the student's go).
+- **Results (2026-12-06; exploratory, frozen spec evaluated once on test).**
+  - **Runs:**
+    - fits `results/20261205-1801_exp1observer_qwen3.5-2b-base_observer-fit-2b` and `results/20261207-0036_exp1observer_qwen3.5-9b-base_observer-fit-9b`;
+    - frozen spec commit 8e30863;
+    - 2B test `results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b`;
+    - figures `observer_summary`, `observer_orders`.
+  - **Selection (val).**
+    - 2B: state 7, lam = 1, the Euclidean prototype. Whitening (lam = 0.75) gives a more accurate ideal observer (0.98 vs 0.967) but predicts the model less well.
+    - 9B: state 17, lam = 0.75, tied with state 7, lam = 1 (0.00005 nats/prompt).
+    - The model's evidence looks like Sorscher's Euclidean learner, not the Bayes-optimal whitened one.
+  - **Criteria on test (2B):**
+    1. **Bayesian over order: met.** +0.0110 [0.0063, 0.0151] nats/prompt (m = 2 +0.0027, m = 4 +0.0192).
+    2. **Additive integration: met.** Bayesian − switching +0.0519 [0.0446, 0.0575]. Switching is worse than order (−0.041).
+    3. **Better than prototype + order: not met.** +0.0020 [−0.0008, 0.0041]. Bayesian vs simple: +0.0002 [−0.0019, 0.0020] (lam = 1, so their evidence terms nearly coincide). The model's own measured prior + order still beats the Bayesian observer by +0.048 [0.039, 0.056], almost all of it at m = 2 (+0.095; m = 4 +0.001).
+    4. **Weights (val):**
+       - **Prior over-weighting:** 2B m = 2 5.06 [3.91, 7.22], m = 4 0.81 [0.63, 1.07]; 9B 3.53 [2.67, 5.12], 0.81 [0.57, 1.28].
+       - **Evidence weight:** 2B 0.071 [0.052, 0.087], 0.200 [0.165, 0.234]; 9B 0.067 [0.044, 0.088], 0.287 [0.209, 0.380].
+       - So: the prior outweighs the evidence at m = 2, not at m = 4, and the evidence is used at 7-29% of the calibrated ideal's strength. The 9B leans toward less over-weighting and more evidence, but the CIs overlap, so no 2B/9B difference is shown.
+    5. **Calibration from the label sequence: met on main test.** Prompts of the label set the batch model knows: 0.761 -> 0.783. Content-free calibration on all main test: 0.745 -> 0.743. Val fixed context (out of fold): 0.716 -> 0.752, 30% of batch-by-label calibration's gain (0.835) and 38% of plain batch (0.812), with no extra forward pass. The test fixed-context number waits for job 6.
+    6. **Label orders, existing test prompts (descriptive, 6 per m).**
+       - m = 2: Spearman 0.83 (p 0.04) with the "N/A" prior, 1.00 with the model's log-odds.
+       - m = 4: 0.31 (p 0.54) and −0.03 (p 0.96). The frozen DBM does not rank the m = 4 orders, a warning for 6b.
+  - **Other results:**
+    - **Sequence prior (test R^2 of the content-free margin):** DBM 0.565 (m = 2 0.607, m = 4 0.503) vs flexible linear 0.684 and pattern categories 0.694. Its alphas sit at the grid edges (alpha_trans 1.0, alpha_label 0.05).
+    - **9B sequence prior:** the DBM explains only 0.23 of the 9B's prior on val (pattern categories 0.64), so the DBM is not a good account of the 9B's bias.
+    - **Signal detection (negative):** theory vs pair sensitivity d' 0.560 vs soft error 0.566; criterion −0.07; task level with the predicted prior removed 0.398, the same as raw. Separating sensitivity, or removing the predicted prior, does not make the theory fit better.
+    - **Readout efficiency (test):** m = 2 0.25-0.27 (all), 0.31 (no simple pattern); m = 4 0.71 (decision), 0.86 (query item).
+    - **Ideal observer accuracy:** 0.968 on test; the model 0.745.
+  - **Still to run (needs the go on compute):** 6b (job 15 in RUNLOG), the test fixed-context calibration (job 6), the 9B test (jobs 3, 13, 14).
 
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)

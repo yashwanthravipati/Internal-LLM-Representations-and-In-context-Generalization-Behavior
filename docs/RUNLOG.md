@@ -104,6 +104,13 @@ Code: `scripts/run_exp1_observer.py`, `src/icl_geometry/analysis/observer.py` (c
 65e38ca). The frozen specification and criteria are in DECISIONS D-037. Local jobs run one at a
 time with 2 threads (the laptop heats up).
 - A first 2B fit (in-sample covariance) was stopped: leak, see D-037. Not used; it wrote no run.
+- **Done 2026-12-06 (all `ok`, from clean commits):**
+  - corrected 9B val analysis `results/20261205-1801_exp1_qwen3.5-9b-base_analysis-9b-val-eq1fix`;
+  - fits `results/20261205-1801_exp1observer_qwen3.5-2b-base_observer-fit-2b` and `results/20261207-0036_exp1observer_qwen3.5-9b-base_observer-fit-9b`;
+  - freeze, commit 8e30863;
+  - 2B test, once: `results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b`.
+
+  Steps 1-5 below are done; results are in D-037.
 - Local steps (status in the T-102 work log):
   1. 2B fit on val: `--mode fit --model Qwen/Qwen3.5-2B-Base --behavior results/20261130-0339_exp1_qwen3.5-2b-base_main-val --theory results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix --fixedctx results/20261130-0339_exp1_qwen3.5-2b-base_fixedctx-val --align results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8`.
   2. 9B val analysis, corrected Eq. 1 (the old 888cd3 predates D-033): `scripts/run_exp1_analysis.py --model Qwen/Qwen3.5-9B-Base --behavior results/20261130-0442_exp1_qwen3.5-9b-base_main-val-9a8c8c --select-split val --eval-split val --knowledge qwen3.5-2b-base --desc analysis-9b-val-eq1fix`.

@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "observer_orders",
+    "ticket": "T-102",
+    "caption": "Frozen sequence prior per label order vs the model (D-037 task 6) - existing test prompts by m. Add observer_new (the test-new run on exp1_orders70_test, after GPU job 15) for the 70-order panels.",
+    "runs": {
+      "observer_test": "results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "observer_test": {
+      "run_dir": "results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b",
+      "run_id": "20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b",
+      "git_commit": "8e30863a0803e7f64c96a2217f5a2bad85a7a726",
+      "status": "ok"
+    }
+  }
+}

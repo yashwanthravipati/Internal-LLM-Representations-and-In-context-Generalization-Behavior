@@ -1,14 +1,14 @@
 ---
 id: T-102
 title: Biased prototype observer: signal-detection split of Exp 1 behavior (D-037)
-status: in-progress
+status: review
 phase: 2
 priority: P1
 depends_on: [T-026, T-028]
 owner: claude
 estimate: L
 tags: [analysis, exp1, feedback]
-updated: 2026-12-05
+updated: 2026-12-07
 ---
 
 # T-102 — Biased prototype observer: signal-detection split of Exp 1 behavior (D-037)
@@ -118,3 +118,19 @@ Closest precedents: Bigelow et al. 2025 (additive prior + evidence fitted to an 
     - SDT: theory vs d' 0.592 vs soft error 0.591 (no gain); criterion -0.10; task level with the predicted prior removed 0.382 vs raw 0.388 (no gain).
     - Readout efficiency: m2 0.24-0.30, m4 0.72-0.86.
   - **9B theory, corrected (D-033):** `results/20261205-1801_exp1_qwen3.5-9b-base_analysis-9b-val-eq1fix` (val, state 20, rho 0.351; the old 888cd3 gave 0.341).
+- 2026-12-06 (claude): The student gave the go for the remaining local runs. Done (local, one at a time, 2 threads):
+  - **9B fit:** `results/20261207-0036_exp1observer_qwen3.5-9b-base_observer-fit-9b` (state 17, lam 0.75, tied with Euclidean; DBM R^2 0.23).
+  - **Freeze:** `configs/observer_frozen.yaml` + `docs/predictions/observer_exp1_orders70_test.csv`, commit 8e30863, before any test evaluation.
+  - **2B test, evaluated once:** `results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b`.
+    - Bayesian over order +0.0110 [0.0063, 0.0151]; over switching +0.0519 [0.0446, 0.0575], so additive integration.
+    - Not better than prototype + order (+0.0020 [−0.0008, 0.0041]).
+    - Label-sequence calibration on main test 0.761 -> 0.783.
+    - The frozen prior ranks the m = 2 orders (0.83 / 1.00) but not the m = 4 ones (0.31 / −0.03).
+    - SDT and removing the prior: no gain.
+    - Full list in DECISIONS D-037 "Results".
+  - **Figures:** `figures/observer_summary.png`, `figures/observer_orders.png` (exploratory).
+  - **Remaining, needs the go on compute:**
+    - 6b (RUNLOG job 15, then `--mode test-new`);
+    - fixed-context test calibration (after job 6);
+    - 9B test and readout efficiency (after jobs 3, 13, 14).
+  - Status -> review: the results need the student's reading, and the rest waits on compute.

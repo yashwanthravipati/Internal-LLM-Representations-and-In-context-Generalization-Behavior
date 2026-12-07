@@ -167,12 +167,12 @@ figures:
   - name: observer_summary
     ticket: T-102
     caption: Observer models of the 2B behavior (D-037) - Bayesian, simple and switching observers vs references (log-likelihood gain over order, val out of fold and test), prior over-weighting and evidence efficiency (2B vs 9B, val), calibration from the label sequence alone, theory vs sensitivity and bias, readout efficiency.
-    runs: {observer_fit: results/<observer fit run, 2B val>, observer_test: results/<observer test run, 2B test>, observer_fit_b: results/<observer fit run, 9B val>}
+    runs: {observer_fit: results/20261205-1801_exp1observer_qwen3.5-2b-base_observer-fit-2b, observer_test: results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b, observer_fit_b: results/20261207-0036_exp1observer_qwen3.5-9b-base_observer-fit-9b}
     status: exploratory
   - name: observer_orders
     ticket: T-102
-    caption: Frozen sequence prior per label order vs the model (D-037 task 6) - existing test prompts by m, and the 70-order set built after the freeze.
-    runs: {observer_test: results/<observer test run, 2B test>, observer_new: results/<observer test-new run on exp1_orders70_test>}
+    caption: Frozen sequence prior per label order vs the model (D-037 task 6) - existing test prompts by m. Add observer_new (the test-new run on exp1_orders70_test, after GPU job 15) for the 70-order panels.
+    runs: {observer_test: results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b}
     status: exploratory
 
   # ---- pending: the next compute batch (docs/RUNLOG.md) ----

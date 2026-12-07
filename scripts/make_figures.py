@@ -960,10 +960,13 @@ def observer_summary(runs):
         ax.bar(xs, [row[c] for c, _, _ in cols], w, color=[c for _, _, c in cols],
                edgecolor="white", hatch="" if i == 0 else "//",
                label=row.data.replace("fixed context", "fixed ctx"))
-    ax.set_xticks(range(len(cols)), [lab for _, lab, _ in cols], fontsize=6)
+    ax.set_xticks(range(len(cols)), [lab.replace("\n", " ") for _, lab, _ in cols], fontsize=6,
+                  rotation=30, ha="right")
     ax.set(ylim=(0.5, 1), ylabel="Accuracy", title="Calibration with no extra model runs")
     if len(cal) > 1:
         ax.legend(fontsize=6)
+    elif len(cal):
+        ax.set_xlabel(cal.data.iloc[0].replace("fixed context", "Fixed context"), fontsize=7)
     ax = axes[1][1]
     sdt = test / "sdt_summary.csv"
     if sdt.exists():
