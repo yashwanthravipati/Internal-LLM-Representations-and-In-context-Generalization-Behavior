@@ -134,3 +134,8 @@ Closest precedents: Bigelow et al. 2025 (additive prior + evidence fitted to an 
     - fixed-context test calibration (after job 6);
     - 9B test and readout efficiency (after jobs 3, 13, 14).
   - Status -> review: the results need the student's reading, and the rest waits on compute.
+- 2026-12-07 (claude): Compute done (Modal, 978dfa2):
+  - **6b CONFIRMED:** frozen prior vs the 70 orders' measured prior Spearman 0.39 (p = 0.001); vs the model's log-odds 0.70 (p < 0.001). Predicted accuracy is compressed. `…0104_exp1observer_…_observer-new-orders`.
+  - **Test fixed-context calibration from the label sequence:** 0.735 -> 0.779 (35% of batch's gain). `…0105_exp1observer_…_observer-test-fixedctx`.
+  - **9B test, once:** Bayesian over order +0.0059 [0.0029, 0.0091], additive over switching +0.036, tie with prototype + order. `…0931_exp1observer_…-9b`.
+  - Figures updated. Full numbers in D-037. Status stays review.

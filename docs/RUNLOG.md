@@ -37,6 +37,45 @@ no-demo ones included (`neuro240-cache`). December's credit has reset (check wit
 `MODAL_PROFILE=yravipati uv run --group remote modal billing summary`). `juicy0785` keeps the
 D-023 test caches; nothing below needs them. Prefix every command with `MODAL_PROFILE=yravipati`.
 
+**LAUNCHED 2026-12-06 (the student's go: "ok go ahead and start the GPU runs").**
+- **Setup:** corrected theory run uploaded to `neuro240-results`; app deployed from clean commit 978dfa2 (yravipati).
+- **Submitted** (function calls):
+  - 1 (ID not captured; track by its results);
+  - 2 `fc-01M97GP3NPR7J203X40D747BGR`, 3 `fc-01M97GP60MBQKNBAH56JNZ3ERE`, 4 `fc-01M97GP8D2W5J6W6M71E5K6WTX`, 6 `fc-01M97GPAGT88FY4VT1K0XXF4WY`, 7 `fc-01M97GPCKM9A48TSRSDXJ44VGR`, 8 `fc-01M97GPEXZ2DG78NNJFK45WQ4T`, 15 `fc-01M97GPH8F4DQRXN58FC7EJP6Q`;
+  - CPU 9 `fc-01M97GPT4ZAS4G641DW5SKTCG6`, 10 `fc-01M97GPWGG7HPSE29HK91S01BH`, 13 `fc-01M97GPYTP5JN29VB7AD9EQZK9`.
+- **2026-12-07:**
+  - done: 2, 4, 6 (`…0547_exp1_qwen3.5-2b-base_fixedctx-test-e5e99c`), 7 (`…0547_exp2_…_fixedctx-test-820b9d`), 8 (`…0547_nodemo_…_nodemo-test-7a54fb`), 15 (`…0548_exp1_…_orders70-test-e54426`);
+  - submitted: 11 `fc-01M97HM5SVK2XXDP11BRNMN4VS`, 12 `fc-01M97HM8881S42VK1HBNHTDTGC`, 5 `fc-01M97J6XEA0SJQ1V6S1ZB45MZE` (direction from `…0547_steering_…_select-311300`).
+- **Later on 2026-12-07:**
+  - **done:**
+    - 1 `…0547_patching_…_exp1-order-5f1811`;
+    - 3 `…0547_exp1_qwen3.5-9b-base_main-test-db54d9` (acc 0.825; calibrated 0.888);
+    - 5 `…0614_steering_…_test-79fde9`;
+    - 9 `…0548_ctxgeom_…-6d2921`.
+  - **Job 11's first attempt was preempted** (`…0604_ctxgeom_…-05d9fa`, status failed, KeyboardInterrupt). Modal restarted it as `…0643_ctxgeom_…-0e2492`; the failed dir is not a result.
+  - **Local (clean, 978dfa2):**
+    - D-030 confirmatory `results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030` (C1-C4 all confirmed);
+    - `results/20261207-0213_patchinganalysis_qwen3.5-2b-base_patching-analysis-test`.
+  - **Figures made:** `patching`, `patching_summary_test`, `steering`.
+- **Preemptions (~07:58 UTC):** the preemptible CPU jobs were restarting from scratch (13 three times, 11 twice, 10 once). 11 and 13 were cancelled and resubmitted on the non-preemptible `--cpu --long`: 13 `fc-01M97R6S8R6QM8DAMRVJ6TGWVX`, 11 `fc-01M97R6VFF28XQCAV08NN0S2BA`. 10's retry (`…0658_ctxgeom_…-4a04db`) was left running. Run dirs with status failed / no end from preempted attempts are not results.
+- **Local 9B chain (clean, 978dfa2):**
+  - step 1 `results/20261207-0229_exp1_qwen3.5-9b-base_analysis-9b` (test rho 0.405 [0.260, 0.530], state 20);
+  - step 2 `results/20261207-0243_exp1p2_qwen3.5-9b-base_p2` (order effect +0.355 [0.326, 0.382]);
+  - step 3 `results/20261207-0246_exp1prompt_qwen3.5-9b-base_prompt-level`;
+  - step 4 `results/20261207-0252_exp1order_qwen3.5-9b-base_order`;
+  - step 6 `results/20261207-0256_exp1promptpred_qwen3.5-9b-base_prompt-predictor-9b`;
+  - step 5 waits for 14.
+- **BATCH COMPLETE (2026-12-07):**
+  - **Jobs 10-14:** 10 `…0658_ctxgeom_…-4a04db`, 11 `…0759_ctxgeom_…-c67b81` (long), 12 `…0604_ctxgeom_…-874c14`, 13 `…0759_readoutalign_qwen3.5-9b-base_ridge-all-3966a7` (long), 14 `…1422_readoutalign_qwen3.5-9b-base_ridge-all-03588b` (long, `fc-01M98E4R9W54A9FR252PV9NEEH`).
+  - All results pulled. The Modal app was stopped (`modal app stop`, the student's request): no containers left.
+  - **Local:**
+    - 9B chain step 5 `results/20261207-0929_exp1gap_qwen3.5-9b-base_gap`;
+    - 9B observer test `results/20261207-0931_exp1observer_qwen3.5-9b-base_observer-test-9b`.
+  - **Figures:** `readout_bottleneck` (both models), `context_geometry_exp1/exp2`.
+  - The stash was popped and everything committed. Results are in DECISIONS D-030, D-031, D-035, D-037.
+  - **Next deploy:** a new `modal deploy` is needed, because the app is stopped.
+- **Uncommitted on purpose:** a figure-code change is in `git stash` ("observer figure: test fixed-context calibration"). Committing moves HEAD off the deployed 978dfa2, and `submit` would then refuse job 14. Pop the stash and commit once 14 is submitted.
+
 **Before anything runs:**
 1. ~~Commit~~ done 2026-12-05 (`0bddca9`).
 2. ~~D-030 sign-off~~ done 2026-12-05: `frozen: true`, committed. (D-031 approved

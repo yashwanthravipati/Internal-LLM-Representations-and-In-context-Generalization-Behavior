@@ -412,7 +412,8 @@ RUN_KEYS = {"exp1_rho_by_layer": ["exp1"], "exp1_scatter": ["exp1"],
             "exp1_prompt_predictor": ["promptpred"], "steering": ["select", "test"],
             "readout_bottleneck": ["align", "align_test", "gap"],
             "prior_checks": ["priorchecks"],
-            "observer_summary": ["observer_fit", "observer_test", "observer_fit_b"],
+            "observer_summary": ["observer_fit", "observer_test", "observer_fit_b",
+                                 "observer_test_fixedctx"],
             "observer_orders": ["observer_test", "observer_new"]}
 
 
@@ -422,7 +423,8 @@ def test_every_figure_function_is_covered():
 
 @pytest.mark.parametrize("name", sorted(RUN_KEYS))
 def test_figure_renders(name, runs, tmp_path):
-    keys = {"select": "steer_select", "test": "steer_test", "align_test": "align_fixed"}
+    keys = {"select": "steer_select", "test": "steer_test", "align_test": "align_fixed",
+            "observer_test_fixedctx": "observer_test"}
     entry = {"name": name, "runs": {k: str(runs[keys.get(k, k)]) for k in RUN_KEYS[name]},
              "status": "final"}
     path = mf.make_one(entry, fig_dir=tmp_path)

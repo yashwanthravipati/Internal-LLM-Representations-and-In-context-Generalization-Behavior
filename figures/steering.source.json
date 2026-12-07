@@ -1,0 +1,26 @@
+{
+  "figure": {
+    "name": "steering",
+    "ticket": "T-044",
+    "caption": "Removing the order direction at the answer position (D-031) - state choice on val, accuracy by pattern answer and the contrast with variance-matched random directions on test.",
+    "runs": {
+      "select": "results/20261207-0547_steering_qwen3.5-2b-base_select-311300",
+      "test": "results/20261207-0614_steering_qwen3.5-2b-base_test-79fde9"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "select": {
+      "run_dir": "results/20261207-0547_steering_qwen3.5-2b-base_select-311300",
+      "run_id": "20261207-0547_steering_qwen3.5-2b-base_select-311300",
+      "git_commit": "978dfa2b9864a36813ea50aeab2da8635a52acd7",
+      "status": "ok"
+    },
+    "test": {
+      "run_dir": "results/20261207-0614_steering_qwen3.5-2b-base_test-79fde9",
+      "run_id": "20261207-0614_steering_qwen3.5-2b-base_test-79fde9",
+      "git_commit": "978dfa2b9864a36813ea50aeab2da8635a52acd7",
+      "status": "ok"
+    }
+  }
+}

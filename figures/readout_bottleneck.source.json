@@ -1,0 +1,54 @@
+{
+  "figure": {
+    "name": "readout_bottleneck",
+    "ticket": "T-051",
+    "caption": "Where the answer is lost, 2B vs 9B (m = 2) - decoder of the model's own states vs theory, prototype learner and the model's answers (D-035).",
+    "runs": {
+      "align": "results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8",
+      "align_test": "results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273",
+      "gap": "results/20261205-1654_exp1gap_qwen3.5-2b-base_gap-test",
+      "align_b": "results/20261207-0759_readoutalign_qwen3.5-9b-base_ridge-all-3966a7",
+      "align_test_b": "results/20261207-1422_readoutalign_qwen3.5-9b-base_ridge-all-03588b",
+      "gap_b": "results/20261207-0929_exp1gap_qwen3.5-9b-base_gap"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "align": {
+      "run_dir": "results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8",
+      "run_id": "20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8",
+      "git_commit": "7c347ee5d6600b73604d65411d42534456dc5cdb",
+      "status": "ok"
+    },
+    "align_test": {
+      "run_dir": "results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273",
+      "run_id": "20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273",
+      "git_commit": "2208d115354c8a751236e923d111bbf2c2a22018",
+      "status": "ok"
+    },
+    "gap": {
+      "run_dir": "results/20261205-1654_exp1gap_qwen3.5-2b-base_gap-test",
+      "run_id": "20261205-1654_exp1gap_qwen3.5-2b-base_gap-test",
+      "git_commit": "d0106a08b3094a1330ed20c49c1c9af573defdd7",
+      "status": "ok"
+    },
+    "align_b": {
+      "run_dir": "results/20261207-0759_readoutalign_qwen3.5-9b-base_ridge-all-3966a7",
+      "run_id": "20261207-0759_readoutalign_qwen3.5-9b-base_ridge-all-3966a7",
+      "git_commit": "978dfa2b9864a36813ea50aeab2da8635a52acd7",
+      "status": "ok"
+    },
+    "align_test_b": {
+      "run_dir": "results/20261207-1422_readoutalign_qwen3.5-9b-base_ridge-all-03588b",
+      "run_id": "20261207-1422_readoutalign_qwen3.5-9b-base_ridge-all-03588b",
+      "git_commit": "978dfa2b9864a36813ea50aeab2da8635a52acd7",
+      "status": "ok"
+    },
+    "gap_b": {
+      "run_dir": "results/20261207-0929_exp1gap_qwen3.5-9b-base_gap",
+      "run_id": "20261207-0929_exp1gap_qwen3.5-9b-base_gap",
+      "git_commit": "978dfa2b9864a36813ea50aeab2da8635a52acd7",
+      "status": "ok"
+    }
+  }
+}

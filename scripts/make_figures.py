@@ -900,7 +900,8 @@ def observer_summary(runs):
     observer per m (val fits, per model); (d) calibration with no extra model runs in the
     fixed-context runs; (e) theory vs the model's sensitivity, error and criterion (test);
     (f) readout efficiency (test). Keys: observer_fit (2B val fit run), observer_test (2B test
-    run); optional observer_fit_b (second model's fit run)."""
+    run); optional observer_fit_b (second model's fit run) and observer_test_fixedctx (a test
+    run with --fixedctx, for the test fixed-context calibration)."""
     fits = [runs["observer_fit"]] + ([runs["observer_fit_b"]] if "observer_fit_b" in runs else [])
     test = runs["observer_test"]
     fig, axes = plt.subplots(2, 3, figsize=(15, 7.6))
@@ -944,8 +945,10 @@ def observer_summary(runs):
             ax.set(ylabel="Evidence weight (1 = calibrated ideal)", title=title)
         ax.legend(fontsize=6)
     ax = axes[1][0]
-    cal = pd.concat([pd.read_csv(r / "calibration.csv").assign(src=r.name)
-                     for r in (runs["observer_fit"], test)])
+    cal_runs = [runs["observer_fit"], test] + ([runs["observer_test_fixedctx"]]
+                                               if "observer_test_fixedctx" in runs else [])
+    cal = pd.concat([pd.read_csv(r / "calibration.csv").assign(src=r.name) for r in cal_runs])
+    cal["data"] = [d + (" (test)" if d == "fixed context" else "") for d in cal.data]
     cal = cal[cal.data.str.startswith("fixed context")]
     cols = [("raw", "raw", INK_MUTED), ("content_free", "N/A (+1 pass)", ROLE_COLORS["llm"]),
             ("sequence_predicted_bias", "label sequence\n(no extra pass)",

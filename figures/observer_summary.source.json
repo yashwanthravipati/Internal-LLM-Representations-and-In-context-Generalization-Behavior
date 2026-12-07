@@ -6,7 +6,8 @@
     "runs": {
       "observer_fit": "results/20261205-1801_exp1observer_qwen3.5-2b-base_observer-fit-2b",
       "observer_test": "results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b",
-      "observer_fit_b": "results/20261207-0036_exp1observer_qwen3.5-9b-base_observer-fit-9b"
+      "observer_fit_b": "results/20261207-0036_exp1observer_qwen3.5-9b-base_observer-fit-9b",
+      "observer_test_fixedctx": "results/20261207-0105_exp1observer_qwen3.5-2b-base_observer-test-fixedctx"
     },
     "status": "exploratory"
   },
@@ -27,6 +28,12 @@
       "run_dir": "results/20261207-0036_exp1observer_qwen3.5-9b-base_observer-fit-9b",
       "run_id": "20261207-0036_exp1observer_qwen3.5-9b-base_observer-fit-9b",
       "git_commit": "65e38ca0942e265dcd42a19bc22b45a6b1377bfb",
+      "status": "ok"
+    },
+    "observer_test_fixedctx": {
+      "run_dir": "results/20261207-0105_exp1observer_qwen3.5-2b-base_observer-test-fixedctx",
+      "run_id": "20261207-0105_exp1observer_qwen3.5-2b-base_observer-test-fixedctx",
+      "git_commit": "978dfa2b9864a36813ea50aeab2da8635a52acd7",
       "status": "ok"
     }
   }

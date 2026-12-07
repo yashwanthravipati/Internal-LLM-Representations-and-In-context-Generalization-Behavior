@@ -296,6 +296,15 @@ Format:
   - Refusals added in the 2026-12-02 review: the evaluator also refuses a non-finite estimate, CI or p, or under 99% finite bootstrap draws (recovery is undefined when resampled source and target accuracies tie), and a prompt file that no longer matches its frozen hash; `run_patching.py` refuses a full test-split run before the model loads unless the frozen file says `frozen: true`, names the prompt set's hash and the tree is clean and committed, so a premature launch cannot look at the test split. In the write-up: each test is decided by its Holm-adjusted p, so for C2/C4 an interval inside the margin can still leave H0 standing after Holm (as for P4).
 - Alternatives: a fixed margin of 0.10 for C2 (stricter, but a joint window patch was never run on val, so its size is unknown); patching only single query states (no window). Either can replace the above before the freeze.
 - Cost: about 25 min on an A10G for both runs (the val runs took 11 and 2 min on 1,000 and 720 targets; the review's estimate is 22 and 3 min).
+- **Result (2026-12-07; confirmatory, all four claims confirmed).**
+  - Runs on Modal from clean commit 978dfa2: job 1 `results/20261207-0547_patching_qwen3.5-2b-base_exp1-order-5f1811`, job 2 `results/20261207-0547_patching_qwen3.5-2b-base_exp2-4dd0ff`.
+  - Evaluation: `results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030` ("every check passed"). Holm over four; each p = 0.0005, Holm p = 0.002.
+  - **C1:** answer-position state 17 restores 0.996 [0.942, 1.050] of the gap (> 0.5).
+  - **C2:** query-word window 5-14 restores 0.027 [0.013, 0.041] (inside ±0.235; equivalence).
+  - **C3:** Exp 2, answer position (other cue − shuffled) −0.116 [−0.177, −0.056] (< 0).
+  - **C4:** Exp 2, query word −0.002 [−0.013, 0.009] (inside ±0.029; equivalence).
+  - In both experiments, what changes the answer is carried at the answer position, not in the query word's representation.
+  - Figures: `patching` (final), `patching_summary_test` (from `results/20261207-0213_patchinganalysis_qwen3.5-2b-base_patching-analysis-test`).
 
 ## D-031 — Removing the order direction at the answer position (T-044 follow-up)
 - Date: 2026-12-02 · Status: **approved by the student 2026-12-02; not yet run** (code tested on a tiny model) · Ticket: T-044
@@ -307,6 +316,14 @@ Format:
 - Reading it: removing a shortcut should raise accuracy where the answer breaks the pattern and lower it where it continues it, so overall accuracy may barely move. Success is the order effect falling and breaks accuracy rising beyond the matched controls. If patching the whole state works (D-030) but this does not, the order signal is in the state but not along one direction; that is reported as such.
 - **Per label set (2026-12-02, from a real-model smoke test on val):** the order directions estimated separately for foo/bar and zip/zap are nearly orthogonal (cosine 0.06-0.09 at states 16-17, while the two correct-label cells of one set agree at 0.62), so a shared direction would remove only part of either. Directions, controls and reference means are therefore per label set, and each prompt is ablated along its own label set's direction. The same smoke test showed the raw order direction leaning on the correct-label direction (cosine 0.30-0.35), which the orthogonalisation removes. (Smoke-test numbers come from 400 + 300 val prompts and only informed the design.)
 - Cost: select about 17-30 min (about 100k forward passes), test about 25-40 min (about 135k) on an A10G (estimates; the smoke test ran about 100 passes/s).
+- **Result (2026-12-07; exploratory).**
+  - Runs: select (val) `results/20261207-0547_steering_qwen3.5-2b-base_select-311300` (state 19); test `results/20261207-0614_steering_qwen3.5-2b-base_test-79fde9`. Both on Modal from 978dfa2.
+  - **On 44,640 m = 2 test prompts:** removing each label set's order direction at state 19 lowers the order effect from 0.545 to 0.452 (−0.093 [−0.110, −0.077]).
+  - **Against variance-matched random directions** (6,000 prompts): −0.073 [−0.103, −0.043].
+  - **Accuracy:** "breaks" prompts +0.038 [0.018, 0.062], "continues" −0.034 [−0.052, −0.016], overall unchanged (+0.002 [−0.007, 0.012]). The gap to Eq. 1's error is unchanged (+0.349 -> +0.350).
+  - **Reading:** the direction carries part (~17%) of the order effect. Removing it trades accuracy between pattern types rather than moving the model toward the category evidence.
+  - **Positive control:** removing the correct-label direction lowers accuracy (0.56 vs 0.61).
+  - Figure: `steering`.
 
 ## D-032 — Exploratory analyses after the test results (2026-12-02)
 - Date: 2026-12-02 · Status: **done (exploratory)** · Tickets: T-026, T-028, T-044
@@ -354,6 +371,12 @@ Format:
 - **4. Kirsanov held out.** The val context-geometry runs (`results/20261130-0422/0423_ctxgeom…`) show the demos raising the query items' category separability in the middle layers in Exp 1 (leave-one-out accuracy 0.99 vs 0.94-0.96 with no demos), and in Exp 2 the same rise for the cued and uncued attributes and for main, random-label and swapped-cue demos: the demo items reshape representations generically, and what is specific to the demonstrated grouping happens at the readout (P3/P4). Test versions: `exp1_fixedctx_test` (10,836 prompts, d55533f1eece), `exp2_fixedctx_test` (the D-030 set, 63235b590218; its behavior run comes after D-030's freeze) and `nodemo_test` (601 prompts, 7f4f3e90ab38), all test items only (checked: no overlap with any val set); behavior runs with query-item states, then `run_context_geometry.py` (with the clustered CIs of D-034) on val again and on test.
 - Workspace: `yravipati` (its December credit has reset). It holds the 2B, 2B-instruct and 9B weights, the lens, the 9B val cache and the 2B val caches (fixed-context, no-demo), so the whole next batch runs there. Commands: docs/RUNLOG.md.
 - Not done, on purpose: more J-lens work and a P5 re-analysis (honest nulls; the readout account explains them), more learning rules (nearest-neighbour, exemplar, similarity-weighted and recency are done), m = 8 (too few test items per category).
+- **Kirsanov held out on test: result (2026-12-07; exploratory).**
+  - **Runs:** job 11 `results/20261207-0759_ctxgeom_qwen3.5-2b-base_context-geometry-c67b81` (Exp 1, 420 contexts) and job 12 `results/20261207-0604_ctxgeom_qwen3.5-2b-base_context-geometry-874c14` (Exp 2, 192 contexts). The no-demo baseline is job 8. Val reruns with clustered CIs: jobs 9 `…0548_ctxgeom_…-6d2921` and 10 `…0658_ctxgeom_…-4a04db`.
+  - **Exp 1:** one demo context increases the query items' normalized category-centroid distance in the middle states: +0.21 to +0.39 at states 4-14 (state 10: +0.39 [0.36, 0.42]). It falls back to about 0 or slightly below at 18-22. Nearest-centroid accuracy is 0.98-0.995 in context vs 0.95-0.97 without demos.
+  - **Exp 2:** the same mid-state increase, but small (+0.03 to +0.06 at states 6-14) and the same for the cued and the uncued attribute. It is also the same under random-label and swapped-cue demos. Late states (18-22) show a decrease for both.
+  - **Reading:** in-context geometry changes are not specific to the demonstrated grouping. This agrees with D-030 C3/C4 (the cue acts at the answer position, not on the query word), i.e. selection in the readout (Mante 2013) rather than compression of the irrelevant dimension (Flesch 2022).
+  - **Figures:** `context_geometry_exp1`, `context_geometry_exp2`.
 
 ## D-036 — Checks of the content-free prior (2026-12-05)
 - Date: 2026-12-05 · Status: **accepted (student, 2026-12-05); design fixed before the runs; run 2026-12-05 (`results/20261205-1657_exp1priorchecks_qwen3.5-2b-base_prior-checks`, clean commit b6815e0)** · Tickets: T-026, T-028
@@ -468,7 +491,29 @@ Format:
     - **Signal detection (negative):** theory vs pair sensitivity d' 0.560 vs soft error 0.566; criterion −0.07; task level with the predicted prior removed 0.398, the same as raw. Separating sensitivity, or removing the predicted prior, does not make the theory fit better.
     - **Readout efficiency (test):** m = 2 0.25-0.27 (all), 0.31 (no simple pattern); m = 4 0.71 (decision), 0.86 (query item).
     - **Ideal observer accuracy:** 0.968 on test; the model 0.745.
-  - **Still to run (needs the go on compute):** 6b (job 15 in RUNLOG), the test fixed-context calibration (job 6), the 9B test (jobs 3, 13, 14).
+  - **6b, the 70-order set: CONFIRMED** (2026-12-07; 2B run `results/20261207-0548_exp1_qwen3.5-2b-base_orders70-test-e54426` on Modal from 978dfa2; scored by `results/20261207-0104_exp1observer_qwen3.5-2b-base_observer-new-orders` against the predictions committed in 8e30863).
+    - Over the 70 m = 4 orders, the frozen DBM prior predicts:
+      - the measured content-free prior: Spearman 0.393 (p = 0.001), Pearson 0.54;
+      - the model's mean first-label log-odds: 0.703 (p < 0.001), Pearson 0.86.
+
+      Both pre-specified criteria are met.
+    - The frozen Bayesian observer's predicted accuracy per order vs observed: Spearman 0.386 (p = 0.001), but Pearson 0.16. It ranks the orders but compresses their range badly (predicted 0.85-0.91, observed 0.54-0.97; e.g. FFFFSSSS predicted 0.91, observed 0.54).
+    - The six m = 4 orders in the main test set (rho ≈ 0) were too few to show this.
+  - **Calibration on the test fixed-context run: met** (job 6 `results/20261207-0547_exp1_qwen3.5-2b-base_fixedctx-test-e5e99c`; frozen batch-fitted DBM; `results/20261207-0105_exp1observer_qwen3.5-2b-base_observer-test-fixedctx`, a separate frozen test-mode evaluation run only for this row).
+    - Accuracy: raw 0.735; "N/A" 0.731; label sequence alone 0.779; batch plain 0.837; batch by label 0.861; best threshold 0.917.
+    - With no extra forward pass, the label sequence recovers 35% of batch-by-label calibration's gain and 43% of plain batch's (val: 30% / 38%).
+  - **9B test, evaluated once from the frozen spec** (2026-12-07; `results/20261207-0931_exp1observer_qwen3.5-9b-base_observer-test-9b`; behavior job 3, theory `results/20261207-0229_exp1_qwen3.5-9b-base_analysis-9b`, decoder job 14).
+    - **Criteria:**
+      - Bayesian over order +0.0059 [0.0029, 0.0091] (met; m = 2 −0.003, m = 4 +0.015);
+      - additive over switching +0.036 [0.031, 0.042] (met);
+      - vs prototype + order −0.0001 [−0.0020, 0.0015] (tie, not better).
+    - **Measured prior:** the model's own measured prior + order beats the Bayesian observer by +0.047 (m = 2 +0.115).
+    - **Calibration:** "N/A" calibration helps the 9B (0.825 -> 0.888), unlike the 2B (0.745 -> 0.743). No batch-fitted sequence model exists for the 9B (no 9B fixed-context run).
+    - **Sequence prior:** DBM R^2 0.246 on test (pattern categories 0.629). The frozen 9B prior ranks the m = 2 orders' log-odds (Spearman 0.94, p = 0.005), not the m = 4 ones (6 orders).
+    - **Signal detection:** theory vs pair d' 0.49 [0.36, 0.63] vs soft error 0.47; with the predicted prior removed 0.413 vs raw 0.405 (no meaningful gain).
+    - **Readout efficiency** (model d' / own-decoder d'): m = 2 0.36-0.48, m = 4 0.83-0.98, all above the 2B's (0.25-0.31, 0.71-0.86). The 9B reads out more of what its states hold, but at m = 2 still less than half.
+    - **Ideal observer accuracy:** 0.959; the model 0.825.
+  - **Compute:** all done; the Modal app was stopped after the last pull (2026-12-07).
 
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)

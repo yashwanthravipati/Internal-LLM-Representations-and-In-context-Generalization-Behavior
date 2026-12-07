@@ -1,0 +1,20 @@
+{
+  "figure": {
+    "name": "patching",
+    "fn": "patching",
+    "ticket": "T-044",
+    "caption": "Exp 1 order patching by state on the test split (D-030).",
+    "runs": {
+      "patching": "results/20261207-0547_patching_qwen3.5-2b-base_exp1-order-5f1811"
+    },
+    "status": "final"
+  },
+  "sources": {
+    "patching": {
+      "run_dir": "results/20261207-0547_patching_qwen3.5-2b-base_exp1-order-5f1811",
+      "run_id": "20261207-0547_patching_qwen3.5-2b-base_exp1-order-5f1811",
+      "git_commit": "978dfa2b9864a36813ea50aeab2da8635a52acd7",
+      "status": "ok"
+    }
+  }
+}

@@ -44,3 +44,11 @@ Promoted from a stretch goal by D-026: every result so far is correlational ("de
 - 2026-12-02 (claude): D-031 approved by the student; still not run. Added a variance-matched random-direction control (`matched_random_directions`, analysis/steering.py, tested): isotropic random directions barely move a residual state, so the select step now picks the state against matched controls, and the test run reports the ablation minus the matched controls on the same prompts (`beyond_matched.csv`, bootstrap over category pairs), with isotropic directions for reference. Figure `steering` (make_figures.py, pending entry in the manifest). Run-log commands updated.
 - 2026-12-02 (claude): Review fixes. D-030: Exp 2 bootstraps demo contexts (val C3 CI [-0.171, -0.068]); the evaluator refuses non-finite results, under 99% finite draws, a changed prompt file and another model revision; `run_patching.py` refuses a full test run before the freeze. Wording: the Exp 2 decision contrast 0.117 is in accuracy (the follows-source difference is 0.069). D-031: the ablated direction is orthogonal to the correct-label direction; matched controls also avoid the label-set axis; a correct-label ablation is the positive control; state selection has a damage check on no-pattern prompts; CIs use the category bootstrap; one reference population for all directions; the theory run is checked before GPU work; full test runs need a clean tree. All tested (tiny model).
 - 2026-12-05 (claude): D-030 signed off by the student and frozen (`frozen: true`); the test runs wait for the student's go on deployment.
+- 2026-12-07 (claude): The compute batch ran on Modal from clean commit 978dfa2 (the student's go, 2026-12-06).
+  - **D-030 confirmatory, all four claims confirmed:** `results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030`; Holm p = 0.002 each.
+    - C1: 0.996 [0.942, 1.050].
+    - C2: 0.027 [0.013, 0.041].
+    - C3: −0.116 [−0.177, −0.056].
+    - C4: −0.002 [−0.013, 0.009].
+  - **D-031 steering (exploratory):** state 19; order effect −0.093 [−0.110, −0.077]; beyond matched random −0.073 [−0.103, −0.043]; accuracy unchanged. Runs `…0547_steering_…_select-311300`, `…0614_steering_…_test-79fde9`.
+  - **Figures:** `patching`, `patching_summary_test`, `steering`. Details in DECISIONS D-030, D-031.

@@ -42,3 +42,10 @@ Promoted from a stretch goal by the midterm feedback (D-022): performance is low
 - 2026-11-29 (claude): The 9B configs now use the D-010 design's val prompts (`exp1_main_val`), like the 2B runs: `exp1_main_val_9b-base.yaml` (renamed from exp1_states_val), `exp1_timing_9b-base.yaml`. Preflight: the 2B-Base, 2B and 9B-Base tokenizers are identical (same vocabulary hash; labels single tokens); weights (4.5 / 4.5 / 19.3 GB) and lens files exist on Hugging Face; 9B states ~53 GB in memory, within the large container's 96 GB.
 - 2026-12-02 (claude): Test replication prepared, not run: `configs/runs/exp1_main_test_9b-base.yaml` (behavior only, no activation cache; the 9B neutral cache is local). Commands and the local P1/P2 analyses: docs/RUNLOG.md, "Next compute batch".
 - 2026-12-02 (claude): D-035: the 9B test run now caches query-item and decision states, for the decoder-vs-model analysis on 9B (does scale improve the readout or the representation?). Val: 9B right on 70% of m = 2 prompts vs 61% (2B), 53% vs 34% where the answer breaks the pattern, 96% vs 88% at m = 4. The batch runs in yravipati (9B weights and val cache there); the 9B chain of analyses is listed in docs/RUNLOG.md.
+- 2026-12-07 (claude): 9B test (job 3, `…0547_exp1_qwen3.5-9b-base_main-test-db54d9`; acc 0.825, calibrated 0.888) and the local 9B chain:
+  - **Theory:** test rho 0.405 [0.260, 0.530], state 20 (`…0229_…_analysis-9b`).
+  - **Order effect:** +0.355 [0.326, 0.382] (`…0243_exp1p2_…`).
+  - **Other chain runs:** prompt level `…0246`, order `…0252`, prompt predictor `…0256`, gap `…0929_exp1gap_…` (m = 2 error 0.311 vs answer-position decoder 0.064, theory 0.092).
+  - **Decoder:** val `…0759_readoutalign_…-3966a7`, test `…1422_readoutalign_…-03588b`.
+  - **Observer test:** `…0931_exp1observer_…-9b` (readout efficiency m = 2 0.36-0.48, m = 4 0.83-0.98).
+  - Figure `readout_bottleneck` now has both models. Exploratory (T-051 is a stretch item).

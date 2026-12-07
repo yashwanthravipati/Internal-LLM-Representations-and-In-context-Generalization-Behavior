@@ -116,6 +116,12 @@ figures:
     caption: Patching - where the order takes over (Exp 1) and where the rule is applied (Exp 2) (val).
     runs: {patchanalysis: results/20261205-1644_patchinganalysis_qwen3.5-2b-base_patching-analysis}
     status: exploratory
+  - name: patching_summary_test
+    fn: patching_summary
+    ticket: T-044
+    caption: Patching - where the order takes over (Exp 1) and where the rule is applied (Exp 2) (test split; the confirmatory D-030 numbers are in results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030).
+    runs: {patchanalysis: results/20261207-0213_patchinganalysis_qwen3.5-2b-base_patching-analysis-test}
+    status: exploratory
   - name: exp1_layer_story
     ticket: T-044
     caption: The answer position by depth - decoder (val), lens (test) and patching recovery (val).
@@ -167,12 +173,12 @@ figures:
   - name: observer_summary
     ticket: T-102
     caption: Observer models of the 2B behavior (D-037) - Bayesian, simple and switching observers vs references (log-likelihood gain over order, val out of fold and test), prior over-weighting and evidence efficiency (2B vs 9B, val), calibration from the label sequence alone, theory vs sensitivity and bias, readout efficiency.
-    runs: {observer_fit: results/20261205-1801_exp1observer_qwen3.5-2b-base_observer-fit-2b, observer_test: results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b, observer_fit_b: results/20261207-0036_exp1observer_qwen3.5-9b-base_observer-fit-9b}
+    runs: {observer_fit: results/20261205-1801_exp1observer_qwen3.5-2b-base_observer-fit-2b, observer_test: results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b, observer_fit_b: results/20261207-0036_exp1observer_qwen3.5-9b-base_observer-fit-9b, observer_test_fixedctx: results/20261207-0105_exp1observer_qwen3.5-2b-base_observer-test-fixedctx}
     status: exploratory
   - name: observer_orders
     ticket: T-102
-    caption: Frozen sequence prior per label order vs the model (D-037 task 6) - existing test prompts by m. Add observer_new (the test-new run on exp1_orders70_test, after GPU job 15) for the 70-order panels.
-    runs: {observer_test: results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b}
+    caption: Frozen sequence prior per label order vs the model (D-037 task 6) - existing test prompts by m, and the 70-order set built after the freeze (frozen predictions vs measured).
+    runs: {observer_test: results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b, observer_new: results/20261207-0104_exp1observer_qwen3.5-2b-base_observer-new-orders}
     status: exploratory
 
   # ---- pending: the next compute batch (docs/RUNLOG.md) ----
@@ -180,27 +186,27 @@ figures:
     fn: patching
     ticket: T-044
     caption: Exp 1 order patching by state on the test split (D-030).
-    runs: {patching: results/<exp1-order patching run on exp1_orderpairs_test>}
+    runs: {patching: results/20261207-0547_patching_qwen3.5-2b-base_exp1-order-5f1811}
     status: final
   - name: steering
     ticket: T-044
     caption: Removing the order direction at the answer position (D-031) - state choice on val, accuracy by pattern answer and the contrast with variance-matched random directions on test.
-    runs: {select: results/<run_steering select run on exp1_main_val>, test: results/<run_steering test run on exp1_main_test>}
+    runs: {select: results/20261207-0547_steering_qwen3.5-2b-base_select-311300, test: results/20261207-0614_steering_qwen3.5-2b-base_test-79fde9}
     status: exploratory
   - name: readout_bottleneck
     ticket: T-051
     caption: Where the answer is lost, 2B vs 9B (m = 2) - decoder of the model's own states vs theory, prototype learner and the model's answers (D-035).
-    runs: {align: results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8, align_test: results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273, gap: results/20261205-1654_exp1gap_qwen3.5-2b-base_gap-test, align_b: results/<9B readoutalign run on 9B val>, align_test_b: results/<9B readoutalign run on 9B test, --state-from the val run>, gap_b: results/<9B gap run on test>}
+    runs: {align: results/20261130-0441_readoutalign_qwen3.5-2b-base_ridge-all-e730d8, align_test: results/20261130-1726_readoutalign_qwen3.5-2b-base_ridge-all-c8f273, gap: results/20261205-1654_exp1gap_qwen3.5-2b-base_gap-test, align_b: results/20261207-0759_readoutalign_qwen3.5-9b-base_ridge-all-3966a7, align_test_b: results/20261207-1422_readoutalign_qwen3.5-9b-base_ridge-all-03588b, gap_b: results/20261207-0929_exp1gap_qwen3.5-9b-base_gap}
     status: exploratory
   - name: context_geometry_exp1
     fn: context_geometry
     ticket: T-027
     caption: Kirsanov design, Exp 1 - query-item category geometry under one demo context vs no demos, by depth (test; D-035).
-    runs: {ctxgeom: results/<context-geometry run on exp1_fixedctx_test + nodemo_test>}
+    runs: {ctxgeom: results/20261207-0759_ctxgeom_qwen3.5-2b-base_context-geometry-c67b81}
     status: exploratory
   - name: context_geometry_exp2
     fn: context_geometry
     ticket: T-027
     caption: Kirsanov design, Exp 2 - cued and uncued geometry under main, random-label and swapped-cue demos vs no demos (test; D-035).
-    runs: {ctxgeom: results/<context-geometry run on exp2_fixedctx_test + nodemo_test>}
+    runs: {ctxgeom: results/20261207-0604_ctxgeom_qwen3.5-2b-base_context-geometry-874c14}
     status: exploratory

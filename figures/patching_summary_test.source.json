@@ -1,0 +1,20 @@
+{
+  "figure": {
+    "name": "patching_summary_test",
+    "fn": "patching_summary",
+    "ticket": "T-044",
+    "caption": "Patching - where the order takes over (Exp 1) and where the rule is applied (Exp 2) (test split; the confirmatory D-030 numbers are in results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030).",
+    "runs": {
+      "patchanalysis": "results/20261207-0213_patchinganalysis_qwen3.5-2b-base_patching-analysis-test"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "patchanalysis": {
+      "run_dir": "results/20261207-0213_patchinganalysis_qwen3.5-2b-base_patching-analysis-test",
+      "run_id": "20261207-0213_patchinganalysis_qwen3.5-2b-base_patching-analysis-test",
+      "git_commit": "978dfa2b9864a36813ea50aeab2da8635a52acd7",
+      "status": "ok"
+    }
+  }
+}
