@@ -91,6 +91,19 @@ Cite these. The sections after this one are the history up to 2026-11-29: kept f
 | Part B, first set, v1 | `20261209-0138_exp1orderchoice_qwen3.5-2b-base_order-choice-v1-first-set` |
 | Part C, DBM parameters | `20261209-0150_exp1dbmparams_multiple_dbm-params` |
 
+**Component ablation at the answer position (D-040; freeze commit b2071aa)**
+
+| What | Canonical run |
+|---|---|
+| Val scan + push-ranking selection (Modal job 17) | `20261209-1927_ablation_qwen3.5-2b-base_select-314a78` |
+| Val pure-ranking selection (job 18, exploratory) | `20261209-2018_ablation_qwen3.5-2b-base_select-pure-0609e5` |
+| Val observer analysis + freeze | `20261209-1544_ablationobserver_qwen3.5-2b-base_val` |
+| Test, pre-registered push set L23.mlp + extra sets (job 19) | `20261209-2046_ablation_qwen3.5-2b-base_test-1a50c7` |
+| Test, pure set k = 16 (job 20, exploratory) | `20261209-2046_ablation_qwen3.5-2b-base_test-e42290` |
+| Test evaluation, push / pure | `20261209-1625_ablationobserver_qwen3.5-2b-base_test-push` / `20261209-1624_ablationobserver_qwen3.5-2b-base_test-pure` |
+
+The smoke run `20261209-1925_ablation_qwen3.5-2b-base_select-smoke-041390` (24 components) is a plumbing check, not a result.
+
 **Not results:**
 - preempted attempts with status failed / no end: `20261207-0548_ctxgeom_…-4df7b2`, `0604_…-05d9fa`, `0643_…-0e2492`, `0744_…-a1bed7`, `0548/0744/0758_readoutalign_…` (33d77e, baf38a, 509b2f);
 - the 2026-12-03 smoke tests (`20261203-*`);

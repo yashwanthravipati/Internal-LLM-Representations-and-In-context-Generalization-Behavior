@@ -1,0 +1,33 @@
+{
+  "figure": {
+    "name": "ablation",
+    "ticket": "T-103",
+    "caption": "D-040 - knocking out components at the answer position. Each component's habit and evidence effect (val), the top-k curve (val), test accuracy by pattern for the pre-registered set (L23.mlp) and the exploratory sets, and every set's change in the observer's prior and evidence weights (test).",
+    "runs": {
+      "ablation_select": "results/20261209-1927_ablation_qwen3.5-2b-base_select-314a78",
+      "ablation_test": "results/20261209-2046_ablation_qwen3.5-2b-base_test-1a50c7",
+      "ablation_obs": "results/20261209-1625_ablationobserver_qwen3.5-2b-base_test-push"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "ablation_select": {
+      "run_dir": "results/20261209-1927_ablation_qwen3.5-2b-base_select-314a78",
+      "run_id": "20261209-1927_ablation_qwen3.5-2b-base_select-314a78",
+      "git_commit": "cae10031dc4998d6719cc82a9806d47ab9b79992",
+      "status": "ok"
+    },
+    "ablation_test": {
+      "run_dir": "results/20261209-2046_ablation_qwen3.5-2b-base_test-1a50c7",
+      "run_id": "20261209-2046_ablation_qwen3.5-2b-base_test-1a50c7",
+      "git_commit": "b2071aaaa606ca9862d783741fa0c5f4229fe474",
+      "status": "ok"
+    },
+    "ablation_obs": {
+      "run_dir": "results/20261209-1625_ablationobserver_qwen3.5-2b-base_test-push",
+      "run_id": "20261209-1625_ablationobserver_qwen3.5-2b-base_test-push",
+      "git_commit": "fb33b61a1a70e2d375827628a82b2dabc4ddb718",
+      "status": "ok"
+    }
+  }
+}

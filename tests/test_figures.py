@@ -462,12 +462,13 @@ def runs(tmp_path_factory):
     (d / "summary.json").write_text(json.dumps({"n_components": 16, "selected_k": 2}))
     out["ablation_select"] = d
     d = _run(root, "ablation_test", {"mode": "test", "selected_components": names[:2],
-                                     "evidence_set": names[-2:]})
+                                     "extra_sets": {"evidence8": names[-2:],
+                                                    "suppress8": names[2:4]}})
     n = 300
     pr = pd.DataFrame({"pattern_answer": rng.choice(["continues", "breaks", "none"], n),
                        "margin_unablated": rng.normal(0.3, 1, n),
                        "margin_ablated": rng.normal(0.4, 1, n)})
-    for c in ("margin_matched_0", "margin_matched_1", "margin_evidence"):
+    for c in ("margin_matched_0", "margin_matched_1", "margin_evidence8", "margin_suppress8"):
         pr[c] = np.where(np.arange(n) < 120, rng.normal(0.3, 1, n), np.nan)
     pr.to_parquet(d / "prompts.parquet")
     out["ablation_test"] = d

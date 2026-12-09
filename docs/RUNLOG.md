@@ -39,6 +39,7 @@ Job status without the laptop: modal.com → workspace `juicy0785` → apps → 
     `scripts/run_ablation.py --mode test --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_main_test.jsonl --select-from results/20261209-1927_ablation_qwen3.5-2b-base_select-314a78 --theory results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix --extra-sets configs/ablation_frozen.yaml`
   - Job 20, the pure set: `fc-01M9E8WT93R0PVZW6JWKH7H901`:
     `scripts/run_ablation.py --mode test --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_main_test.jsonl --select-from results/20261209-2018_ablation_qwen3.5-2b-base_select-pure-0609e5 --theory results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix`
+- **Status (2026-12-09): DONE.** Jobs 19 (`…2046_ablation_…_test-1a50c7`) and 20 (`…test-e42290`) are ok and clean (b2071aa). Pulled; the yravipati app was stopped. Evaluated locally from fb33b61 (`…1625_…_test-push`, `…1624_…_test-pure`). Results are in D-040 and RESULTS_SUMMARY §4.
 - **Original plan (kept for reference):**
   1. Pull. Locally: `scripts/run_ablation_observer.py --mode val --select results/<job 17> --behavior results/20261130-0339_exp1_qwen3.5-2b-base_main-val --freeze`.
   2. Commit the freeze, redeploy, and submit job 18 (test, once):

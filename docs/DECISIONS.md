@@ -771,6 +771,33 @@ Format:
 - **Freeze** (`configs/ablation_frozen.yaml`, committed before either test run). Two tests, each with its own pre-drawn matched controls:
   - **push:** k = 1, L23.mlp. Pre-registered; criteria A1-A3, B1, B2. The exploratory extra sets run on its control subset.
   - **pure:** k = 16. **Exploratory**: the ranking was designed after the val scan, but the set, controls and criteria were fixed on val. Criteria A1-A3, **A4** (no-pattern accuracy beyond matched, CI lower bound above −0.02, i.e. the evidence is spared), B1 and B2. It runs as its own test (`--select-from` the pure run) on all 44,640 m = 2 test prompts.
+- **Test results (2026-12-09, once; jobs 19 and 20 on Modal from b2071aa; evaluated from clean fb33b61):**
+  - **Pre-registered: L23.mlp** (`results/20261209-2046_ablation_qwen3.5-2b-base_test-1a50c7`, `…1625_ablationobserver_…_test-push`):
+    - **A1 met:** order effect −0.150 [−0.191, −0.109] beyond matched.
+    - **A2 not met:** accuracy −0.030 [−0.045, −0.015] beyond matched, −0.021 from unablated.
+    - **A3 met:** breaks +0.057.
+    - **B1 not met:** ρ_Q 0.66 [0.65, 0.67], ρ_E 0.63 [0.56, 0.70]; the prior and the evidence fall alike.
+    - **B2 met:** predicted −0.023, observed −0.021 [−0.030, −0.013].
+    - The no-pattern accuracy drop (−0.055 beyond matched) and the theory link (Spearman 0.320 → 0.215) confirm it removes evidence too.
+  - **Exploratory: the pure set, k = 16** (`…test-e42290`, `…1624_ablationobserver_…_test-pure`):
+    - **A1 met:** −0.382 [−0.424, −0.342]; order effect 0.545 → 0.207.
+    - **A2 met:** +0.039 [+0.021, +0.057] beyond matched; 0.608 → 0.647 on all 44,640, +0.039 [+0.030, +0.048].
+    - **A3 met:** breaks +0.245 (continues −0.137).
+    - **A4 met:** no-pattern +0.009 [−0.018, +0.036].
+    - **B1 met:** ρ_Q 0.32 [0.30, 0.33], ρ_E 0.96 [0.85, 1.05].
+    - **B2 not met:** predicted +0.016 vs +0.039.
+    - The removed signal correlates 0.57 with the observer's prior and 0.01 with its evidence. Its DBM fit is α_t 0.44 [0.26, 0.95], α_l 0.60, R² 0.49. The theory link is unchanged.
+  - **Extra sets** (6,000-prompt subset):
+    - **The top-k curve** removes habit and evidence together (k = 16: accuracy 0.468, ρ_Q 0.08, ρ_E −0.12).
+    - **evidence8** lowers accuracy (−0.026) and no-pattern accuracy (−0.029), with the order effect +0.031 and ρ_Q 1.00, ρ_E 0.87: the double dissociation with the pure set.
+    - **suppress8 raises accuracy 0.603 → 0.756** (+0.153 [+0.133, +0.175]; no-pattern +0.222), with the evidence weight ×4.7 [3.7, 6.5] and the prior weight ×1.7.
+    - **mlp12_17** does nothing (−0.005). The val k = 32 random sets' gain came from suppressor heads in them.
+    - **pure_all:** +0.047.
+  - **Reading:**
+    - The habit has components of its own: mid-layer Gated DeltaNet heads plus two late MLPs. Knocking them out reproduces Akrami's pattern on held-out prompts, with the habit down, breaks up, continues down, overall up and the evidence intact.
+    - The strongest carriers, though, are a shared late gain on habit and evidence.
+    - A few attention heads damp the evidence the model has. This is a mechanism for the readout bottleneck (D-035) and for the observer's low evidence efficiency.
+    - For the observer, its prior term has a separable causal counterpart (B1). It predicts an intervention when the measured weight changes are given (B2 for L23.mlp). Its evidence term under-represents what the model can use (B2 for the pure set, and the suppressors).
 
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)

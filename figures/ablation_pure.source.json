@@ -1,0 +1,34 @@
+{
+  "figure": {
+    "name": "ablation_pure",
+    "fn": "ablation",
+    "ticket": "T-103",
+    "caption": "D-040 - the 16 pure habit carriers (mid-layer components that carry the label-order habit but not the evidence), chosen on val and tested once on 44,640 test prompts. The habit drops, accuracy rises, and the observer's prior weight falls while its evidence weight is unchanged.",
+    "runs": {
+      "ablation_select": "results/20261209-2018_ablation_qwen3.5-2b-base_select-pure-0609e5",
+      "ablation_test": "results/20261209-2046_ablation_qwen3.5-2b-base_test-e42290",
+      "ablation_obs": "results/20261209-1624_ablationobserver_qwen3.5-2b-base_test-pure"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "ablation_select": {
+      "run_dir": "results/20261209-2018_ablation_qwen3.5-2b-base_select-pure-0609e5",
+      "run_id": "20261209-2018_ablation_qwen3.5-2b-base_select-pure-0609e5",
+      "git_commit": "46f6849a182006e6e7b6db14249b3c5e86ec0509",
+      "status": "ok"
+    },
+    "ablation_test": {
+      "run_dir": "results/20261209-2046_ablation_qwen3.5-2b-base_test-e42290",
+      "run_id": "20261209-2046_ablation_qwen3.5-2b-base_test-e42290",
+      "git_commit": "b2071aaaa606ca9862d783741fa0c5f4229fe474",
+      "status": "ok"
+    },
+    "ablation_obs": {
+      "run_dir": "results/20261209-1624_ablationobserver_qwen3.5-2b-base_test-pure",
+      "run_id": "20261209-1624_ablationobserver_qwen3.5-2b-base_test-pure",
+      "git_commit": "fb33b61a1a70e2d375827628a82b2dabc4ddb718",
+      "status": "ok"
+    }
+  }
+}

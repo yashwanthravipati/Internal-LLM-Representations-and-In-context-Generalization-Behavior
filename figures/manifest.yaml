@@ -218,6 +218,19 @@ figures:
     runs: {dbm: results/20261209-0150_exp1dbmparams_multiple_dbm-params}
     status: exploratory
 
+  - name: ablation
+    ticket: T-103
+    caption: D-040 - knocking out components at the answer position. Each component's habit and evidence effect (val), the top-k curve (val), test accuracy by pattern for the pre-registered set (L23.mlp) and the exploratory sets, and every set's change in the observer's prior and evidence weights (test).
+    runs: {ablation_select: results/20261209-1927_ablation_qwen3.5-2b-base_select-314a78, ablation_test: results/20261209-2046_ablation_qwen3.5-2b-base_test-1a50c7, ablation_obs: results/20261209-1625_ablationobserver_qwen3.5-2b-base_test-push}
+    status: exploratory
+
+  - name: ablation_pure
+    fn: ablation
+    ticket: T-103
+    caption: D-040 - the 16 pure habit carriers (mid-layer components that carry the label-order habit but not the evidence), chosen on val and tested once on 44,640 test prompts. The habit drops, accuracy rises, and the observer's prior weight falls while its evidence weight is unchanged.
+    runs: {ablation_select: results/20261209-2018_ablation_qwen3.5-2b-base_select-pure-0609e5, ablation_test: results/20261209-2046_ablation_qwen3.5-2b-base_test-e42290, ablation_obs: results/20261209-1624_ablationobserver_qwen3.5-2b-base_test-pure}
+    status: exploratory
+
   # ---- pending: the next compute batch (docs/RUNLOG.md) ----
   - name: patching
     fn: patching

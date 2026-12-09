@@ -1,7 +1,7 @@
 ---
 id: T-103
 title: Knock out the components carrying the label-order habit (D-040)
-status: in-progress
+status: review
 phase: 4
 priority: P2
 depends_on: [T-049]
@@ -26,17 +26,17 @@ The student gave the go on 2026-12-09, including the GPU runs. The design and cr
 - [x] Smoke run on Modal (a few components), then the val select run
 - [x] Local val analysis, observer prediction, freeze (`configs/ablation_frozen.yaml`); commit
 - [x] Exploratory pure ranking on val (job 18), frozen as a second test
-- [ ] Test run once; pull; stop the app
-- [ ] Test evaluation (A1-A3, B1-B2, secondary, exploratory); figure; results into D-040, RESULTS_SUMMARY, results/INDEX, RUNLOG
+- [x] Test run once; pull; stop the app
+- [x] Test evaluation (A1-A3, B1-B2, secondary, exploratory); figure; results into D-040, RESULTS_SUMMARY, results/INDEX, RUNLOG
 
 ## Acceptance criteria
 - [x] Components, k, controls and the observer prediction fixed on val and committed before the test run
-- [ ] The test is evaluated once from a clean tree
+- [x] The test is evaluated once from a clean tree
 
 ## Outputs
 - `results/*_ablation_*`, `results/*_ablationobserver_*`
 - `configs/ablation_frozen.yaml`
-- `figures/ablation.*`
+- `figures/ablation.*`, `figures/ablation_pure.*`
 
 ## Notes & pitfalls
 - Mean ablation removes all of a component's prompt-specific information at the answer token, evidence included. So a component that carries both shows up with a negative evidence score, and the damage check guards the set.
@@ -56,3 +56,9 @@ The student gave the go on 2026-12-09, including the GPU runs. The design and cr
   - **Job 17** (push ranking): the strongest habit carriers also carry evidence (r = 0.75 across components), and no k passed the damage check. The committed fallback chose L23.mlp, which scales the prior and the evidence alike (ρ_Q 0.64, ρ_E 0.54).
   - **Job 18** (exploratory pure ranking): 16 mid-layer carriers. Ablated together, the order effect goes 0.544 → 0.198 and accuracy +0.04 beyond matched; ρ_Q 0.34, ρ_E 0.96.
   - **Freeze:** b2071aa. Test jobs 19 (push + extra sets) and 20 (pure) submitted.
+- 2026-12-09 (claude): test results. Jobs 19/20 ran from b2071aa and were evaluated once from fb33b61. Details in D-040.
+  - **Pre-registered L23.mlp:** A1, A3 and B2 met; A2 and B1 not met. Accuracy −0.021, and both observer weights fall alike.
+  - **Exploratory pure k = 16:** A1-A4 and B1 met; B2 not met. Accuracy 0.608 → 0.647, order effect 0.545 → 0.207, ρ_Q 0.32, ρ_E 0.96.
+  - **Evidence suppressors** (8): accuracy 0.603 → 0.756.
+  - **Evidence carriers** (8): the double dissociation.
+  - Figures `ablation`, `ablation_pure`. The Modal app was stopped. Status: review.

@@ -176,6 +176,43 @@ Evaluation: `results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030`. F
   - The 9B (12 orders only) looks more human-like, but weakly identified: α_t 0.88 [0.80, 0.94].
   - Caveat: one 4-8 label prompt vs hundreds of human trials, so the comparison is qualitative.
 
+**Knocking out the components that carry the habit: an analogue of PPC inactivation** (D-040; every set chosen on val and frozen (b2071aa) before one test run on 44,640 m = 2 test prompts; figures `ablation`, `ablation_pure`).
+- *The question.* Akrami et al. (2018) silenced rat posterior parietal cortex. That removed the bias from past trials, and performance rose where the bias had hurt and fell where it had helped. Here every head and MLP (360) is mean-ablated at the answer token, to find out whether the label-order habit can be switched off without removing the category evidence.
+- *Val scan.* The strongest habit carriers also carry evidence: across components the two scores correlate at r = 0.75. The last MLP (L23) and late attention heads (L19, L15, L23) act as a shared gain on the readout. Knocking out the top k removes the habit (order effect 0.54 → 0.04) and the evidence with it (accuracy → 0.47). No k passed the damage check.
+- *Pre-registered test: L23.mlp* (k = 1, the committed fallback):
+
+| Criterion | Result | Verdict |
+|---|---|---|
+| A1, the habit drops (order effect, minus matched sets) | −0.150 [−0.191, −0.109] | met |
+| A2, accuracy rises (minus matched sets) | −0.030 [−0.045, −0.015] | **not met**: accuracy falls |
+| A3, pattern-breaking prompts improve | +0.057 [+0.032, +0.084] | met |
+| B1, the observer's prior weight falls and its evidence weight holds | ρ_Q 0.66 [0.65, 0.67], ρ_E 0.63 [0.56, 0.70] | **not met**: both fall alike |
+| B2, the observer's frozen prediction of the accuracy change | predicted −0.023; observed −0.021 [−0.030, −0.013] | met |
+
+- *Exploratory: the 16 "pure" habit carriers* (habit carriers that individually spare the evidence; ranking designed after the val scan, set and criteria fixed on val). They are 12 mid-layer Gated DeltaNet heads (blocks 12-18), 2 full-attention heads of block 11, and the MLPs of blocks 19 and 22.
+
+| Criterion | Result | Verdict |
+|---|---|---|
+| A1, the habit drops (minus matched) | −0.382 [−0.424, −0.342]; order effect 0.545 → 0.207 | met |
+| A2, accuracy rises (minus matched) | +0.039 [+0.021, +0.057]; from unablated 0.608 → 0.647, +0.039 [+0.030, +0.048] | met |
+| A3, pattern-breaking prompts improve | +0.245 [+0.215, +0.276] (continues −0.137) | met |
+| A4, evidence spared (no-pattern accuracy, minus matched) | +0.009 [−0.018, +0.036] | met |
+| B1, prior weight falls, evidence weight holds | ρ_Q 0.32 [0.30, 0.33], ρ_E 0.96 [0.85, 1.05] | met |
+| B2, frozen observer prediction | predicted +0.016; observed +0.039 [+0.030, +0.048] | **not met**: the observer underestimates the gain |
+
+  - This is Akrami's pattern: breaks prompts gain, continues prompts lose, and overall accuracy rises. The gain is two-thirds of the +0.06 ceiling from removing each order's mean lean (val).
+  - The removed signal correlates 0.57 with the observer's prior and 0.01 with its evidence.
+  - The geometry link is unchanged (Spearman with Eq. 1: 0.320 → 0.317).
+- *Exploratory sets on a 6,000-prompt subset of the test:*
+  - **Double dissociation.** The 8 strongest evidence carriers lower accuracy (−0.026) and no-pattern accuracy (−0.029) without lowering the habit (order effect +0.031; ρ_Q 1.00, ρ_E 0.87). They are the mirror image of the pure set.
+  - **Evidence suppressors.** These are 8 components (mostly full-attention heads in blocks 11-23) whose knockout alone raised the correct-label margin most on val. Knocking all 8 out raises accuracy **0.603 → 0.756 (+0.153 [+0.133, +0.175])** and no-pattern accuracy +0.222. In the observer's terms the evidence weight rises ×4.7 [3.7, 6.5] and the prior weight ×1.7. So the readout bottleneck (D-035) is partly active damping of the evidence by specific heads. The six mid-layer MLPs that the val k = 32 random sets shared do nothing alone.
+  - **All 71 pure carriers:** accuracy +0.047, ρ_Q 0.30, ρ_E 1.15.
+  - **The habit's memory.** A DBM fit to what the pure set removes gives a transition persistence of 0.44 [0.26, 0.95] (R² 0.49). That is finite memory near the human values (0.51-0.77), unlike the model's overall prior (1.00). Exploratory, with a wide interval.
+- *For the observer.*
+  - Its prior term has a causal, separable counterpart: the pure set takes out two-thirds of the prior weight and none of the evidence weight.
+  - It predicted the pre-registered intervention's accuracy change almost exactly.
+  - Its evidence term is the weak link. When the prior is removed the model gains more than the observer predicts, and specific heads damp the evidence the model has. A better evidence term, or a readout-gain term for the suppressors, is where to improve it.
+
 ## 5. Null and negative results to report
 - **P5:** the shift score doesn't predict held-out accuracy.
 - **H5 and method A:** J-space geometry doesn't beat full states. J-space is worse.
@@ -186,6 +223,11 @@ Evaluation: `results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030`. F
 - **Lens tracking (D-038):**
   - "the evidence leads the order before the crossover" did not replicate on test;
   - the J-lens advantage over the logit lens holds at m = 4, not at m = 2.
+
+- **Ablation (D-040):**
+  - the pre-registered L23.mlp knockout lowers accuracy (A2 and B1 not met), because the strongest habit carriers are shared-gain components that carry evidence too;
+  - the observer under-predicts the pure set's gain (B2 not met);
+  - no ablation improves the geometry link (Eq. 1 Spearman unchanged or lower).
 
 ## 6. Caveats for slides
 - **P1:** report the pre-registered 0.384 as the confirmatory number. Report the corrected values (0.398 at the val-chosen state 13; 0.419 at state 9) as the D-033 correction.
@@ -200,4 +242,9 @@ Evaluation: `results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030`. F
   - parts A and B on the new set were frozen (commit 2f90449) before its GPU run, so they are confirmations on new stimuli;
   - observer v2 itself was built post hoc (D-038 part B);
   - part C is descriptive.
+- **D-040:**
+  - only the L23.mlp test was pre-registered before any run;
+  - the pure ranking, the evidence-suppressor set and the other extra sets were designed after the val scan, chosen on val only, and tested once;
+  - the controls (5 matched sets on test; three of the L23.mlp controls are the same MLP) are a small sample, not a 200-set null;
+  - mean ablation at the answer token only; self-repair is part of the measured effect.
 - **Run IDs:** Modal runs use UTC, laptop runs local time, so IDs from the two hosts don't sort chronologically.

@@ -1554,7 +1554,8 @@ def ablation(runs):
     ssum = json.loads((srun / "summary.json").read_text())
     sel = pd.read_csv(srun / "selection.csv")
     tcfg = yaml.safe_load((trun / "config.yaml").read_text())["extra"]
-    habit, evid = set(tcfg["selected_components"]), set(tcfg.get("evidence_set") or [])
+    habit = set(tcfg["selected_components"])
+    evid = set((tcfg.get("extra_sets") or {}).get("evidence8") or [])
     pr = pd.read_parquet(trun / "prompts.parquet")
     obs = runs.get("ablation_obs")
     fig, axes = plt.subplots(1, 4 if obs else 3, figsize=(16 if obs else 12.5, 3.6))
@@ -1565,7 +1566,9 @@ def ablation(runs):
     for kind, (label, color) in kinds.items():
         g = comps[comps.kind == kind]
         ax.scatter(g.order_push, g.evidence, s=9, color=color, alpha=0.6, lw=0, label=label)
-    for names, mk, label in ((habit, "o", "habit set (ablated)"), (evid, "s", "evidence set")):
+    supp = set((tcfg.get("extra_sets") or {}).get("suppress8") or [])
+    for names, mk, label in ((habit, "o", "habit set (ablated)"), (evid, "s", "evidence set"),
+                             (supp, "^", "evidence suppressors")):
         g = comps[comps.name.isin(names)]
         if len(g):
             ax.scatter(g.order_push, g.evidence, s=40, facecolors="none", edgecolors=INK_SECONDARY,
@@ -1584,7 +1587,8 @@ def ablation(runs):
     ax.plot(sel.k, sel.accuracy_matched, "s:", color=INK_MUTED, label="accuracy, matched")
     ax.axvline(ssum["selected_k"], color=GRID, lw=6, zorder=0)
     ax.set_xscale("log", base=2)
-    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.set_xticks(sel.k.tolist(), [str(k) for k in sel.k])
+    ax.xaxis.set_minor_locator(plt.NullLocator())
     ax.set(xlabel="Components ablated together (k)", ylabel="Order effect / accuracy",
            title=f"Choosing k (val): {ssum['selected_k']}")
     ax.legend(fontsize=6, loc="best")
@@ -1592,11 +1596,17 @@ def ablation(runs):
     ax = axes[2]
     sub = pr[pr.margin_matched_0.notna()]
     mcols = [c for c in pr if c.startswith("margin_matched_")]
-    groups = {"unablated": ["margin_unablated"], "habit set ablated": ["margin_ablated"],
+    groups = {"unablated": ["margin_unablated"],
+              f"habit set ablated ({len(habit)})": ["margin_ablated"],
               "matched random sets (mean)": mcols}
-    if "margin_evidence" in pr:
-        groups["evidence set ablated"] = ["margin_evidence"]
-    colors = [ROLE_COLORS["theory"], ROLE_COLORS["llm"], INK_MUTED, ROLE_COLORS["prototype"]]
+    colors = [ROLE_COLORS["theory"], ROLE_COLORS["llm"], INK_MUTED]
+    for col, label, color in (("margin_evidence8", "evidence carriers (8)",
+                               ROLE_COLORS["prototype"]),
+                              ("margin_pure_all", "pure habit carriers (all)", SERIES[4]),
+                              ("margin_suppress8", "evidence suppressors (8)", SERIES[3])):
+        if col in pr:
+            groups[label] = [col]
+            colors.append(color)
     pas = ["continues", "breaks", "none", "all"]
     w = 0.8 / len(groups)
     for i, (name, cols) in enumerate(groups.items()):
@@ -1609,9 +1619,10 @@ def ablation(runs):
     ax.axhline(0.5, color=INK_MUTED, lw=0.6, ls=":")
     ax.set_xticks(range(len(pas)), ["answer\ncontinues", "answer\nbreaks", "no simple\npattern",
                                     "all"], fontsize=8)
-    ax.set(ylim=(0, 1), ylabel="Accuracy (m = 2)",
+    ax.set(ylim=(0, 1.32), ylabel="Accuracy (m = 2)",
            title=f"Test, {len(sub):,} prompts")
-    ax.legend(fontsize=6, loc="upper right")
+    ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
+    ax.legend(fontsize=6, loc="upper center", ncol=2)
 
     if obs:
         ax = axes[3]
@@ -1619,7 +1630,9 @@ def ablation(runs):
         t = t[t.condition != "unablated"]
 
         def style(c):
-            if c == "abl" or c.startswith("top"):
+            if c == "abl":
+                return INK_SECONDARY, "o", f"the tested set ({len(habit)})"
+            if c.startswith("top"):
                 return ROLE_COLORS["llm"], "o", "habit carriers (top k)"
             if c.startswith("matched_"):
                 return INK_MUTED, "s", "matched random sets"
