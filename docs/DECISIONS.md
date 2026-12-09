@@ -756,9 +756,21 @@ Format:
     - matched32_0, the val random set that raised accuracy;
     - mlp12_17, its six shared MLPs alone;
     - suppress8, the 8 strongest evidence suppressors of the scan (L23.attn3, L15.attn3, L19.attn4, L19.attn6, L15.attn4, L11.attn6, L15.mlp, L13.linear8);
-    - the pure selected set and all pure carriers.
+    - all 71 pure carriers.
   - **For every set:** the two observer weights on the control subset (ρ_Q against ρ_E, with the N/A calibration as a reference removal of the measured prior).
   - The pre-registered criteria A1-A3 and B1-B2 apply to the k = 1 set only.
+- **The pure ranking on val** (job 18, `results/20261209-2018_ablation_qwen3.5-2b-base_select-pure-0609e5`, clean 46f6849):
+  - **The 16 strongest pure carriers** (k by the same rule; the damage check passes at every k): L12.linear7, L11.attn2, L19.mlp, L14.linear6, L14.linear7, L22.mlp, L16.linear7, L18.linear15, L13.linear9, L13.linear12, L11.attn1, L13.linear8, L12.linear9, L14.linear5, L17.linear12, L14.linear8. They are mostly mid-layer Gated DeltaNet heads.
+  - **Ablated together they reproduce Akrami's pattern:**
+    - the order effect falls 0.544 → 0.198 (0.34 beyond matched);
+    - accuracy rises 0.604 → 0.647 (+0.040 beyond matched);
+    - breaks rise 0.32 → 0.56, continues fall 0.87 → 0.75;
+    - no-pattern accuracy is unchanged.
+  - **Observer regression** (`results/20261209-1544_ablationobserver_qwen3.5-2b-base_val`): ρ_Q = 0.34 [0.26, 0.41], ρ_E = 0.96 [0.67, 1.43]. The removed signal correlates 0.55 with the observer's prior and 0.03 with its evidence. These components carry the observer's prior term and little else.
+  - **Frozen prediction for test:** +0.016 (band −0.009 to +0.053).
+- **Freeze** (`configs/ablation_frozen.yaml`, committed before either test run). Two tests, each with its own pre-drawn matched controls:
+  - **push:** k = 1, L23.mlp. Pre-registered; criteria A1-A3, B1, B2. The exploratory extra sets run on its control subset.
+  - **pure:** k = 16. **Exploratory**: the ranking was designed after the val scan, but the set, controls and criteria were fixed on val. Criteria A1-A3, **A4** (no-pattern accuracy beyond matched, CI lower bound above −0.02, i.e. the evidence is spared), B1 and B2. It runs as its own test (`--select-from` the pure run) on all 44,640 m = 2 test prompts.
 
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)

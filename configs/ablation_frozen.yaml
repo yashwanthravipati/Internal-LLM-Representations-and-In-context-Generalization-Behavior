@@ -1,0 +1,394 @@
+# D-040: the frozen ablation sets, controls and observer predictions (written by run_ablation_observer.py --mode val --freeze).
+# Commit before the test runs and --mode test.
+frozen: true
+decision: D-040
+model: Qwen/Qwen3.5-2B-Base
+val_observer_run: results/20261209-1544_ablationobserver_qwen3.5-2b-base_val
+criteria:
+  A1: 'order effect, ablation - matched mean: 95% CI below 0'
+  A2: 'accuracy, ablation - matched mean: 95% CI above 0'
+  A3: 'accuracy on breaks prompts, ablation - matched mean: 95% CI above 0'
+  A4: 'accuracy on prompts without a simple pattern, ablation - matched mean: 95%
+    CI lower bound above -0.02 (the evidence is spared)'
+  B1: test rho_Q 95% CI below 1 and rho_E 95% CI lower bound >= 0.8
+  B2: the predicted accuracy change inside the 95% CI of the observed change from
+    unablated
+predict_prompts: data/prompts/exp1_main_test.jsonl
+predict_prompts_hash: 294a5e278036
+tests:
+  push:
+    select_run: results/20261209-1927_ablation_qwen3.5-2b-base_select-314a78
+    ranking: push
+    status: pre-registered before any run (D-040); k = 1 by the committed fallback
+      of choose_k, as no k passed the damage check
+    criteria:
+    - A1
+    - A2
+    - A3
+    - B1
+    - B2
+    k: 1
+    selected_components:
+    - L23.mlp
+    test_controls:
+    - - L17.mlp
+    - - L15.mlp
+    - - L14.mlp
+    - - L15.mlp
+    - - L15.mlp
+    rho_Q:
+      estimate: 0.6398867851753215
+      ci_low: 0.5846269933294039
+      ci_high: 0.6991848444111495
+      n_draws: 1000
+    rho_E:
+      estimate: 0.5409928910441812
+      ci_low: 0.27506745934432064
+      ci_high: 0.8031960759181822
+      n_draws: 1000
+    predicted_change:
+      n_prompts: 44640
+      accuracy_unablated: 0.6088004029499839
+      accuracy_ablated: 0.5856761020244035
+      accuracy: -0.023124300925580488
+      accuracy_continues: -0.09570561244169751
+      accuracy_breaks: 0.06416197177204697
+      accuracy_none: -0.037829262107091255
+      order_effect: -0.15986758421374447
+    predicted_accuracy_change_band:
+      ci_low_ci_high: -0.0014827156690006005
+      ci_high_ci_low: -0.04509932950419204
+  pure:
+    select_run: results/20261209-2018_ablation_qwen3.5-2b-base_select-pure-0609e5
+    ranking: pure
+    status: 'exploratory: the ranking was designed after the val scan; the set, its
+      controls and these criteria were fixed on val before any test run'
+    criteria:
+    - A1
+    - A2
+    - A3
+    - A4
+    - B1
+    - B2
+    k: 16
+    selected_components:
+    - L12.linear7
+    - L11.attn2
+    - L19.mlp
+    - L14.linear6
+    - L14.linear7
+    - L22.mlp
+    - L16.linear7
+    - L18.linear15
+    - L13.linear9
+    - L13.linear12
+    - L11.attn1
+    - L13.linear8
+    - L12.linear9
+    - L14.linear5
+    - L17.linear12
+    - L14.linear8
+    test_controls:
+    - - L22.linear8
+      - L11.attn6
+      - L12.mlp
+      - L13.linear7
+      - L18.linear11
+      - L13.mlp
+      - L22.linear12
+      - L20.linear1
+      - L14.linear10
+      - L18.linear5
+      - L7.attn2
+      - L22.linear5
+      - L6.linear15
+      - L6.linear2
+      - L18.linear1
+      - L9.linear11
+    - - L13.linear11
+      - L11.attn6
+      - L13.mlp
+      - L16.linear8
+      - L18.linear11
+      - L14.mlp
+      - L21.linear8
+      - L17.linear5
+      - L20.linear9
+      - L16.linear6
+      - L11.attn0
+      - L22.linear13
+      - L21.linear1
+      - L21.linear7
+      - L22.linear12
+      - L9.linear3
+    - - L20.linear2
+      - L11.attn6
+      - L12.mlp
+      - L21.linear4
+      - L5.linear11
+      - L14.mlp
+      - L22.linear8
+      - L21.linear7
+      - L20.linear0
+      - L18.linear8
+      - L11.attn0
+      - L16.linear14
+      - L17.linear8
+      - L18.linear12
+      - L20.linear7
+      - L21.linear9
+    - - L21.linear8
+      - L11.attn6
+      - L8.mlp
+      - L4.linear14
+      - L22.linear12
+      - L14.mlp
+      - L20.linear14
+      - L5.linear9
+      - L5.linear11
+      - L14.linear9
+      - L11.attn0
+      - L20.linear2
+      - L6.linear11
+      - L21.linear2
+      - L13.linear11
+      - L21.linear12
+    - - L16.linear12
+      - L11.attn6
+      - L8.mlp
+      - L16.linear14
+      - L20.linear15
+      - L14.mlp
+      - L20.linear9
+      - L21.linear7
+      - L20.linear2
+      - L8.linear5
+      - L7.attn2
+      - L22.linear10
+      - L21.linear1
+      - L20.linear11
+      - L21.linear8
+      - L21.linear9
+    rho_Q:
+      estimate: 0.3369115030454265
+      ci_low: 0.2634878747242302
+      ci_high: 0.40930235138550203
+      n_draws: 1000
+    rho_E:
+      estimate: 0.9593630839047695
+      ci_low: 0.6678085304766737
+      ci_high: 1.427798788014605
+      n_draws: 1000
+    predicted_change:
+      n_prompts: 44640
+      accuracy_unablated: 0.6088004029499839
+      accuracy_ablated: 0.6243950531692024
+      accuracy: 0.015594650219218464
+      accuracy_continues: -0.14161568878351227
+      accuracy_breaks: 0.19156497744562861
+      accuracy_none: -0.003165338004460838
+      order_effect: -0.3331806662291409
+    predicted_accuracy_change_band:
+      ci_low_ci_high: 0.05284404903419493
+      ci_high_ci_low: -0.008883993728636352
+extra_sets:
+  evidence:
+  - L10.mlp
+  evidence8:
+  - L10.mlp
+  - L18.linear1
+  - L23.attn5
+  - L13.linear11
+  - L7.attn7
+  - L7.attn2
+  - L16.linear8
+  - L10.linear8
+  top2:
+  - L23.mlp
+  - L19.attn5
+  top4:
+  - L23.mlp
+  - L19.attn5
+  - L12.linear7
+  - L15.attn0
+  top8:
+  - L23.mlp
+  - L19.attn5
+  - L12.linear7
+  - L15.attn0
+  - L11.attn2
+  - L19.attn7
+  - L15.attn5
+  - L23.attn7
+  top16:
+  - L23.mlp
+  - L19.attn5
+  - L12.linear7
+  - L15.attn0
+  - L11.attn2
+  - L19.attn7
+  - L15.attn5
+  - L23.attn7
+  - L19.mlp
+  - L15.attn7
+  - L14.linear6
+  - L14.linear0
+  - L14.linear7
+  - L19.attn3
+  - L15.attn1
+  - L22.mlp
+  top32:
+  - L23.mlp
+  - L19.attn5
+  - L12.linear7
+  - L15.attn0
+  - L11.attn2
+  - L19.attn7
+  - L15.attn5
+  - L23.attn7
+  - L19.mlp
+  - L15.attn7
+  - L14.linear6
+  - L14.linear0
+  - L14.linear7
+  - L19.attn3
+  - L15.attn1
+  - L22.mlp
+  - L16.linear7
+  - L20.mlp
+  - L18.linear15
+  - L19.attn1
+  - L15.attn2
+  - L13.linear9
+  - L13.linear12
+  - L23.attn0
+  - L14.linear15
+  - L15.attn6
+  - L14.linear12
+  - L18.mlp
+  - L14.linear11
+  - L11.attn4
+  - L11.attn7
+  - L21.mlp
+  matched32_0:
+  - L15.mlp
+  - L23.attn6
+  - L20.linear4
+  - L19.attn2
+  - L11.attn6
+  - L19.attn0
+  - L11.attn1
+  - L23.attn3
+  - L17.mlp
+  - L15.attn3
+  - L13.linear5
+  - L20.linear14
+  - L22.linear12
+  - L19.attn4
+  - L23.attn5
+  - L16.mlp
+  - L21.linear8
+  - L14.mlp
+  - L13.linear8
+  - L23.attn2
+  - L23.attn4
+  - L22.linear14
+  - L17.linear14
+  - L23.attn1
+  - L16.linear0
+  - L11.attn0
+  - L12.linear10
+  - L13.mlp
+  - L13.linear7
+  - L7.attn3
+  - L7.attn5
+  - L12.mlp
+  mlp12_17:
+  - L12.mlp
+  - L13.mlp
+  - L14.mlp
+  - L15.mlp
+  - L16.mlp
+  - L17.mlp
+  suppress8:
+  - L23.attn3
+  - L15.attn3
+  - L19.attn4
+  - L19.attn6
+  - L15.attn4
+  - L11.attn6
+  - L15.mlp
+  - L13.linear8
+  pure_all:
+  - L12.linear7
+  - L11.attn2
+  - L19.mlp
+  - L14.linear6
+  - L14.linear7
+  - L22.mlp
+  - L16.linear7
+  - L18.linear15
+  - L13.linear9
+  - L13.linear12
+  - L11.attn1
+  - L13.linear8
+  - L12.linear9
+  - L14.linear5
+  - L17.linear12
+  - L14.linear8
+  - L17.linear7
+  - L10.linear11
+  - L4.mlp
+  - L10.linear3
+  - L15.mlp
+  - L21.linear10
+  - L13.linear1
+  - L22.linear9
+  - L18.linear2
+  - L17.linear1
+  - L3.mlp
+  - L6.linear6
+  - L10.linear7
+  - L18.linear0
+  - L16.linear9
+  - L21.linear11
+  - L9.mlp
+  - L8.linear2
+  - L17.linear4
+  - L6.linear13
+  - L18.linear4
+  - L12.linear4
+  - L4.linear6
+  - L3.attn1
+  - L18.linear3
+  - L10.linear13
+  - L1.mlp
+  - L8.linear6
+  - L12.linear1
+  - L9.linear2
+  - L21.linear5
+  - L17.linear0
+  - L22.linear15
+  - L4.linear1
+  - L1.linear14
+  - L8.linear7
+  - L1.linear0
+  - L8.linear14
+  - L7.attn0
+  - L17.linear2
+  - L2.linear5
+  - L16.linear3
+  - L17.linear15
+  - L1.linear10
+  - L2.linear7
+  - L6.linear8
+  - L0.linear13
+  - L4.linear3
+  - L6.linear4
+  - L0.linear7
+  - L9.linear11
+  - L1.linear6
+  - L0.linear4
+  - L17.linear9
+  - L6.linear14
+extra_sets_run_with: push
