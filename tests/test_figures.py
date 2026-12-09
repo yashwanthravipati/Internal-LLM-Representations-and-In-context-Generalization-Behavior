@@ -416,6 +416,18 @@ def runs(tmp_path_factory):
                                                                        index=False)
     (d / "summary.json").write_text(json.dumps({"primary": "prior weight", "n_orders": 70}))
     out["ordersize"] = d
+    d = _run(root, "orderchoice")
+    pd.DataFrame({"seq": [f"s{i}" for i in range(70)], "predicted_lean": rng.normal(0, 1, 70),
+                  "accuracy": rng.uniform(0.5, 1, 70),
+                  "choice": ["neutral"] * 10 + ["biased"] * 10 + [""] * 50}).to_csv(
+        d / "orders.csv", index=False)
+    pd.DataFrame({"rule": ["all 70 orders", "10 most neutral orders", "evidence-aligned order"],
+                  "accuracy": [0.87, 0.91, 0.98], "ci_low": [0.82, 0.85, 0.96],
+                  "ci_high": [0.92, 0.96, 1.0], "n_prompts": [16800, 2400, 240]}).to_csv(
+        d / "strategies.csv", index=False)
+    (d / "summary.json").write_text(json.dumps({"observer": "v1",
+                                                "observer_guess_accuracy": 0.98}))
+    out["orderchoice"] = d
     return out
 
 
@@ -439,7 +451,8 @@ RUN_KEYS = {"exp1_rho_by_layer": ["exp1"], "exp1_scatter": ["exp1"],
             "observer_summary": ["observer_fit", "observer_test", "observer_fit_b",
                                  "observer_test_fixedctx"],
             "observer_orders": ["observer_test", "observer_new"],
-            "lens_observer": ["lensobs"], "order_size": ["ordersize"]}
+            "lens_observer": ["lensobs"], "order_size": ["ordersize"],
+            "order_choice": ["orderchoice"]}
 
 
 def test_every_figure_function_is_covered():

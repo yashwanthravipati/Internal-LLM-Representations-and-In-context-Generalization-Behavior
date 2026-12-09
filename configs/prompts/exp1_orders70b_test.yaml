@@ -1,0 +1,24 @@
+# D-039 part A: the confirmation set for the refined observer (observer v2, D-038 part B
+# frozen). The same design as exp1_orders70_test.yaml (every one of the 70 orders of 4 + 4
+# demo labels at m = 4, the same demos and queries across orders, both label maps, one query
+# per class, foo_bar only, test split) with a new seed, so new category pairs, demo sets and
+# queries: 30 x 2 maps x 2 demo sets x 70 orders x 2 queries = 16,800 prompts. Built after
+# observer v2 was fitted; its predictions are written to docs/predictions/ and committed before
+# the behavior run.
+name: exp1_orders70b_test
+experiment: exp1
+split: test
+template: arrow
+seed: 71
+min_confidence: high
+knowledge: qwen3.5-2b-base   # D-020 filter
+val_frac: 0.4
+m: [4]
+label_sets: [foo_bar]
+label_maps: [0, 1]
+n_demo_sets: 2
+n_orders: 70
+n_queries_per_class: 1
+max_pairs: 30
+order_design: balanced
+conditions: [main]

@@ -618,6 +618,40 @@ Format:
       - The evidence weight barely moves (0.200 → 0.196).
       - The fault was the prior's size at m = 4, estimated from too few orders.
 
+## D-039 — Observer v2 on new prompts, observer-chosen orders, and the model's sequence parameters vs humans' (2026-12-09)
+- Date: 2026-12-09 · Status: **accepted** (student, 2026-12-09: "ok lets do these three and collect results"; this includes the GPU run) · Ticket: T-049 · **Exploratory.** Parts A and B are pre-specified here before the new prompt set's behavior run.
+- **Why:** D-038 part B fixed the observer's size predictions post hoc. Three follow-ups:
+  - confirm the refined observer on prompts it has never seen;
+  - show that the observer is useful, by choosing demo orders;
+  - compare the model's sequence-expectation parameters with humans', for the neuroscience link.
+- **Part A, observer v2 confirmation** (`scripts/run_exp1_observer_v2.py`):
+  - **v2:** the frozen D-037 2B observer with its m = 4 prior part as in D-038 part B, the primary "prior weight" model. Its parameters, all fitted on all 70 orders of the first set (`results/20261207-0548_…_orders70-test-e54426`):
+    - w_Q = 3.675 and intercept 1.285, with the frozen evidence and label terms as offset;
+    - bias map: model log-odds = 1.686 · DBM prior − 0.885;
+    - constant baseline: the first set's mean bias, −0.463.
+  - **Frozen** in `configs/observer_v2_frozen.yaml`, with the predictions per order in `docs/predictions/observer_v2_exp1_orders70b_test.csv`. Both are committed before the run.
+  - **New prompt set** `exp1_orders70b_test` (`configs/prompts/exp1_orders70b_test.yaml`, hash 92a880e3d929):
+    - the first set's design with seed 71: all 70 orders of 4 + 4 labels at m = 4, the same demos and queries across orders, both maps, foo_bar, test split, 16,800 prompts;
+    - 29 of 30 category pairs are new, and none of the 240 base prompts is shared (items come from the same test pool, 266 of 339 also used before).
+  - **Run:** one 2B behavior run on Modal (`configs/runs/exp1_orders70b_test_2b-base.yaml`).
+  - **Criteria, evaluated once:**
+    - **C1:** per-order Pearson r of v2's predicted vs observed accuracy, with the interval (resampling orders) above 0 and the paired interval of r_v2 − r_v1 above 0;
+    - **C2:** per-prompt log-likelihood of v2 over v1, with the category-bootstrap interval above 0;
+    - **C3:** v2's predicted bias per order (the model's mean first-label log-odds) has a smaller MAE than the constant baseline, with the paired interval of the difference below 0.
+    - Calibration slopes are reported.
+- **Part B, observer-chosen orders** (`scripts/run_exp1_order_choice.py`):
+  - **Setup:** every base prompt of a 70-order set appears in all 70 orders. The observer predicts each order's lean from the label sequence alone (v1: the frozen DBM prior; v2: its bias map) and never sees the answer.
+  - **Primary:** the model's accuracy on the K = 10 orders with the smallest predicted |lean|, minus its mean over all 70 orders, with a category-bootstrap interval. On the new set the observer is v2 (out of sample), with v1 as secondary.
+  - **Secondary:**
+    - the 10 most biased orders;
+    - the single most neutral order;
+    - the evidence-aligned order: per base prompt, the observer's guess from the sign of the between-class LLR (no answer needed), then the order whose predicted lean most favours the guess. This uses the order effect as a lever, and the guess's own accuracy is reported next to it.
+  - **First set (exploratory, data seen; v1 only, because v2 was fitted there):** `results/20261209-0136_exp1orderchoice_qwen3.5-2b-base_order-choice-v1-first-set`.
+    - 10 most neutral orders 0.909 vs all 0.868, +0.041 [0.024, 0.058]; 10 most biased 0.782 (−0.086 [−0.129, −0.043]); the single most neutral order 0.804 (−0.064);
+    - evidence-aligned 0.988 (+0.120 [0.077, 0.171]), against the guess's own accuracy of 0.983. The order can make the model adopt the observer's answer.
+    - v1's lean is on the content-free scale: the model is most accurate near v1 lean +0.45, where v2's map gives a model lean near 0. Hence v2 as the primary chooser on new data.
+- **Part C, sequence parameters vs humans** (descriptive): the DBM's fitted α's and weights, with a category-bootstrap profile, set against published human and animal values (the literature check is in `docs/background/`). The results go in this entry.
+
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)
 D-011 neutral-template aggregation (T-021) · D-012 outlier-dimension handling (T-021) -->

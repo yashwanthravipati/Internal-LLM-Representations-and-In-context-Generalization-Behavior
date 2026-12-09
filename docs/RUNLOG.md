@@ -26,6 +26,17 @@ Job status without the laptop: modal.com → workspace `juicy0785` → apps → 
 - **Commits:** need the user's OK in each new context (the 2026-11-29 authorisation covered the
   D-023 plan). Never push.
 
+## D-039 (2026-12-09): observer v2 on new prompts; observer-chosen orders; sequence parameters vs humans
+- **The student's go:** given 2026-12-09, including the GPU run.
+- **Modal job 16:** in workspace `yravipati`, deployed from the freeze commit:
+  `MODAL_PROFILE=yravipati uv run --group remote modal run scripts/modal_app.py::submit --cmd "scripts/run_behavior.py --config configs/runs/exp1_orders70b_test_2b-base.yaml"`
+  - A10G, ~5-10 min (16,800 prompts, no states).
+  - The prompt set `data/prompts/exp1_orders70b_test.jsonl` (hash 92a880e3d929) is git-ignored and uploaded at deploy.
+- **Then, locally:**
+  1. `scripts/run_exp1_observer_v2.py --mode test --behavior results/<job 16>`;
+  2. `scripts/run_exp1_order_choice.py --behavior results/<job 16> --observer v2`, then `--observer v1`;
+  3. stop the app (`modal app stop --yes neuro240-icl-geometry`).
+
 ## D-038 (2026-12-09): lens tracking of the observer's signals and the size of each order's bias. Local only; no Modal.
 - **Inputs:** existing runs only, nothing new on the GPU:
   - the T-046 label readouts: val `…20261130-0423_exp1labelreadout_*`, test `…20261130-1937_exp1labelreadout_*`;

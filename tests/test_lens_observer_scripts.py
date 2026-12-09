@@ -159,3 +159,50 @@ def test_order_models_offsets_reproduce_the_frozen_observer():
     X, off = models[osz.PRIMARY]
     assert np.allclose(off, 0.3 * f["E"] - 0.5 * f["s"] + 0.2 * f["sz"])
     assert np.allclose(X[:, 0], ro.sequence_signal(f, spec)) and np.all(X[:, 1] == 1)
+
+
+ov2 = _load("run_exp1_observer_v2")
+oc = _load("run_exp1_order_choice")
+
+
+def test_order_choice_masks_pick_by_predicted_lean_and_the_guess():
+    seqs = ["A", "B", "C", "D"]
+    lean = pd.Series([0.1, -2.0, 1.5, -0.05], index=seqs)
+    df = pd.DataFrame({"seq": np.repeat(seqs, 4), "sign": np.tile([1.0, -1.0], 8),
+                       "llr": np.tile([5.0, 5.0, -5.0, -5.0], 4)})
+    m = oc.strategies(df, lean, k=2)
+    assert set(df.seq[m["2 most neutral orders"]]) == {"A", "D"}
+    assert set(df.seq[m["2 most biased orders"]]) == {"B", "C"}
+    assert set(df.seq[m["single most neutral order"]]) == {"D"}
+    # guess = first word where sign * llr > 0 -> the order leaning most to it (C), else B
+    guess_first = (df.sign * df.llr) > 0
+    chosen = df[m["evidence-aligned order"]]
+    assert all(chosen.seq[guess_first[chosen.index]] == "C")
+    assert all(chosen.seq[~guess_first[chosen.index]] == "B")
+    assert m["all 70 orders"].all()
+    w = np.ones(len(df))
+    acc = oc.weighted_means(np.arange(len(df)) % 2, {"x": df.seq.eq("A").to_numpy()}, w)
+    assert acc["x"] == pytest.approx(0.5)
+
+
+def test_v2_bias_map_and_paired_interval_with_a_constant_baseline():
+    v2 = {"bias_slope": 2.0, "bias_intercept": -1.0}
+    assert np.allclose(oc.predicted_lean(pd.Series([0.0, 1.0]), "v2", v2), [-1.0, 1.0])
+    assert np.allclose(oc.predicted_lean(pd.Series([0.3]), "v1", None), [0.3])
+    rng = np.random.default_rng(0)
+    obs = rng.normal(0, 1, 70)
+    good, const = obs + rng.normal(0, 0.2, 70), np.zeros(70)
+    lo, hi = ov2.paired_order_ci(good, const, obs, lambda p, o: np.mean(np.abs(p - o)), 300)
+    assert hi < 0  # the informative prediction beats the constant
+    lo, hi = ov2.paired_order_ci(good, good, obs, lambda p, o: np.mean(np.abs(p - o)), 50)
+    assert lo == hi == 0
+
+
+def test_v2_logit_is_the_primary_order_size_model():
+    df, spec = frame()
+    spec = spec | {"params": {"bayesian": [1.5, 0.2, 2.0, -1.0, 0.1, 0.3, -0.5, 0.2, 0.3, 1.2]}}
+    f = ro.features(df, spec)
+    v2 = {"w_Q": 2.5, "intercept": 0.7}
+    z = ov2.v2_logit(f, spec, v2)
+    Q = ro.sequence_signal(f, spec)
+    assert np.allclose(z, 2.5 * Q + 0.7 + 0.3 * f["E"] - 0.5 * f["s"] + 0.2 * f["sz"])

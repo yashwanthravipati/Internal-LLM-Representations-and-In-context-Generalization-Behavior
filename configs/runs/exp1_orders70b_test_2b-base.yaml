@@ -1,0 +1,15 @@
+# D-039 part A: behavior of the main model on the second 70-order set (observer v2 confirmation)
+# (configs/prompts/exp1_orders70b_test.yaml, 16,800 prompts). Behavior and the content-free
+# margin only (no states cached): a short A10G job. Needs the student's go on compute. Then:
+# scripts/run_exp1_observer_v2.py --mode test --behavior results/<this run>.
+exp: exp1
+model: Qwen/Qwen3.5-2B-Base
+prompt_set: data/prompts/exp1_orders70b_test.jsonl
+desc: orders70b-test
+positions: [query_item, decision]
+batch_size: 16
+dtype: float32     # D-017
+device: auto
+seed: 0
+calibrate: true
+cache_activations: false

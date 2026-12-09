@@ -1,0 +1,18 @@
+# D-039: observer v2 (written by run_exp1_observer_v2.py --mode freeze). Commit this
+# file and the predictions before the new set's behavior run.
+frozen: true
+decision: D-039
+base: configs/observer_frozen.yaml
+model: Qwen/Qwen3.5-2B-Base
+observer_v2:
+  w_Q: 3.6746248561876595
+  intercept: 1.285100464846243
+  bias_slope: 1.68589301266059
+  bias_intercept: -0.8846605658565035
+  constant_bias: -0.4629064607103299
+  fit_behavior: results/20261207-0548_exp1_qwen3.5-2b-base_orders70-test-e54426
+  fit_commit: 7ba119ea9d7e96e2b81d802659f353183e3d7136
+new_prompt_predictions:
+  prompt_set: data/prompts/exp1_orders70b_test.jsonl
+  prompt_set_hash: 92a880e3d929
+  file: docs/predictions/observer_v2_exp1_orders70b_test.csv

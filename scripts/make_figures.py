@@ -1429,13 +1429,52 @@ def order_size(runs):
     return fig
 
 
+def order_choice(runs):
+    """D-039 part B (scripts/run_exp1_order_choice.py): (a) the model's accuracy per label order
+    against the observer's predicted lean, with the orders it recommends (most neutral) and
+    flags (most biased); (b) accuracy under each order-choosing rule, 95% category-bootstrap
+    intervals. Key: orderchoice."""
+    run = runs["orderchoice"]
+    t = pd.read_csv(run / "orders.csv")
+    s = pd.read_csv(run / "strategies.csv")
+    summ = json.loads((run / "summary.json").read_text())
+    fig, axes = plt.subplots(1, 2, figsize=(10.0, 3.9))
+    ax = axes[0]
+    colors = {"neutral": ROLE_COLORS["congruent"], "biased": ROLE_COLORS["incongruent"],
+              "": INK_MUTED}
+    names = {"neutral": "recommended (most neutral)", "biased": "flagged (most biased)",
+             "": "other orders"}
+    for c in ("", "neutral", "biased"):
+        g = t[t.choice.fillna("") == c]
+        ax.scatter(g.predicted_lean, g.accuracy, s=18, color=colors[c], alpha=0.8,
+                   label=names[c])
+    ax.axvline(0, color=INK_MUTED, lw=0.6)
+    ax.set(xlabel=f"Observer's predicted lean ({summ['observer']}; label order only)",
+           ylabel="Model accuracy on that order", title="Each of the 70 label orders")
+    ax.legend(fontsize=6)
+    ax = axes[1]
+    s = s.reset_index(drop=True)
+    y = np.arange(len(s))[::-1]
+    ax.barh(y, s.accuracy, color=[ROLE_COLORS["llm"]] * len(s), alpha=0.85)
+    ax.errorbar(s.accuracy, y, xerr=np.clip([s.accuracy - s.ci_low, s.ci_high - s.accuracy],
+                                            0, None), fmt="none", color=INK_MUTED, capsize=2)
+    ax.axvline(summ["observer_guess_accuracy"], color=ROLE_COLORS["prototype"], ls="--", lw=1,
+               label="observer's own guess (geometry)")
+    ax.set_yticks(y, s.rule, fontsize=7)
+    lo = max(0.0, float(s.ci_low.min()) - 0.05)
+    ax.set(xlim=(lo, 1.0), xlabel="Model accuracy", title="Choosing the order")
+    ax.legend(fontsize=6, loc="lower right")
+    fig.tight_layout()
+    return fig
+
+
 FIGURES = {f.__name__: f for f in (
     exp1_rho_by_layer, exp1_scatter, exp1_learning_curves, exp1_prompt_level, exp1_order,
     exp1_incontext, readout_alignment, context_geometry, exp1_label_readout,
     exp1_sequence_theory, exp1_lens_geometry, patching, patching_summary, exp1_gap,
     exp1_layer_story, confirmatory_summary, exp1_prompt_predictor, steering,
     readout_bottleneck, prior_checks, observer_summary, observer_orders, lens_observer,
-    order_size,
+    order_size, order_choice,
     exp1_human_geometry,
     exp1_logit,
     theory_vs_prototype_synthetic,
