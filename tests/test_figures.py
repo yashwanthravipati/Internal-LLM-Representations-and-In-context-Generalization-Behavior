@@ -428,6 +428,26 @@ def runs(tmp_path_factory):
     (d / "summary.json").write_text(json.dumps({"observer": "v1",
                                                 "observer_guess_accuracy": 0.98}))
     out["orderchoice"] = d
+    d = _run(root, "observerv2")
+    pd.DataFrame({"seq": [f"s{i}" for i in range(70)], "accuracy": rng.uniform(0.5, 1, 70),
+                  "predicted_accuracy_v1": rng.uniform(0.85, 0.9, 70),
+                  "predicted_accuracy_v2": rng.uniform(0.6, 0.95, 70),
+                  "predicted_bias_v2": rng.normal(0, 1, 70),
+                  "model_logodds": rng.normal(0, 1, 70)}).to_csv(d / "orders.csv", index=False)
+    (d / "summary.json").write_text(json.dumps({"criteria": {"C3": {"mae_v2": 0.3,
+                                                                    "mae_constant": 0.47}}}))
+    out["observerv2"] = d
+    d = _run(root, "dbm")
+    pd.DataFrame([{"fit": f, "parameter": p_, "alpha": a, "r2_max_over_other": 0.1 + a * k}
+                  for k, f in enumerate(["x", "y"]) for p_ in ("alpha_t", "alpha_l")
+                  for a in (0.02, 0.5, 1.0)]).to_csv(d / "profiles.csv", index=False)
+    pd.DataFrame({"fit": ["x", "y"], "alpha_t": [1.0, 0.9], "alpha_t_ci": ["[0.98, 1.0]",
+                                                                         "[0.8, 0.94]"],
+                  "alpha_l": [0.02, 0.98], "alpha_l_ci": ["[0.02, 0.02]", "[0.9, 0.98]"]}).to_csv(
+        d / "fits.csv", index=False)
+    pd.DataFrame({"parameter": ["alpha_t"], "value": [0.77], "label": ["humans"]}).to_csv(
+        d / "human_values.csv", index=False)
+    out["dbm"] = d
     return out
 
 
@@ -452,7 +472,8 @@ RUN_KEYS = {"exp1_rho_by_layer": ["exp1"], "exp1_scatter": ["exp1"],
                                  "observer_test_fixedctx"],
             "observer_orders": ["observer_test", "observer_new"],
             "lens_observer": ["lensobs"], "order_size": ["ordersize"],
-            "order_choice": ["orderchoice"]}
+            "order_choice": ["orderchoice"], "observer_v2": ["observerv2"],
+            "dbm_params": ["dbm"]}
 
 
 def test_every_figure_function_is_covered():

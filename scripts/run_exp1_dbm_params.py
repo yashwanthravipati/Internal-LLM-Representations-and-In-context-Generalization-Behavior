@@ -15,7 +15,9 @@ alphas; R^2 profiles (each alpha with the other at its best); category-bootstrap
 best alphas; each part's share of the fitted prior's variance; and the effective memory
 1 / (1 - alpha) in labels (alpha = 1: no forgetting).
 
-Outputs: fits.csv, profiles.csv, summary.json, REPORT.md and the `dbm_params` figure.
+With --human (docs/background/human_sequential_values.csv), the published human values are
+copied into the run and drawn on the profiles. Outputs: fits.csv, profiles.csv, summary.json,
+REPORT.md and the `dbm_params` figure.
 """
 
 from __future__ import annotations
@@ -128,6 +130,8 @@ def main() -> None:
     ap.add_argument("--fit", nargs=3, action="append", metavar=("NAME", "RUN", "TARGET"),
                     required=True)
     ap.add_argument("--n-boot", type=int, default=200)
+    ap.add_argument("--human", default=None,
+                    help="CSV of published values (parameter, value, label, source) to plot")
     ap.add_argument("--desc", default="dbm-params")
     args = ap.parse_args()
     fits, prof_rows = [], []
@@ -150,10 +154,14 @@ def main() -> None:
         print(name, b, res["alpha_t_ci"], res["alpha_l_ci"], flush=True)
     cfg = io.RunConfig(exp="exp1dbmparams", model="multiple",
                        prompt_set=",".join(r for _, r, _ in args.fit), desc=args.desc,
-                       extra={"fits": args.fit, "n_boot": args.n_boot})
+                       extra={"fits": args.fit, "n_boot": args.n_boot,
+                              "human": args.human})
     with io.Run(cfg) as run:
         pd.DataFrame(fits).to_csv(run.path("fits.csv"), index=False)
         pd.DataFrame(prof_rows).to_csv(run.path("profiles.csv"), index=False)
+        if args.human:  # the published reference values, copied in so the figure traces here
+            pd.read_csv(io.REPO_ROOT / args.human).to_csv(run.path("human_values.csv"),
+                                                         index=False)
         summary = {"exploratory": True, "decision": "D-039", "grid": [float(GRID[0]),
                    float(GRID[-1]), 0.02], "fits": fits, "n_boot": args.n_boot,
                    "git": io.git_state()}

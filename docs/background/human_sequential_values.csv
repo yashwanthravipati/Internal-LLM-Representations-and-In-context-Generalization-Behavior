@@ -1,0 +1,5 @@
+parameter,value,label,source
+alpha_t,0.77,"humans, Yu & Cohen 2008","Yu & Cohen 2008 NIPS, Discussion p.7 (Cho et al. 2002 2AFC RT; derived from decay .57)"
+alpha_t,0.51,"humans, Wilder 2009 (same data)","Wilder, Jones & Mozer 2009 NIPS, Fig. 1a caption (change probability 0.4899; persistence = 1 - 0.49)"
+alpha_l,0.66,"humans, Wilder 2009 (base rate, Cho)","Wilder, Jones & Mozer 2009 NIPS, Fig. 1b caption (DBM2 change probability 0.3427, shared with repetition)"
+alpha_l,0.72,"humans, Wilder 2009 (base rate, Jentzsch)","Wilder, Jones & Mozer 2009 NIPS, Fig. 3 caption (DBM2 change probability 0.2828)"

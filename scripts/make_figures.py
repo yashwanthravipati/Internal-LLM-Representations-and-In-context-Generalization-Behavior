@@ -1472,11 +1472,12 @@ def order_choice(runs):
 def dbm_params(runs):
     """D-039 part C (scripts/run_exp1_dbm_params.py): R^2 profiles of the model's two DBM
     persistence parameters (each with the other at its best), per fit, with the best value and
-    its bootstrap interval; with key `human` (a CSV of parameter, value, label), published
+    its bootstrap interval; with the run's human_values.csv (parameter, value, label), published
     human/animal values as vertical lines. Key: dbm."""
     prof = pd.read_csv(runs["dbm"] / "profiles.csv")
     fits = pd.read_csv(runs["dbm"] / "fits.csv")
-    human = pd.read_csv(runs["human"] / "values.csv") if "human" in runs else None
+    hpath = runs["dbm"] / "human_values.csv"
+    human = pd.read_csv(hpath) if hpath.exists() else None
     titles = {"alpha_t": "Transitions (repeat vs alternate)",
               "alpha_l": "Label identity (which word came recently)"}
     fig, axes = plt.subplots(1, 2, figsize=(9.6, 3.6), sharey=True)
@@ -1505,13 +1506,47 @@ def dbm_params(runs):
     return fig
 
 
+def observer_v2(runs):
+    """D-039 part A (scripts/run_exp1_observer_v2.py --mode test): on the new 70-order prompt
+    set, predicted vs observed per label order, from predictions committed before the run: (a)
+    accuracy, frozen observer v1 against v2; (b) the model's lean (mean first-label log-odds)
+    against v2's bias map. Key: observerv2."""
+    run = runs["observerv2"]
+    t = pd.read_csv(run / "orders.csv")
+    crit = json.loads((run / "summary.json").read_text())["criteria"]
+    fig, axes = plt.subplots(1, 2, figsize=(9.0, 4.0))
+    ax = axes[0]
+    for col, color, label in (("predicted_accuracy_v1", INK_MUTED, "observer v1 (D-037)"),
+                              ("predicted_accuracy_v2", ROLE_COLORS["llm"], "observer v2")):
+        r = pd.Series(t[col].to_numpy()).corr(pd.Series(t.accuracy.to_numpy()))
+        ax.scatter(t[col], t.accuracy, s=16, color=color, alpha=0.75, label=f"{label}: r {r:.2f}")
+    lim = [min(t.accuracy.min(), t.predicted_accuracy_v2.min()) - 0.02, 1.0]
+    ax.plot(lim, lim, color=INK_MUTED, lw=0.8, ls=":")
+    ax.set(xlabel="Predicted accuracy (committed before the run)", ylabel="Observed accuracy",
+           title=f"New prompts: accuracy per order ({len(t)} orders)")
+    ax.legend(fontsize=6, loc="upper left")
+    ax = axes[1]
+    r = pd.Series(t.predicted_bias_v2.to_numpy()).corr(pd.Series(t.model_logodds.to_numpy()))
+    ax.scatter(t.predicted_bias_v2, t.model_logodds, s=16, color=SERIES[1], alpha=0.75,
+               label=f"v2 bias map: r {r:.2f}, MAE {crit['C3']['mae_v2']:.2f} "
+                     f"(constant {crit['C3']['mae_constant']:.2f})")
+    lim = [min(t.model_logodds.min(), t.predicted_bias_v2.min()) - 0.2,
+           max(t.model_logodds.max(), t.predicted_bias_v2.max()) + 0.2]
+    ax.plot(lim, lim, color=INK_MUTED, lw=0.8, ls=":")
+    ax.set(xlabel="Predicted lean (label order only)", ylabel="Model's lean (first-label log-odds)",
+           title="New prompts: size of each order's bias")
+    ax.legend(fontsize=6, loc="upper left")
+    fig.tight_layout()
+    return fig
+
+
 FIGURES = {f.__name__: f for f in (
     exp1_rho_by_layer, exp1_scatter, exp1_learning_curves, exp1_prompt_level, exp1_order,
     exp1_incontext, readout_alignment, context_geometry, exp1_label_readout,
     exp1_sequence_theory, exp1_lens_geometry, patching, patching_summary, exp1_gap,
     exp1_layer_story, confirmatory_summary, exp1_prompt_predictor, steering,
     readout_bottleneck, prior_checks, observer_summary, observer_orders, lens_observer,
-    order_size, order_choice, dbm_params,
+    order_size, order_choice, dbm_params, observer_v2,
     exp1_human_geometry,
     exp1_logit,
     theory_vs_prototype_synthetic,
