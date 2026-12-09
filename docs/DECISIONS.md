@@ -689,6 +689,45 @@ Format:
         - α_l is poorly identified;
         - the same human data gave 0.77 or 0.51 depending on the fitting method.
 
+## D-040 — Knocking out the components that carry the label-order habit (2026-12-09)
+- Date: 2026-12-09 · Status: **approved by the student 2026-12-09 ("let's do number 1 after looking deeper into it, checking if it makes sense"); design and test criteria fixed here before any run** · Ticket: T-103
+- **Question.** Akrami et al. (2018) silenced rat posterior parietal cortex: the bias from past stimuli dropped and performance improved. The LLM version: if the components that write the label-order habit into the answer position are knocked out, does the habit drop and accuracy rise toward what the model's own states support (decoder 0.87-0.93, D-035)? And does the observer (D-037) predict the effect, with the prior weight falling and the evidence weight unchanged?
+- **Why it makes sense** (feasibility, val, no new runs):
+  - Removing the observer's predicted sequence prior from the model's margins post hoc raises val accuracy 0.734 → 0.772.
+  - Removing each context's whole offset (batch calibration) raises fixed-context accuracy 0.716 → 0.81-0.83 (D-036, D-037).
+  - So a clean removal of the habit should gain about +0.04 to +0.10.
+  - D-031's direction removal took out ~17% of the order effect. That predicts at most about +0.01, which is inside its observed +0.002 [−0.007, 0.012]: that null was underpowered, not a refutation.
+  - If the habit and the evidence share components (e.g. heads that copy demo labels), knocking out habit carriers also removes evidence and accuracy will not rise. That outcome is informative too: it would explain D-031 mechanistically.
+- **Components** (`models/ablation.py`): every attention head and MLP of Qwen3.5-2B-Base, 360 in all:
+  - 6 full-attention layers (blocks 3, 7, 11, 15, 19, 23) × 8 heads;
+  - 18 Gated DeltaNet (linear-attention) layers × 16 heads;
+  - 24 MLPs.
+- **Intervention: mean ablation at the answer token only.** A head's write is its slice of the input to its output projection (after the output gate or the gated norm); an MLP's is its output. Each is replaced by its mean over reference prompts of the same label set. Only the answer token is touched, because D-030 puts the habit there (patching the query word restores ~0).
+- **Scores per component** (`analysis/ablation.py`), from the change δ in the margin toward the correct label:
+  - order push = (mean δ | continues − mean δ | breaks) / 2;
+  - evidence = (mean δ | continues + mean δ | breaks) / 2;
+  - continues and breaks prompts are balanced within each label set.
+  - Habit carriers: order push < 0, ranked by it.
+- **Select** (val, `scripts/run_ablation.py --mode select`, `exp1_main_val`, m = 2):
+  - Category pairs split in half.
+  - **Scan half** (480 prompts, stratified by label set × pattern answer): every component ablated alone, giving the scores and each component's write size.
+  - **Selection half** (2,400 prompts): the top k ablated jointly, for k ∈ {1, 2, 4, 8, 16, 32}.
+  - **Controls:** 3 random sets per k with the same kinds and similar write sizes, drawn from outside the ranked top 32.
+  - **k is chosen as in D-031:** the largest order-effect reduction beyond the matched sets, among the k whose accuracy drop on prompts with no simple pattern, beyond them, is at most 0.02.
+  - Five control sets for the test are drawn here, so they are fixed before it runs.
+- **Freeze** (local, val; `configs/ablation_frozen.yaml`, committed before the test run):
+  - The observer regression of D-038 (margin ~ label-word intercepts + β_Q Q + β_E E) is fitted on the selection half, unablated and with the selected set. This gives ρ_Q = β_Q,ablated / β_Q,unablated, and ρ_E likewise.
+  - **The prediction:** the frozen D-037 observer with its m = 2 prior weights × ρ_Q and its evidence weight × ρ_E. Its mean P(correct) minus the unablated one, over the test m = 2 prompts, is the predicted accuracy change.
+- **Test, once** (`--mode test`, all 44,640 m = 2 test prompts; controls on 6,000; reference means from that subset): reported as D-031, with 95% category-bootstrap CIs. Criteria, fixed now (exploratory labels):
+  - **A1, the habit is removed:** order effect, ablation − matched mean, CI below 0.
+  - **A2, the Akrami analogue:** accuracy, ablation − matched mean, CI above 0.
+  - **A3, answers move toward the evidence:** accuracy on "breaks" prompts, ablation − matched mean, CI above 0.
+  - **B1, the observer's two terms are separable in the model:** on test, the β_Q ratio's CI is below 1 and the β_E ratio's CI lower bound is ≥ 0.8.
+  - **B2, the observer predicts the intervention:** the frozen predicted accuracy change lies inside the 95% CI of the observed change from unablated.
+- **Secondary** (descriptive): the gap to Eq. 1's error, and the Spearman ρ of task soft error with Eq. 1 error, unablated vs ablated, with a category-bootstrap CI of the ρ change. Does removing the habit let the geometry predict the model better?
+- **Exploratory** (can the ablation improve the observer?): the removed signal (unablated − ablated margin, toward the first label word) against the observer's sequence prior: their correlation, and DBM persistences fitted to it (as D-039 part C) vs the content-free fit.
+- **Cost:** about 1 h of A10G (select ~30-45 min, test ~20-30 min), ~$1-2 of the free credit. A smoke run on a few components checks the real-model plumbing first.
+
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)
 D-011 neutral-template aggregation (T-021) · D-012 outlier-dimension handling (T-021) -->
