@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "order_choice",
+    "ticket": "T-049",
+    "caption": "D-039 part B - the model's accuracy on the orders observer v2 recommends (most neutral) or flags (most biased), new 70-order set (out of sample).",
+    "runs": {
+      "orderchoice": "results/20261209-0146_exp1orderchoice_qwen3.5-2b-base_order-choice-v2-new-set"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "orderchoice": {
+      "run_dir": "results/20261209-0146_exp1orderchoice_qwen3.5-2b-base_order-choice-v2-new-set",
+      "run_id": "20261209-0146_exp1orderchoice_qwen3.5-2b-base_order-choice-v2-new-set",
+      "git_commit": "68c9bc41f49599e73fc1632e1c13bf0d74e8db23",
+      "status": "ok"
+    }
+  }
+}

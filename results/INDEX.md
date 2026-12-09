@@ -81,6 +81,16 @@ Cite these. The sections after this one are the history up to 2026-11-29: kept f
 | Part A, test (once) | `20261209-0040_exp1lensobserver_qwen3.5-2b-base_lens-observer-test` (inputs: `20261130-1937_exp1labelreadout_*-4f7757` / `-4d3021`) |
 | Part B, 70 orders, leave one out | `20261209-0041_exp1ordersize_qwen3.5-2b-base_order-size-loo` |
 
+**Observer v2, order choice, sequence parameters (D-039; freeze commit 2f90449)**
+
+| What | Canonical run |
+|---|---|
+| New 70-order set, behavior (Modal job 16) | `20261209-0638_exp1_qwen3.5-2b-base_orders70b-test-3cd0e2` |
+| Part A, observer v2 test (once) | `20261209-0146_exp1observerv2_qwen3.5-2b-base_observer-v2-test` |
+| Part B, new set, v2 / v1 | `20261209-0146_exp1orderchoice_qwen3.5-2b-base_order-choice-v2-new-set` / `…-v1-new-set` |
+| Part B, first set, v1 | `20261209-0138_exp1orderchoice_qwen3.5-2b-base_order-choice-v1-first-set` |
+| Part C, DBM parameters | `20261209-0150_exp1dbmparams_multiple_dbm-params` |
+
 **Not results:**
 - preempted attempts with status failed / no end: `20261207-0548_ctxgeom_…-4df7b2`, `0604_…-05d9fa`, `0643_…-0e2492`, `0744_…-a1bed7`, `0548/0744/0758_readoutalign_…` (33d77e, baf38a, 509b2f);
 - the 2026-12-03 smoke tests (`20261203-*`);

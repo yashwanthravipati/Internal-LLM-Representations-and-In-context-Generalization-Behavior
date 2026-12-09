@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "dbm_params",
+    "ticket": "T-049",
+    "caption": "D-039 part C - how much of its label history the model remembers (DBM persistence, R^2 profiles with bootstrap intervals), against published human values.",
+    "runs": {
+      "dbm": "results/20261209-0150_exp1dbmparams_multiple_dbm-params"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "dbm": {
+      "run_dir": "results/20261209-0150_exp1dbmparams_multiple_dbm-params",
+      "run_id": "20261209-0150_exp1dbmparams_multiple_dbm-params",
+      "git_commit": "9ba40fd8014e5b0214f9f003feea55e7c857f575",
+      "status": "ok"
+    }
+  }
+}

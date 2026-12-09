@@ -196,6 +196,27 @@ figures:
     caption: D-038 part B - size of each new order's bias, every order predicted from a fit on the other 69 (post hoc).
     runs: {ordersize: results/20261209-0041_exp1ordersize_qwen3.5-2b-base_order-size-loo}
     status: exploratory
+  - name: observer_v2
+    ticket: T-049
+    caption: D-039 part A - the refined observer (v2) on a new 70-order prompt set, predictions committed before the run - accuracy and size of each order's bias, predicted vs observed.
+    runs: {observerv2: results/20261209-0146_exp1observerv2_qwen3.5-2b-base_observer-v2-test}
+    status: exploratory
+  - name: order_choice
+    ticket: T-049
+    caption: D-039 part B - the model's accuracy on the orders observer v2 recommends (most neutral) or flags (most biased), new 70-order set (out of sample).
+    runs: {orderchoice: results/20261209-0146_exp1orderchoice_qwen3.5-2b-base_order-choice-v2-new-set}
+    status: exploratory
+  - name: order_choice_v1_first_set
+    fn: order_choice
+    ticket: T-049
+    caption: D-039 part B, first 70-order set (data seen; frozen v1 observer).
+    runs: {orderchoice: results/20261209-0138_exp1orderchoice_qwen3.5-2b-base_order-choice-v1-first-set}
+    status: exploratory
+  - name: dbm_params
+    ticket: T-049
+    caption: D-039 part C - how much of its label history the model remembers (DBM persistence, R^2 profiles with bootstrap intervals), against published human values.
+    runs: {dbm: results/20261209-0150_exp1dbmparams_multiple_dbm-params}
+    status: exploratory
 
   # ---- pending: the next compute batch (docs/RUNLOG.md) ----
   - name: patching

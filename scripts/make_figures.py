@@ -1501,7 +1501,7 @@ def dbm_params(runs):
         ax.set(xlabel=f"Persistence {par.replace('_', ' ')} (1 = never forgets)", xlim=(0, 1.02),
                title=titles[par])
     axes[0].set_ylabel("R² relative to the best fit")
-    axes[0].legend(fontsize=6, loc="lower left")
+    axes[1].legend(*axes[0].get_legend_handles_labels(), fontsize=6, loc="lower left")
     fig.tight_layout()
     return fig
 

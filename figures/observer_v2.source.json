@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "observer_v2",
+    "ticket": "T-049",
+    "caption": "D-039 part A - the refined observer (v2) on a new 70-order prompt set, predictions committed before the run - accuracy and size of each order's bias, predicted vs observed.",
+    "runs": {
+      "observerv2": "results/20261209-0146_exp1observerv2_qwen3.5-2b-base_observer-v2-test"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "observerv2": {
+      "run_dir": "results/20261209-0146_exp1observerv2_qwen3.5-2b-base_observer-v2-test",
+      "run_id": "20261209-0146_exp1observerv2_qwen3.5-2b-base_observer-v2-test",
+      "git_commit": "68c9bc41f49599e73fc1632e1c13bf0d74e8db23",
+      "status": "ok"
+    }
+  }
+}

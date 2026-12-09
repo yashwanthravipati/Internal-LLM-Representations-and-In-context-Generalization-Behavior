@@ -32,6 +32,9 @@ Job status without the laptop: modal.com → workspace `juicy0785` → apps → 
   `MODAL_PROFILE=yravipati uv run --group remote modal run scripts/modal_app.py::submit --cmd "scripts/run_behavior.py --config configs/runs/exp1_orders70b_test_2b-base.yaml"`
   - A10G, ~5-10 min (16,800 prompts, no states).
   - The prompt set `data/prompts/exp1_orders70b_test.jsonl` (hash 92a880e3d929) is git-ignored and uploaded at deploy.
+- **Status (2026-12-09):** DONE.
+  - Job 16: `results/20261209-0638_exp1_qwen3.5-2b-base_orders70b-test-3cd0e2` (ok, clean 2f90449). Pulled; the yravipati app was stopped.
+  - Results are in D-039 and RESULTS_SUMMARY §4.
 - **Then, locally:**
   1. `scripts/run_exp1_observer_v2.py --mode test --behavior results/<job 16>`;
   2. `scripts/run_exp1_order_choice.py --behavior results/<job 16> --observer v2`, then `--observer v1`;

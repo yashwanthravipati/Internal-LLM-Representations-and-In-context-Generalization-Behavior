@@ -155,6 +155,27 @@ Evaluation: `results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030`. F
 
 - *Why the frozen observer compressed:* its m = 4 prior weights were estimated from six orders and had the recency part's sign wrong. Refitting the level alone does nothing (+0.001); refitting the prior weight fixes it.
 
+**The refined observer confirmed on new prompts; choosing orders; the model's sequence memory vs humans'** (D-039; parts A and B frozen before a new GPU run; figures `observer_v2`, `order_choice`, `dbm_params`).
+- *A. Observer v2 on new prompts.* The new set has 70 orders × 240 new base prompts. Its predictions were committed before the run, and all three criteria are met:
+
+| Per label order | Observer v1 (D-037) | Observer v2 |
+|---|---|---|
+| Accuracy, predicted vs observed (r) | 0.24 | **0.77** [0.56, 0.87] (slope 1.05) |
+| Size of the bias (model's lean, logits) | — | **r 0.83, MAE 0.30** (constant 0.47; difference [−0.28, −0.05]) |
+| Per prompt | — | +0.049 nats over v1 [0.027, 0.068] |
+
+- *B. The observer chooses the order* (new set, v2, out of sample; it never sees the answer):
+  - the 10 orders it recommends give 90.2% accuracy, against 85.3% for the average order (+4.9 points [3.0, 6.7]);
+  - the 10 it flags give 70.0% (−15.3);
+  - first set (v1, seen data): +4.1 [2.4, 5.8].
+  - Picking the order that leans toward the observer's own geometric guess gives 96.7% (the guess alone: 97.1%). The order effect is a lever strong enough to make the model adopt the observer's answer.
+- *C. Sequence memory vs humans* (DBM persistence, 1 = never forgets):
+  - The 2B continues the observed repeat/alternate pattern, as humans do, but never forgets transitions within the prompt: α_t = 1.00 [0.98-1.00] on both 70-order sets.
+  - Humans' values are 0.51-0.77 on the same model (Yu & Cohen 2008; Wilder et al. 2009). At α = 0.77 the model's fit drops to 51-66% of its best.
+  - Its "last label" component remembers about one label (poorly identified). That is shorter than human base-rate tracking (0.66-0.97) and matches LLM recency bias.
+  - The 9B (12 orders only) looks more human-like, but weakly identified: α_t 0.88 [0.80, 0.94].
+  - Caveat: one 4-8 label prompt vs hundreds of human trials, so the comparison is qualitative.
+
 ## 5. Null and negative results to report
 - **P5:** the shift score doesn't predict held-out accuracy.
 - **H5 and method A:** J-space geometry doesn't beat full states. J-space is worse.
@@ -175,4 +196,8 @@ Evaluation: `results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030`. F
   - part A's window and claims were fixed on val (commit b3ee339) before the single test run;
   - part B is post hoc on data seen in 6b, though every order is predicted out of sample;
   - the lens is observational, and the causal side is D-030's patching.
+- **D-039:**
+  - parts A and B on the new set were frozen (commit 2f90449) before its GPU run, so they are confirmations on new stimuli;
+  - observer v2 itself was built post hoc (D-038 part B);
+  - part C is descriptive.
 - **Run IDs:** Modal runs use UTC, laptop runs local time, so IDs from the two hosts don't sort chronologically.

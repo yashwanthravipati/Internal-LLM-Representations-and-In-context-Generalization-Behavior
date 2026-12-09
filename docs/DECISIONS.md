@@ -651,6 +651,43 @@ Format:
     - evidence-aligned 0.988 (+0.120 [0.077, 0.171]), against the guess's own accuracy of 0.983. The order can make the model adopt the observer's answer.
     - v1's lean is on the content-free scale: the model is most accurate near v1 lean +0.45, where v2's map gives a model lean near 0. Hence v2 as the primary chooser on new data.
 - **Part C, sequence parameters vs humans** (descriptive): the DBM's fitted α's and weights, with a category-bootstrap profile, set against published human and animal values (the literature check is in `docs/background/`). The results go in this entry.
+- **Results (2026-12-09).** Freeze commit 2f90449, deployed to Modal `yravipati` from that commit; the app was stopped afterwards.
+  - **New set's behavior:** `results/20261209-0638_exp1_qwen3.5-2b-base_orders70b-test-3cd0e2` (job 16; status ok, clean 2f90449, 16,800 prompts, accuracy 0.853).
+  - **Part A, evaluated once** (`results/20261209-0146_exp1observerv2_qwen3.5-2b-base_observer-v2-test`, frozen: true; figure `observer_v2`). **All three criteria met:**
+    - **C1:** per-order r of predicted vs observed accuracy, v2 0.773 [0.559, 0.867] vs v1 0.239; r_v2 − r_v1 interval [0.134, 0.819]. The calibration slope is 1.05, so the size is right.
+    - **C2:** v2 over v1, +0.049 nats/prompt [0.027, 0.068].
+    - **C3:** v2's predicted bias has MAE 0.302 logits vs 0.465 for the constant; the difference interval is [−0.281, −0.047]. Bias r 0.83, slope 0.97, R² 0.69.
+    - The model's measured "N/A" prior, taken as is: r 0.75, MAE 0.70.
+  - **Part B** (figures `order_choice`, `order_choice_v1_first_set`):
+    - **New set, observer v2 (primary, out of sample; `…0146_exp1orderchoice_…_order-choice-v2-new-set`).** Met.
+      - the 10 most neutral orders 0.902 vs all 0.853: +0.049 [0.030, 0.067];
+      - the 10 most biased 0.700 (−0.153 [−0.182, −0.126]);
+      - the single most neutral order 0.904 (+0.051 [0.013, 0.077]).
+    - **v1 (secondary, `…v1-new-set`):** most neutral +0.058 [0.039, 0.080]; most biased 0.771 (−0.082); its single most neutral order 0.808 (n.s.). v2 picks out the harmful orders more sharply.
+    - **Evidence-aligned order:** 0.967 (+0.114 [0.046, 0.201]), against the guess's own 0.971. Through the order, the model adopts the observer's answer.
+    - **First set** (seen; v1; `…0138_…v1-first-set`, from clean 2f90449): +0.041 [0.024, 0.058].
+  - **Part C** (`results/20261209-0150_exp1dbmparams_multiple_dbm-params`, clean 9ba40fd; figure `dbm_params`; human values in `docs/background/human_sequential_values.csv`, sources in `docs/background/human_sequential_params.md`). DBM persistence, best on a grid 0.02-1.00 with 200-draw category-bootstrap intervals:
+    - **2B, transitions:** α_t = 1.00, no forgetting within the prompt.
+      - It is well identified only by the 70-order sets: [0.98, 1.00] and [1.00, 1.00] on sets 1 and 2 (model's lean), and [1.00, 1.00] on set 1 (N/A prior). Val's 12 orders give a flat profile.
+      - At the human value of 0.77, the 70-order fits fall to 0.51-0.66 of their best R².
+      - Transitions carry 83-99% of the fitted prior's variance. The weight is positive: the model expects the demo labels' observed repeat/alternate rate to continue.
+    - **2B, label identity:** best α_l at the grid floor (0.02): only the last label, with an effective memory of about 1 label. It is poorly identified: the profile is flat, and the interval reaches 0.92-0.96 in two of the three 70-order fits. It carries only 1-17% of the variance.
+    - **9B (val, 12 orders only):** α_t 0.88 [0.80, 0.94] (memory about 8 labels) and α_l 0.98 (long memory), with label identity carrying 77% of the variance. This is a different mixture, but weakly identified.
+    - **Humans** (DBM fits, persistence convention):
+      - transitions: 0.77 (Yu & Cohen 2008, Cho et al. 2002 data, derived) and 0.51 (Wilder et al. 2009, the same data fitted directly);
+      - base rate with repetition (DBM2, shared α): 0.66 / 0.72 / 0.97 across three datasets;
+      - other paradigms: about 0.8 (Zhang & Yu 2013; Ide et al. 2013, fixed);
+      - leaky-integration windows of about 4-19 items for transitions (Meyniel et al. 2016; Maheu et al. 2019), with item frequency tracked globally in Maheu.
+      - Yu & Cohen argue that α = 1 (the fixed belief model) is not how humans behave.
+    - **Reading:**
+      - The 2B model's expectation over the demo labels has the same structure as human sequential effects: it continues the observed repeat/alternate pattern.
+      - But it never discounts older transitions within the prompt, where humans forget within a few trials.
+      - Its "which label came last" component is shorter-lived than humans' base-rate tracking, and matches the recency bias reported for LLMs (Zhao et al. 2021).
+      - **Caveats:**
+        - our α's describe a frozen model's bias over one 4-8 label prompt, while human α's come from trial-by-trial behaviour over hundreds of trials;
+        - with 3-7 transitions, α of 0.9 and 1.0 are close;
+        - α_l is poorly identified;
+        - the same human data gave 0.77 or 0.51 depending on the fitting method.
 
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)

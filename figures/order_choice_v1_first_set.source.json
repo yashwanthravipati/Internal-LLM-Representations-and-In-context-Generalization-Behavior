@@ -1,0 +1,20 @@
+{
+  "figure": {
+    "name": "order_choice_v1_first_set",
+    "fn": "order_choice",
+    "ticket": "T-049",
+    "caption": "D-039 part B, first 70-order set (data seen; frozen v1 observer).",
+    "runs": {
+      "orderchoice": "results/20261209-0138_exp1orderchoice_qwen3.5-2b-base_order-choice-v1-first-set"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "orderchoice": {
+      "run_dir": "results/20261209-0138_exp1orderchoice_qwen3.5-2b-base_order-choice-v1-first-set",
+      "run_id": "20261209-0138_exp1orderchoice_qwen3.5-2b-base_order-choice-v1-first-set",
+      "git_commit": "2f904497171f478d40d27804cf360ba935154e7f",
+      "status": "ok"
+    }
+  }
+}
