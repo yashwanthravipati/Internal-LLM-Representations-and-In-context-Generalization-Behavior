@@ -472,10 +472,13 @@ def runs(tmp_path_factory):
     pr.to_parquet(d / "prompts.parquet")
     out["ablation_test"] = d
     d = _run(root, "ablation_obs")
-    pd.DataFrame({"condition": ["unablated", "abl"], "beta_Q": [1.0, 0.4],
-                  "beta_Q_ci_low": [0.9, 0.3], "beta_Q_ci_high": [1.1, 0.5],
-                  "beta_E": [0.2, 0.19], "beta_E_ci_low": [0.15, 0.14],
-                  "beta_E_ci_high": [0.25, 0.24]}).to_csv(d / "profiles.csv", index=False)
+    conds = ["unablated", "abl", "matched_0", "top4", "pure8", "evidence", "suppress8",
+             "mlp12_17", "ref_na_calibrated"]
+    rq, re_ = rng.uniform(0.2, 2, len(conds)), rng.uniform(0.2, 3, len(conds))
+    rq[0] = re_[0] = 1
+    pd.DataFrame({"condition": conds, "rho_Q": rq, "rho_Q_ci_low": rq - 0.1,
+                  "rho_Q_ci_high": rq + 0.1, "rho_E": re_, "rho_E_ci_low": re_ - 0.2,
+                  "rho_E_ci_high": re_ + 0.2}).to_csv(d / "profiles_subset.csv", index=False)
     out["ablation_obs"] = d
     return out
 

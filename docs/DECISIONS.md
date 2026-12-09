@@ -739,6 +739,26 @@ Format:
   - **What this adds:** a repeat/alternate transition prior, a held-out test against a pre-registered observer prediction (its prior and evidence weights, the analogue of Akrami's history weights), the decoder ceiling, the continues/breaks split, and the hybrid linear-attention architecture.
   - **Added control (exploratory, fixed now): a double dissociation.** The **evidence set** is the k* components with the most negative evidence score in the val scan, among those that are not habit carriers (order push ≥ 0). It is ablated on the test control subset (`--evidence-set`, written to the frozen file). Expected: it lowers accuracy (most on no-pattern prompts) without lowering the order effect, the mirror image of the habit set. Reported descriptively, not as a criterion.
   - **Limits noted.** Controls are 3 (val) and 5 (test) matched sets, not a 200-set null, so each set's own effect is reported to show where the habit set falls. Matching is on component kind and write size, not on layer.
+- **Val result (2026-12-09, job 17, `results/20261209-1927_ablation_qwen3.5-2b-base_select-314a78`, clean cae1003, 47 min):**
+  - **201 of 360 components carry some of the habit** (order push < 0).
+  - **The strongest also carry evidence.** In order: L23.mlp (the last MLP), L19.attn5, L12.linear7, L15.attn0, L11.attn2. Across all 360 components, order push and evidence correlate at **r = 0.75**.
+  - **Ablating the top k together removes the habit and the evidence alike.** The order effect falls 0.544 → 0.04 (k = 32), but accuracy falls 0.604 → 0.466 and no-pattern accuracy 0.625 → 0.44. **No k passes the damage check.** The committed rule's fallback (`choose_k`: the smallest no-pattern drop) selects **k = 1, L23.mlp**. That is the pre-registered test set.
+  - **The observer regression on the selection half** (`run_ablation_observer.py --mode val`): L23.mlp scales the prior weight by ρ_Q = 0.64 [0.59, 0.70] and the evidence weight by ρ_E = 0.54 [0.28, 0.80]. Both fall about equally, which is a shared gain, not a habit module. The top k shrink both further.
+  - **The frozen observer prediction for test** (prior × 0.64, evidence × 0.54): an accuracy change of −0.023 (band −0.045 to −0.001).
+  - **The removed signal** (unablated − ablated margin) correlates 0.40 with the observer's prior and 0.11 with its evidence.
+  - **Matched random sets at large k raised accuracy** (k = 32: 0.715-0.728; no-pattern 0.80). In the regression they scale the evidence weight ×3.6-3.9 and the prior ×1.3-1.8. They are drawn from outside the habit list, so they are rich in components whose ablation *raises* the correct-label margin. Examples: L23.attn3 (+0.24 alone), L15.attn3, L19.attn4, plus the six mid-layer MLPs L12-L17, which all three k = 32 sets share. The pool was not neutral, so the "beyond matched" contrast is reported alongside the change from unablated.
+  - **Reading:** at the component level, unlike PPC, the habit is not stored apart from the evidence. The same components carry both, with one gain. That is the mechanistic counterpart of D-031's null and of the observer's finding that prior and evidence are added in one readout.
+- **Exploratory follow-ups (designed after the val scan above; every choice on val; each evaluated once on test):**
+  - **The pure ranking** (`--ranking pure`, `analysis.ablation.rank_pure`, job 18 reusing job 17's scan): habit carriers whose ablation alone does not lower the evidence score (71 of 201). k is chosen by the same rule. Question: do individually evidence-sparing carriers also spare it jointly?
+  - **Extra sets on the test control subset** (`extra_sets` in `configs/ablation_frozen.yaml`, `--extra-sets`):
+    - evidence (k*) and evidence8, the double dissociation;
+    - the push top-k curve (k = 2-32);
+    - matched32_0, the val random set that raised accuracy;
+    - mlp12_17, its six shared MLPs alone;
+    - suppress8, the 8 strongest evidence suppressors of the scan (L23.attn3, L15.attn3, L19.attn4, L19.attn6, L15.attn4, L11.attn6, L15.mlp, L13.linear8);
+    - the pure selected set and all pure carriers.
+  - **For every set:** the two observer weights on the control subset (ρ_Q against ρ_E, with the N/A calibration as a reference removal of the measured prior).
+  - The pre-registered criteria A1-A3 and B1-B2 apply to the k = 1 set only.
 
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)

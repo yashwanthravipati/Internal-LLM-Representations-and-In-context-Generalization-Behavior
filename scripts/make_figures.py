@@ -1545,8 +1545,9 @@ def ablation(runs):
     order push against its evidence score (change in the correct-label margin when it alone is
     mean-ablated at the answer token), the selected habit set and the evidence set marked; (b)
     val, the order effect and accuracy after ablating the top k, against matched random sets;
-    (c) test, accuracy by pattern answer on the control subset per condition; (d) test, the
-    observer's prior and evidence weights in the model's margin, unablated vs ablated (95% CIs).
+    (c) test, accuracy by pattern answer on the control subset per condition; (d) test, each
+    set's ratio of the observer's prior weight against its ratio of the evidence weight in the
+    model's margin (95% CIs; the diagonal: both scaled alike, a shared gain).
     Keys: ablation_select, ablation_test, ablation_obs (optional)."""
     srun, trun = runs["ablation_select"], runs["ablation_test"]
     comps = pd.read_csv(srun / "components.csv")
@@ -1614,17 +1615,41 @@ def ablation(runs):
 
     if obs:
         ax = axes[3]
-        t = pd.read_csv(obs / "profiles.csv")
-        for j, q in enumerate(("beta_Q", "beta_E")):
-            for i, r in t.reset_index(drop=True).iterrows():
-                x = j + (i - 0.5) * 0.35
-                ax.bar(x, r[q], 0.35, color=[ROLE_COLORS["theory"], ROLE_COLORS["llm"]][i % 2],
-                       label=("unablated" if i == 0 else "habit set ablated") if j == 0 else None)
-                ax.errorbar(x, r[q], yerr=[[r[q] - r[f"{q}_ci_low"]], [r[f"{q}_ci_high"] - r[q]]],
-                            color=INK_SECONDARY, capsize=2, lw=0.8)
-        ax.set_xticks([0, 1], ["prior (Q)", "evidence (E)"])
-        ax.set(ylabel="Weight in the model's margin", title="The observer's two signals (test)")
-        ax.legend(fontsize=6, loc="best")
+        t = pd.read_csv(obs / "profiles_subset.csv")
+        t = t[t.condition != "unablated"]
+
+        def style(c):
+            if c == "abl" or c.startswith("top"):
+                return ROLE_COLORS["llm"], "o", "habit carriers (top k)"
+            if c.startswith("matched_"):
+                return INK_MUTED, "s", "matched random sets"
+            if c.startswith("pure"):
+                return SERIES[4], "D", "pure habit carriers"
+            if c.startswith("evidence"):
+                return ROLE_COLORS["prototype"], "v", "evidence carriers"
+            if c.startswith("suppress"):
+                return SERIES[3], "^", "evidence suppressors"
+            if c == "ref_na_calibrated":
+                return INK_SECONDARY, "*", "N/A calibration (reference)"
+            return SERIES[6], "P", "other (mid MLPs, k = 32 random)"
+        seen = set()
+        for _, r in t.iterrows():
+            color, mk, label = style(r.condition)
+            ax.errorbar(r.rho_E, r.rho_Q, xerr=[[r.rho_E - r.rho_E_ci_low],
+                                                [r.rho_E_ci_high - r.rho_E]],
+                        yerr=[[r.rho_Q - r.rho_Q_ci_low], [r.rho_Q_ci_high - r.rho_Q]],
+                        fmt=mk, color=color, ms=5, lw=0.6, capsize=1.5,
+                        label=None if label in seen else label)
+            seen.add(label)
+        lim = [min(0, t.rho_E.min(), t.rho_Q.min()) - 0.1,
+               max(1.5, t.rho_E.max(), t.rho_Q.max()) + 0.1]
+        ax.plot(lim, lim, color=GRID, lw=1, zorder=0)
+        ax.axhline(1, color=INK_MUTED, lw=0.5, ls=":")
+        ax.axvline(1, color=INK_MUTED, lw=0.5, ls=":")
+        ax.set(xlabel="Evidence weight, ablated / unablated",
+               ylabel="Prior (order) weight, ablated / unablated",
+               title="The observer's two weights (test)")
+        ax.legend(fontsize=5.5, loc="best")
     fig.tight_layout()
     return fig
 

@@ -74,6 +74,10 @@ def prompts_with_margins(behavior: str, margins: pd.DataFrame, spec: dict) -> pd
     """The behavior run's records of the prompts in `margins` (by prompt_id), with the observer
     signals and the margin columns."""
     df, _ = ro.load_runs([behavior], None)
+    # the behavior run's own margin columns: keep the content-free ("N/A") calibration as a
+    # labelled reference (a removal of the measured prior that keeps the rest), drop the others
+    df = df.rename(columns={"margin_calibrated": "ref_na_calibrated"})
+    df = df.drop(columns=[c for c in df if c.startswith("margin_")])
     keep = [c for c in margins if c.startswith("margin_")] + ["prompt_id"]
     df = df.merge(margins[keep].rename(columns={"margin_ablated": "margin_abl"}),
                   on="prompt_id", how="inner", validate="one_to_one")
@@ -139,6 +143,35 @@ def evidence_set(select_dir, k: int, chosen: list[str]) -> list[str]:
     return t.name.head(k).tolist()
 
 
+def build_extra_sets(select: str, ssum: dict, pure: str | None) -> dict[str, list[str]]:
+    """The exploratory sets ablated on the test control subset (D-040), all fixed on val:
+    the evidence set of size k* (the double dissociation fixed before the val run) and of size
+    8; the top-k curve of the push ranking; the val matched set at k = 32 that raised accuracy
+    and the six mid-layer MLPs it shared with the other k = 32 sets; the 8 strongest evidence
+    suppressors of the scan; with a pure-ranking select run, all its carriers (its selected set
+    is tested in a run of its own)."""
+    src = io.REPO_ROOT / select
+    k, chosen = ssum["selected_k"], ssum["selected_components"]
+    out = {"evidence": evidence_set(src, k, chosen),
+           "evidence8": evidence_set(src, 8, chosen)}
+    for key, names in ssum["sets"].items():
+        if key.startswith("top") and key != f"top{k}":
+            out[key] = names
+    out["matched32_0"] = ssum["sets"]["matched32_0"]
+    out["mlp12_17"] = [f"L{i}.mlp" for i in range(12, 18)]
+    # evidence suppressors: ablating them alone raised the correct-label margin most (val scan)
+    t = pd.read_csv(src / "components.csv")
+    out["suppress8"] = t[t.evidence > 0].sort_values(["evidence", "name"], ascending=[False, True]
+                                                     ).name.head(8).tolist()
+    if pure:
+        ps = json.loads((io.REPO_ROOT / pure / "summary.json").read_text())
+        if ps.get("ranking") != "pure" or ps.get("scan_from") != select:
+            raise SystemExit(f"--pure-select {pure} is not a pure-ranking select run on the "
+                             f"scan of {select}")
+        out["pure_all"] = ps["ranked"]  # the selected pure set is its own test run
+    return out
+
+
 def predicted_change(spec: dict, prompt_path: str, rho_q: float, rho_e: float) -> dict:
     """Mean change in the D-037 observer's P(correct) over the m = 2 prompts of `prompt_path`
     when its m = 2 prior weights are scaled by rho_q and its evidence weight by rho_e."""
@@ -159,98 +192,129 @@ def predicted_change(spec: dict, prompt_path: str, rho_q: float, rho_e: float) -
     return out
 
 
-def mode_val(args) -> None:
-    src = io.REPO_ROOT / args.select
-    io.require_val_source(args.select, MODEL, "--select")
+CRITERIA = {
+    "A1": "order effect, ablation - matched mean: 95% CI below 0",
+    "A2": "accuracy, ablation - matched mean: 95% CI above 0",
+    "A3": "accuracy on breaks prompts, ablation - matched mean: 95% CI above 0",
+    "A4": "accuracy on prompts without a simple pattern, ablation - matched mean: 95% CI lower "
+          "bound above -0.02 (the evidence is spared)",
+    "B1": "test rho_Q 95% CI below 1 and rho_E 95% CI lower bound >= 0.8",
+    "B2": "the predicted accuracy change inside the 95% CI of the observed change from "
+          "unablated"}
+TESTS = {
+    "push": {"criteria": ["A1", "A2", "A3", "B1", "B2"],
+             "status": "pre-registered before any run (D-040); k = 1 by the committed fallback "
+                       "of choose_k, as no k passed the damage check"},
+    "pure": {"criteria": ["A1", "A2", "A3", "A4", "B1", "B2"],
+             "status": "exploratory: the ranking was designed after the val scan; the set, its "
+                       "controls and these criteria were fixed on val before any test run"}}
+
+
+def val_analysis(select: str, behavior: str, spec: dict, args) -> dict:
+    """The observer regression on a select run's selection half: the selected set's weight
+    ratios (and every condition's), the removed signal and the predicted test change."""
+    src = io.REPO_ROOT / select
+    io.require_val_source(select, MODEL, "--select")
     ssum = json.loads((src / "summary.json").read_text())
     if ssum.get("smoke"):
-        raise SystemExit(f"{args.select} is a smoke run")
+        raise SystemExit(f"{select} is a smoke run")
     k = ssum["selected_k"]
-    sel = pd.read_parquet(src / "select_prompts.parquet")
-    spec = observer_spec()
-    df = prompts_with_margins(args.behavior, sel, spec)
+    df = prompts_with_margins(behavior, pd.read_parquet(src / "select_prompts.parquet"), spec)
     cols = ["margin_unablated", f"margin_top{k}"] + sorted(
         c for c in df if c.startswith(f"margin_matched{k}_"))
     est, draws = profiles(df, cols, args.n_boot)
-    table = profile_table(est, draws, cols)
     rho = {"Q": ratio(est, draws, "beta_Q", 1, 0), "E": ratio(est, draws, "beta_E", 1, 0)}
-    rho_matched = {s: [float(est[f"beta_{s}"][j] / est[f"beta_{s}"][0])
-                       for j in range(2, len(cols))] for s in ("Q", "E")}
     # every set size and every matched set (exploratory): do the two weights fall together?
     allc = ["margin_unablated"] + sorted(c for c in df if c.startswith("margin_")
-                                         and c != "margin_unablated")
+                                         and c != "margin_unablated") + ["ref_na_calibrated"]
     est_a, draws_a = profiles(df, allc, args.n_boot)
     curve = profile_table(est_a, draws_a, allc)
     curve["rho_Q"] = curve.beta_Q / curve.beta_Q.iloc[0]
     curve["rho_E"] = curve.beta_E / curve.beta_E.iloc[0]
-    for c in allc[1:]:
-        corr = (df[c] > 0).to_numpy()
-        curve.loc[curve.condition == c.removeprefix("margin_"), "accuracy"] = corr.mean()
-    curve.loc[0, "accuracy"] = (df.margin_unablated > 0).mean()
-    removed = removed_signal(df, f"margin_top{k}", args.n_boot_dbm)
+    curve["accuracy"] = [float((df[c] > 0).mean()) for c in allc]
     pred = predicted_change(spec, args.predict_prompts, rho["Q"]["estimate"],
                             rho["E"]["estimate"])
     band = {f"{q}_{e}": predicted_change(spec, args.predict_prompts, rho["Q"][q], rho["E"][e])
             ["accuracy"] for q, e in (("ci_low", "ci_high"), ("ci_high", "ci_low"))}
+    return {"select": select, "ssum": ssum, "k": k, "n": len(df),
+            "table": profile_table(est, draws, cols), "curve": curve, "rho": rho,
+            "rho_matched": {s: [float(est[f"beta_{s}"][j] / est[f"beta_{s}"][0])
+                                for j in range(2, len(cols))] for s in ("Q", "E")},
+            "removed": removed_signal(df, f"margin_top{k}", args.n_boot_dbm),
+            "pred": pred, "band": band}
+
+
+def mode_val(args) -> None:
+    spec = observer_spec()
+    tests = {"push": val_analysis(args.select, args.behavior, spec, args)}
+    if args.pure_select:
+        ps = json.loads((io.REPO_ROOT / args.pure_select / "summary.json").read_text())
+        if ps.get("ranking") != "pure" or ps.get("scan_from") != args.select:
+            raise SystemExit(f"--pure-select {args.pure_select} is not a pure-ranking select run "
+                             f"on the scan of {args.select}")
+        tests["pure"] = val_analysis(args.pure_select, args.behavior, spec, args)
     cfg = io.RunConfig(exp="ablationobserver", model=MODEL, prompt_set=args.select,
                        desc=args.desc or "val", extra=vars(args))
     with io.Run(cfg) as run:
-        table.to_csv(run.path("profiles.csv"), index=False)
-        curve.to_csv(run.path("profiles_all.csv"), index=False)
-        summary = {"exploratory": True, "split": "val", "decision": "D-040", "k": k,
-                   "selected_components": ssum["selected_components"], "rho": rho,
-                   "rho_matched": rho_matched, "removed_signal": removed,
-                   "predicted_test_change": pred, "predicted_accuracy_change_band": band,
-                   "n_prompts": len(df), "git": io.git_state()}
+        lines = ["# Habit-carrier ablation and the observer's signals (val, D-040)", ""]
+        summary = {"exploratory": True, "split": "val", "decision": "D-040",
+                   "git": io.git_state(), "tests": {}}
+        for name, v in tests.items():
+            v["table"].to_csv(run.path(f"profiles_{name}.csv"), index=False)
+            v["curve"].to_csv(run.path(f"profiles_all_{name}.csv"), index=False)
+            rho, removed, pred = v["rho"], v["removed"], v["pred"]
+            summary["tests"][name] = {
+                "select_run": v["select"], "k": v["k"], "n_prompts": v["n"],
+                "selected_components": v["ssum"]["selected_components"], "rho": rho,
+                "rho_matched": v["rho_matched"], "removed_signal": removed,
+                "predicted_test_change": pred, "predicted_accuracy_change_band": v["band"]}
+            lines += [f"## {name} ranking: top {v['k']} of `{v['select']}`", "",
+                      f"{v['n']} selection-half prompts; components: "
+                      f"{', '.join(v['ssum']['selected_components'])}.", "",
+                      v["table"].round(4).to_markdown(index=False), "",
+                      "Every condition (exploratory):", "",
+                      v["curve"][["condition", "accuracy", "beta_Q", "beta_E", "rho_Q", "rho_E",
+                                  "r2"]].round(4).to_markdown(index=False), "",
+                      f"rho_Q = {rho['Q']['estimate']:.3f} [{rho['Q']['ci_low']:.3f}, "
+                      f"{rho['Q']['ci_high']:.3f}]; rho_E = {rho['E']['estimate']:.3f} "
+                      f"[{rho['E']['ci_low']:.3f}, {rho['E']['ci_high']:.3f}] (matched sets: "
+                      f"Q {np.round(v['rho_matched']['Q'], 3).tolist()}, E "
+                      f"{np.round(v['rho_matched']['E'], 3).tolist()}).", "",
+                      f"Removed signal: corr with Q {removed['corr_with_Q']:.3f}, with E "
+                      f"{removed['corr_with_E']:.3f}; DBM fit alpha_t "
+                      f"{removed['dbm']['best']['alpha_t']}, alpha_l "
+                      f"{removed['dbm']['best']['alpha_l']} (R^2 "
+                      f"{removed['dbm']['best']['r2']:.3f}).", "",
+                      f"Observer-predicted test accuracy change: {pred['accuracy']:+.4f} (band "
+                      f"over the rho intervals {v['band']}); by pattern: continues "
+                      f"{pred['accuracy_continues']:+.4f}, breaks {pred['accuracy_breaks']:+.4f}, "
+                      f"none {pred['accuracy_none']:+.4f}.", ""]
         run.path("summary.json").write_text(json.dumps(json_safe(summary), indent=2))
-        lines = ["# Habit-carrier ablation and the observer's signals (val, D-040)", "",
-                 f"Selection half of `{args.select}` ({len(df)} m = 2 prompts), top {k}: "
-                 f"{', '.join(ssum['selected_components'])}.", "",
-                 table.round(4).to_markdown(index=False), "",
-                 "Every condition (exploratory):", "",
-                 curve[["condition", "accuracy", "beta_Q", "beta_E", "rho_Q", "rho_E", "r2"]]
-                 .round(4).to_markdown(index=False), "",
-                 f"rho_Q = {rho['Q']['estimate']:.3f} [{rho['Q']['ci_low']:.3f}, "
-                 f"{rho['Q']['ci_high']:.3f}]; rho_E = {rho['E']['estimate']:.3f} "
-                 f"[{rho['E']['ci_low']:.3f}, {rho['E']['ci_high']:.3f}] (matched sets: Q "
-                 f"{np.round(rho_matched['Q'], 3).tolist()}, E "
-                 f"{np.round(rho_matched['E'], 3).tolist()}).", "",
-                 f"Removed signal: corr with Q {removed['corr_with_Q']:.3f}, with E "
-                 f"{removed['corr_with_E']:.3f}; DBM fit alpha_t "
-                 f"{removed['dbm']['best']['alpha_t']}, alpha_l "
-                 f"{removed['dbm']['best']['alpha_l']} (R^2 "
-                 f"{removed['dbm']['best']['r2']:.3f}).", "",
-                 f"Observer-predicted test accuracy change: {pred['accuracy']:+.4f} (band over "
-                 f"the rho intervals {band}); by pattern: continues "
-                 f"{pred['accuracy_continues']:+.4f}, breaks {pred['accuracy_breaks']:+.4f}, none "
-                 f"{pred['accuracy_none']:+.4f}.", ""]
         run.path("REPORT.md").write_text("\n".join(lines) + "\n")
         print("\n".join(lines))
         print("run dir:", run.dir)
         if args.freeze:
             frozen = {
-                "frozen": True, "decision": "D-040", "model": MODEL, "select_run": args.select,
-                "val_observer_run": io.rel_path(run.dir), "k": k,
-                "selected_components": ssum["selected_components"],
-                "test_controls": ssum["test_controls"],
-                "evidence_set": evidence_set(src, k, ssum["selected_components"]),
-                "rho_Q": rho["Q"], "rho_E": rho["E"],
-                "predicted_change": pred, "predicted_accuracy_change_band": band,
+                "frozen": True, "decision": "D-040", "model": MODEL,
+                "val_observer_run": io.rel_path(run.dir), "criteria": CRITERIA,
                 "predict_prompts": args.predict_prompts,
                 "predict_prompts_hash": io.prompt_set_hash(
                     io.read_jsonl(io.REPO_ROOT / args.predict_prompts)),
-                "criteria": {
-                    "A1": "order effect, ablation - matched mean: 95% CI below 0",
-                    "A2": "accuracy, ablation - matched mean: 95% CI above 0",
-                    "A3": "accuracy on breaks prompts, ablation - matched mean: CI above 0",
-                    "B1": "test rho_Q 95% CI below 1 and rho_E CI lower bound >= 0.8",
-                    "B2": "predicted accuracy change inside the 95% CI of the observed "
-                          "change from unablated"}}
+                "tests": {name: {
+                    "select_run": v["select"], "ranking": v["ssum"].get("ranking", "push"),
+                    "status": TESTS[name]["status"], "criteria": TESTS[name]["criteria"],
+                    "k": v["k"], "selected_components": v["ssum"]["selected_components"],
+                    "test_controls": v["ssum"]["test_controls"], "rho_Q": v["rho"]["Q"],
+                    "rho_E": v["rho"]["E"], "predicted_change": v["pred"],
+                    "predicted_accuracy_change_band": v["band"]} for name, v in tests.items()},
+                "extra_sets": build_extra_sets(args.select, tests["push"]["ssum"],
+                                               args.pure_select),
+                "extra_sets_run_with": "push"}
             (io.REPO_ROOT / FROZEN).write_text(
-                "# D-040: the frozen ablation set, controls and observer prediction (written by "
-                "run_ablation_observer.py --mode val --freeze).\n# Commit before the test run "
+                "# D-040: the frozen ablation sets, controls and observer predictions (written by "
+                "run_ablation_observer.py --mode val --freeze).\n# Commit before the test runs "
                 "and --mode test.\n" + yaml.safe_dump(json_safe(frozen), sort_keys=False))
-            print(f"wrote {FROZEN}; commit it before the test run")
+            print(f"wrote {FROZEN}; commit it before the test runs")
 
 
 def theory_rho_change(df: pd.DataFrame, theory: str, n_boot: int) -> dict:
@@ -281,15 +345,17 @@ def mode_test(args) -> None:
         raise SystemExit("refusing the test evaluation: " + "; ".join(problems)
                          + " (--dry-run reports anyway, labelled NOT FROZEN)")
     fz = yaml.safe_load((io.REPO_ROOT / FROZEN).read_text())
+    ft = fz["tests"][args.which]
+    extra_sets = fz["extra_sets"] if fz.get("extra_sets_run_with") == args.which else {}
     tcfg = io.RunConfig.from_yaml(io.REPO_ROOT / args.test_run / "config.yaml")
     if tcfg.extra.get("mode") != "test" or tcfg.extra.get("limit") is not None:
         raise SystemExit(f"{args.test_run} is not a full test run")
-    if tcfg.extra.get("select_from") != fz["select_run"]:
-        raise SystemExit("the test run used another select run than the frozen one")
-    if tcfg.extra.get("selected_components") != fz["selected_components"] or \
-            tcfg.extra.get("controls") != fz["test_controls"] or \
-            tcfg.extra.get("evidence_set") != fz["evidence_set"]:
-        raise SystemExit("the test run's components, controls or evidence set differ from the "
+    if tcfg.extra.get("select_from") != ft["select_run"]:
+        raise SystemExit(f"the test run used another select run than the frozen {args.which} one")
+    if tcfg.extra.get("selected_components") != ft["selected_components"] or \
+            tcfg.extra.get("controls") != ft["test_controls"] or \
+            (tcfg.extra.get("extra_sets") or {}) != extra_sets:
+        raise SystemExit("the test run's components, controls or extra sets differ from the "
                          "frozen ones")
     t = io.REPO_ROOT / args.test_run
     beyond = pd.read_csv(t / "beyond_matched.csv").set_index("metric")
@@ -302,36 +368,59 @@ def mode_test(args) -> None:
     est, draws = profiles(df, cols, args.n_boot)
     table = profile_table(est, draws, cols)
     rho = {"Q": ratio(est, draws, "beta_Q", 1, 0), "E": ratio(est, draws, "beta_E", 1, 0)}
-    pred = fz["predicted_change"]["accuracy"]
-    crit = {
+    pred = ft["predicted_change"]["accuracy"]
+    allcrit = {
         "A1": bool(beyond.ci_high["order_effect"] < 0),
         "A2": bool(beyond.ci_low["accuracy"] > 0),
         "A3": bool(beyond.ci_low["accuracy_breaks"] > 0),
+        "A4": bool(beyond.ci_low["accuracy_none"] > -0.02),
         "B1": bool(rho["Q"]["ci_high"] < 1 and rho["E"]["ci_low"] >= 0.8),
         "B2": bool(obs.ci_low <= pred <= obs.ci_high)}
+    crit = {k: allcrit[k] for k in ft["criteria"]}
+    # every condition on the control subset (exploratory): the two weights per set
+    sub = df[df.margin_matched_0.notna()].reset_index(drop=True)
+    allc = (["margin_unablated", "margin_abl"]
+            + sorted(c for c in sub if c.startswith("margin_matched_"))
+            + [f"margin_{k}" for k in extra_sets] + ["ref_na_calibrated"])
+    est_s, draws_s = profiles(sub, allc, args.n_boot)
+    curve = profile_table(est_s, draws_s, allc)
+    for key, j in (("rho_Q", "beta_Q"), ("rho_E", "beta_E")):
+        r = draws_s[j] / draws_s[j][:, :1]
+        curve[key] = curve[j] / curve[j].iloc[0]
+        curve[f"{key}_ci_low"] = np.nanpercentile(r, 2.5, axis=0)
+        curve[f"{key}_ci_high"] = np.nanpercentile(r, 97.5, axis=0)
+    curve["accuracy"] = [float((sub[c] > 0).mean()) for c in allc]
     link = theory_rho_change(df, args.theory, args.n_boot) if args.theory else None
     # double dissociation (descriptive): each set's change from unablated on the control subset
-    dis = changes[changes.condition.isin(["ablated", "evidence"])
+    dis = changes[changes.condition.isin(["ablated", *extra_sets])
                   & changes.metric.isin(["order_effect", "accuracy", "accuracy_none"])]
     removed = removed_signal(df, "margin_abl", args.n_boot_dbm)
     cfg = io.RunConfig(exp="ablationobserver", model=MODEL, prompt_set=args.test_run,
-                       desc=args.desc or "test", extra=vars(args))
+                       desc=args.desc or f"test-{args.which}", extra=vars(args))
     with io.Run(cfg) as run:
         table.to_csv(run.path("profiles.csv"), index=False)
+        curve.to_csv(run.path("profiles_subset.csv"), index=False)
         summary = {"exploratory": True, "decision": "D-040", "frozen": not problems,
-                   "problems": problems, "criteria": crit, "criteria_text": fz["criteria"],
+                   "which": args.which, "status": ft["status"],
+                   "problems": problems, "criteria": crit, "other_checks": {
+                       k: v for k, v in allcrit.items() if k not in crit},
+                   "criteria_text": {k: fz["criteria"][k] for k in allcrit},
                    "beyond_matched": beyond.reset_index().to_dict("records"),
                    "observed_accuracy_change": obs.to_dict(), "predicted_accuracy_change": pred,
-                   "predicted_band": fz.get("predicted_accuracy_change_band"),
-                   "rho": rho, "val_rho": {"Q": fz["rho_Q"], "E": fz["rho_E"]},
+                   "predicted_band": ft.get("predicted_accuracy_change_band"),
+                   "rho": rho, "val_rho": {"Q": ft["rho_Q"], "E": ft["rho_E"]},
                    "theory_link": link, "removed_signal": removed, "n_prompts": len(df),
                    "dissociation": dis.to_dict("records"),
                    "git": io.git_state()}
         run.path("summary.json").write_text(json.dumps(json_safe(summary), indent=2))
         tag = "" if not problems else " **NOT FROZEN (dry run): " + "; ".join(problems) + "**"
-        lines = [f"# Habit-carrier ablation: test evaluation (D-040){tag}", "",
+        lines = [f"# Habit-carrier ablation, {args.which} set: test evaluation (D-040){tag}", "",
+                 f"{ft['status']}.", "",
                  "Criteria: " + ", ".join(f"{k} {'met' if v else 'not met'}"
-                                          for k, v in crit.items()), "",
+                                          for k, v in crit.items())
+                 + "; other checks: " + ", ".join(f"{k} {'met' if v else 'not met'}"
+                                                  for k, v in allcrit.items() if k not in crit),
+                 "",
                  beyond.round(4).reset_index().to_markdown(index=False), "",
                  table.round(4).to_markdown(index=False), "",
                  f"rho_Q {rho['Q']['estimate']:.3f} [{rho['Q']['ci_low']:.3f}, "
@@ -339,8 +428,13 @@ def mode_test(args) -> None:
                  f"[{rho['E']['ci_low']:.3f}, {rho['E']['ci_high']:.3f}].", "",
                  f"Accuracy change from unablated: observed {obs.change:+.4f} [{obs.ci_low:+.4f}, "
                  f"{obs.ci_high:+.4f}]; observer-predicted (frozen) {pred:+.4f}.", ""]
-        lines += ["Double dissociation (change from unablated; habit set on all prompts, "
-                  "evidence set on the control subset):", "",
+        lines += ["Every condition on the control subset (exploratory; rho = weight / "
+                  "unablated weight, category-bootstrap 95% CIs):", "",
+                  curve[["condition", "accuracy", "rho_Q", "rho_Q_ci_low", "rho_Q_ci_high",
+                         "rho_E", "rho_E_ci_low", "rho_E_ci_high"]].round(3)
+                  .to_markdown(index=False), ""]
+        lines += ["Changes from unablated (habit set on all prompts, extra sets on the control "
+                  "subset):", "",
                   dis.round(4).to_markdown(index=False), ""]
         if link:
             lines += [f"Theory link: rho {link['rho_unablated']:.3f} -> {link['rho_ablated']:.3f} "
@@ -362,10 +456,14 @@ def main() -> None:
     ap.add_argument("--mode", required=True, choices=["val", "test"])
     ap.add_argument("--select", default=None, help="val: the ablation select run")
     ap.add_argument("--test-run", default=None, help="test: the ablation test run")
+    ap.add_argument("--which", default="push", choices=["push", "pure"],
+                    help="test: which frozen test the run is")
     ap.add_argument("--behavior", required=True, help="the behavior run of the same prompts")
     ap.add_argument("--predict-prompts", default="data/prompts/exp1_main_test.jsonl")
     ap.add_argument("--theory", default=None, help="test: Exp 1 analysis run")
     ap.add_argument("--freeze", action="store_true", help=f"val: write {FROZEN}")
+    ap.add_argument("--pure-select", default=None,
+                    help="val --freeze: the pure-ranking select run (its sets join extra_sets)")
     ap.add_argument("--dry-run", action="store_true",
                     help="test: report even if the frozen file is not committed (NOT FROZEN)")
     ap.add_argument("--n-boot", type=int, default=1000)

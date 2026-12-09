@@ -26,6 +26,17 @@ Job status without the laptop: modal.com → workspace `juicy0785` → apps → 
 - **Commits:** need the user's OK in each new context (the 2026-11-29 authorisation covered the
   D-023 plan). Never push.
 
+## D-040 (2026-12-09): knocking out the components that carry the label-order habit
+- **The student's go:** given 2026-12-09, including the GPU runs. Workspace `yravipati`, deployed from cae1003.
+- **Smoke** (24 components, 60 + 60 prompts): `results/20261209-1925_ablation_qwen3.5-2b-base_select-smoke-041390`. The plumbing works on the real model at ~85 prompt passes/s (A10G, batch 32). It is a plumbing check, not a result.
+- **Job 17, val select:** `fc-01M9E4BZ6EVPW6SJ2WTX33F6PM`, ~230k passes, est. 30-45 min:
+  `MODAL_PROFILE=yravipati uv run --group remote modal run scripts/modal_app.py::submit --cmd "scripts/run_ablation.py --mode select --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_main_val.jsonl"`
+- **Then:**
+  1. Pull. Locally: `scripts/run_ablation_observer.py --mode val --select results/<job 17> --behavior results/20261130-0339_exp1_qwen3.5-2b-base_main-val --freeze`.
+  2. Commit the freeze, redeploy, and submit job 18 (test, once):
+     `scripts/run_ablation.py --mode test --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_main_test.jsonl --select-from results/<job 17> --theory results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix --evidence-set <from configs/ablation_frozen.yaml>`
+  3. Pull and stop the app. Locally: `scripts/run_ablation_observer.py --mode test --test-run results/<job 18> --behavior results/20261130-1652_exp1_qwen3.5-2b-base_main-test-8faa7d --theory results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix`.
+
 ## D-039 (2026-12-09): observer v2 on new prompts; observer-chosen orders; sequence parameters vs humans
 - **The student's go:** given 2026-12-09, including the GPU run.
 - **Modal job 16:** in workspace `yravipati`, deployed from the freeze commit:
