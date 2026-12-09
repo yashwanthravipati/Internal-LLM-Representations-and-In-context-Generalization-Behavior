@@ -206,3 +206,34 @@ def test_v2_logit_is_the_primary_order_size_model():
     z = ov2.v2_logit(f, spec, v2)
     Q = ro.sequence_signal(f, spec)
     assert np.allclose(z, 2.5 * Q + 0.7 + 0.3 * f["E"] - 0.5 * f["s"] + 0.2 * f["sz"])
+
+
+dbm = _load("run_exp1_dbm_params")
+
+
+def test_dbm_grid_r2_from_group_sums_matches_a_per_prompt_fit():
+    rng = np.random.default_rng(3)
+    n = 3000
+    seqs = ["".join(rng.choice(["F", "S"], 8)) for _ in range(12)]
+    df = pd.DataFrame({"seq": rng.choice(seqs, n), "label_set": rng.choice(["a", "b"], n)})
+    F = ob.sequence_prior_features(df.seq, 0.6, 0.2)
+    y = 0.8 * F[:, 0] + 3.0 * F[:, 1] + (df.label_set == "b") * 0.4 + rng.normal(0, 1, n)
+    g, codes = dbm.group_frame(df, "y")
+    order = sorted(set(g.seq))
+    ft = {a: ob.sequence_prior_features(order, a, a) for a in (0.2, 0.6)}
+    feats = {a: v[[order.index(s) for s in g.seq]] for a, v in ft.items()}
+    old = dbm.GRID
+    try:
+        dbm.GRID = np.array([0.2, 0.6])
+        R = dbm.r2_grid(g, np.bincount(codes, y), np.bincount(codes, y * y),
+                        np.bincount(codes), feats)
+    finally:
+        dbm.GRID = old
+    for i, at in enumerate((0.2, 0.6)):
+        for j, al in enumerate((0.2, 0.6)):
+            Fx = ob.sequence_prior_features(df.seq, at, al)
+            X = np.column_stack([Fx, (df.label_set == "a"), (df.label_set == "b")]).astype(float)
+            beta, *_ = np.linalg.lstsq(X, y, rcond=None)
+            direct = 1 - np.sum((y - X @ beta) ** 2) / np.sum((y - y.mean()) ** 2)
+            assert R[i, j] == pytest.approx(direct, abs=1e-9)
+    assert dbm.memory(1.0) == float("inf") and dbm.memory(0.75) == pytest.approx(4.0)

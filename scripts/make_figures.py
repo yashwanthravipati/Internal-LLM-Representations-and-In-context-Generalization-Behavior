@@ -31,6 +31,7 @@ from icl_geometry import io
 from icl_geometry.plotting import (
     GRID,
     INK_MUTED,
+    INK_SECONDARY,
     ROLE_COLORS,
     SERIES,
     apply_style,
@@ -1468,13 +1469,49 @@ def order_choice(runs):
     return fig
 
 
+def dbm_params(runs):
+    """D-039 part C (scripts/run_exp1_dbm_params.py): R^2 profiles of the model's two DBM
+    persistence parameters (each with the other at its best), per fit, with the best value and
+    its bootstrap interval; with key `human` (a CSV of parameter, value, label), published
+    human/animal values as vertical lines. Key: dbm."""
+    prof = pd.read_csv(runs["dbm"] / "profiles.csv")
+    fits = pd.read_csv(runs["dbm"] / "fits.csv")
+    human = pd.read_csv(runs["human"] / "values.csv") if "human" in runs else None
+    titles = {"alpha_t": "Transitions (repeat vs alternate)",
+              "alpha_l": "Label identity (which word came recently)"}
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 3.6), sharey=True)
+    for ax, par in zip(axes, ("alpha_t", "alpha_l"), strict=True):
+        for k, (name, g) in enumerate(prof[prof.parameter == par].groupby("fit", sort=False)):
+            top = g.r2_max_over_other.max()
+            color = SERIES[k % len(SERIES)]
+            ax.plot(g.alpha, g.r2_max_over_other / top if top > 0 else g.r2_max_over_other,
+                    color=color, label=name)
+            f = fits[fits.fit == name]
+            if len(f):  # the best value and its bootstrap interval, just above the curves
+                lo, hi = json.loads(str(f[f"{par}_ci"].iloc[0]))
+                best = float(f[par].iloc[0])
+                ax.errorbar([best], [1.03 + 0.03 * k], xerr=[[best - lo], [hi - best]], fmt="o",
+                            color=color, ms=3, capsize=2)
+        if human is not None:
+            for _, h in human[human.parameter == par].iterrows():
+                ax.axvline(h.value, color=INK_MUTED, ls=":", lw=1)
+                ax.annotate(h.label, (h.value, 0.05), rotation=90, fontsize=6,
+                            color=INK_SECONDARY, ha="right", va="bottom")
+        ax.set(xlabel=f"Persistence {par.replace('_', ' ')} (1 = never forgets)", xlim=(0, 1.02),
+               title=titles[par])
+    axes[0].set_ylabel("R² relative to the best fit")
+    axes[0].legend(fontsize=6, loc="lower left")
+    fig.tight_layout()
+    return fig
+
+
 FIGURES = {f.__name__: f for f in (
     exp1_rho_by_layer, exp1_scatter, exp1_learning_curves, exp1_prompt_level, exp1_order,
     exp1_incontext, readout_alignment, context_geometry, exp1_label_readout,
     exp1_sequence_theory, exp1_lens_geometry, patching, patching_summary, exp1_gap,
     exp1_layer_story, confirmatory_summary, exp1_prompt_predictor, steering,
     readout_bottleneck, prior_checks, observer_summary, observer_orders, lens_observer,
-    order_size, order_choice,
+    order_size, order_choice, dbm_params,
     exp1_human_geometry,
     exp1_logit,
     theory_vs_prototype_synthetic,
