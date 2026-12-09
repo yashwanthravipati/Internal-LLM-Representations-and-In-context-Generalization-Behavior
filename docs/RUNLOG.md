@@ -31,11 +31,19 @@ Job status without the laptop: modal.com → workspace `juicy0785` → apps → 
 - **Smoke** (24 components, 60 + 60 prompts): `results/20261209-1925_ablation_qwen3.5-2b-base_select-smoke-041390`. The plumbing works on the real model at ~85 prompt passes/s (A10G, batch 32). It is a plumbing check, not a result.
 - **Job 17, val select:** `fc-01M9E4BZ6EVPW6SJ2WTX33F6PM`, ~230k passes, est. 30-45 min:
   `MODAL_PROFILE=yravipati uv run --group remote modal run scripts/modal_app.py::submit --cmd "scripts/run_ablation.py --mode select --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_main_val.jsonl"`
-- **Then:**
+- **Job 17 done:** `results/20261209-1927_ablation_qwen3.5-2b-base_select-314a78` (clean cae1003, 47 min). No k passed the damage check; the fallback chose L23.mlp.
+- **Job 18, val, pure ranking** (exploratory; reuses job 17's scan; deployed 46f6849): `fc-01M9E7A7ZP2F3DFY29VDYQ4P9B`, done, `results/20261209-2018_ablation_qwen3.5-2b-base_select-pure-0609e5` (~15 min). It selected k = 16 (damage check passed).
+- **Val observer analysis and freeze:** `results/20261209-1544_ablationobserver_qwen3.5-2b-base_val`; `configs/ablation_frozen.yaml` committed in b2071aa and deployed.
+- **Test runs (once), submitted from b2071aa:**
+  - Job 19, the push set + extra sets: `fc-01M9E8WPNNZS3E014MGTBQZT2E`:
+    `scripts/run_ablation.py --mode test --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_main_test.jsonl --select-from results/20261209-1927_ablation_qwen3.5-2b-base_select-314a78 --theory results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix --extra-sets configs/ablation_frozen.yaml`
+  - Job 20, the pure set: `fc-01M9E8WT93R0PVZW6JWKH7H901`:
+    `scripts/run_ablation.py --mode test --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_main_test.jsonl --select-from results/20261209-2018_ablation_qwen3.5-2b-base_select-pure-0609e5 --theory results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix`
+- **Original plan (kept for reference):**
   1. Pull. Locally: `scripts/run_ablation_observer.py --mode val --select results/<job 17> --behavior results/20261130-0339_exp1_qwen3.5-2b-base_main-val --freeze`.
   2. Commit the freeze, redeploy, and submit job 18 (test, once):
      `scripts/run_ablation.py --mode test --model Qwen/Qwen3.5-2B-Base --prompt-set data/prompts/exp1_main_test.jsonl --select-from results/<job 17> --theory results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix --evidence-set <from configs/ablation_frozen.yaml>`
-  3. Pull and stop the app. Locally: `scripts/run_ablation_observer.py --mode test --test-run results/<job 18> --behavior results/20261130-1652_exp1_qwen3.5-2b-base_main-test-8faa7d --theory results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix`.
+  3. Pull and stop the app. Locally, once per test (`--which push` for job 19, `--which pure` for job 20): `scripts/run_ablation_observer.py --mode test --which <push|pure> --test-run results/<job> --behavior results/20261130-1652_exp1_qwen3.5-2b-base_main-test-8faa7d --theory results/20261205-1644_exp1_qwen3.5-2b-base_analysis-eq1fix`.
 
 ## D-039 (2026-12-09): observer v2 on new prompts; observer-chosen orders; sequence parameters vs humans
 - **The student's go:** given 2026-12-09, including the GPU run.

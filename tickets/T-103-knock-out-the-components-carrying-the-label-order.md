@@ -23,13 +23,14 @@ The student gave the go on 2026-12-09, including the GPU runs. The design and cr
 ## Tasks
 - [x] Feasibility check from existing val results (D-040, "Why it makes sense")
 - [x] `models/ablation.py` (per-head and MLP mean ablation at the answer token), `analysis/ablation.py`, `scripts/run_ablation.py` (select / test), tests
-- [ ] Smoke run on Modal (a few components), then the val select run
-- [ ] Local val analysis, observer prediction, freeze (`configs/ablation_frozen.yaml`); commit
+- [x] Smoke run on Modal (a few components), then the val select run
+- [x] Local val analysis, observer prediction, freeze (`configs/ablation_frozen.yaml`); commit
+- [x] Exploratory pure ranking on val (job 18), frozen as a second test
 - [ ] Test run once; pull; stop the app
 - [ ] Test evaluation (A1-A3, B1-B2, secondary, exploratory); figure; results into D-040, RESULTS_SUMMARY, results/INDEX, RUNLOG
 
 ## Acceptance criteria
-- [ ] Components, k, controls and the observer prediction fixed on val and committed before the test run
+- [x] Components, k, controls and the observer prediction fixed on val and committed before the test run
 - [ ] The test is evaluated once from a clean tree
 
 ## Outputs
@@ -51,3 +52,7 @@ The student gave the go on 2026-12-09, including the GPU runs. The design and cr
 - 2026-12-09 (claude):
   - **Feasibility:** post hoc removal of the predicted prior gains +0.04 on val, and batch calibration +0.10. D-031's 17% removal predicts ≤ +0.01, so its null was underpowered.
   - **Code and tests:** 10 tests on a tiny hybrid Qwen3.5, including both script modes end to end. They caught a control-draw bug (a control could repeat a selected component), now fixed.
+- 2026-12-09 (claude): val runs.
+  - **Job 17** (push ranking): the strongest habit carriers also carry evidence (r = 0.75 across components), and no k passed the damage check. The committed fallback chose L23.mlp, which scales the prior and the evidence alike (ρ_Q 0.64, ρ_E 0.54).
+  - **Job 18** (exploratory pure ranking): 16 mid-layer carriers. Ablated together, the order effect goes 0.544 → 0.198 and accuracy +0.04 beyond matched; ρ_Q 0.34, ρ_E 0.96.
+  - **Freeze:** b2071aa. Test jobs 19 (push + extra sets) and 20 (pure) submitted.
