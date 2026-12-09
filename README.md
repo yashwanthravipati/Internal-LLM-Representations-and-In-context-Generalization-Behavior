@@ -10,7 +10,7 @@ Final project for **Neuro 240 / Phys 240: Biological and Artificial Intelligence
 
 ## Status
 
-Preliminary results on the validation split for Exp 1, the Exp 2 representational test (H2) and the J-lens readout (H4), on Qwen3.5-2B-Base; no test-split (confirmatory) runs yet. Current results and next steps: [`PROGRESS.md`](PROGRESS.md). How to run everything: [`docs/RUNBOOK.md`](docs/RUNBOOK.md) (model stages run on Modal, §0b). Tickets: [`tickets/BOARD.md`](tickets/BOARD.md).
+Every planned analysis has run, including the pre-registered tests on the held-out test split (Qwen3.5-2B-Base, with Qwen3.5-9B-Base for comparison). Results with their status, numbers, runs and figures: [`docs/RESULTS_SUMMARY.md`](docs/RESULTS_SUMMARY.md); the canonical runs: [`results/INDEX.md`](results/INDEX.md). How to run everything: [`docs/RUNBOOK.md`](docs/RUNBOOK.md) (model stages run on Modal, §0b). Tickets: [`tickets/BOARD.md`](tickets/BOARD.md). Course reports are written locally and are not in this repository.
 
 ## Repo guide
 
