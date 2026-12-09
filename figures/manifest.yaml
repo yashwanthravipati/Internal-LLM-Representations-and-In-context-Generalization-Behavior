@@ -180,6 +180,22 @@ figures:
     caption: Frozen sequence prior per label order vs the model (D-037 task 6) - existing test prompts by m, and the 70-order set built after the freeze (frozen predictions vs measured).
     runs: {observer_test: results/20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b, observer_new: results/20261207-0104_exp1observer_qwen3.5-2b-base_observer-new-orders}
     status: exploratory
+  - name: lens_observer_val
+    fn: lens_observer
+    ticket: T-048
+    caption: D-038 design (val) - where the observer's label-order prior and category evidence enter the lens readout at the answer position, by depth (J-lens with 95% bands, logit lens dashed, the model's output as diamonds); shaded = the window fixed for test.
+    runs: {lensobs: null}
+    status: exploratory
+  - name: lens_observer
+    ticket: T-048
+    caption: D-038 test - the same on the test split, evaluated once with the window fixed on val.
+    runs: {lensobs: null}
+    status: exploratory
+  - name: order_size
+    ticket: T-048
+    caption: D-038 part B - size of each new order's bias, every order predicted from a fit on the other 69 (post hoc).
+    runs: {ordersize: null}
+    status: exploratory
 
   # ---- pending: the next compute batch (docs/RUNLOG.md) ----
   - name: patching

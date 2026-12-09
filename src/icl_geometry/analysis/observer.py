@@ -279,16 +279,19 @@ def calibrate_llr(llr: np.ndarray) -> float:
 # ---------------------------------------------------------------------------
 
 
-def nll_logistic(w: np.ndarray, X: np.ndarray, y: np.ndarray) -> tuple[float, np.ndarray]:
-    z = X @ w
+def nll_logistic(w: np.ndarray, X: np.ndarray, y: np.ndarray,
+                 offset: np.ndarray | float = 0.0) -> tuple[float, np.ndarray]:
+    z = X @ w + offset
     nll = -np.sum(y * log_expit(z) + (1 - y) * log_expit(-z))
     grad = X.T @ (expit(z) - y)
     return float(nll), grad
 
 
-def fit_logistic(X: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """Maximum-likelihood weights of logit P(y = 1) = X w (no intercept unless X has one)."""
-    res = minimize(nll_logistic, np.zeros(X.shape[1]), args=(X, np.asarray(y, float)),
+def fit_logistic(X: np.ndarray, y: np.ndarray, offset: np.ndarray | None = None) -> np.ndarray:
+    """Maximum-likelihood weights of logit P(y = 1) = X w (+ a fixed `offset` per row; no
+    intercept unless X has one)."""
+    off = 0.0 if offset is None else np.asarray(offset, float)
+    res = minimize(nll_logistic, np.zeros(X.shape[1]), args=(X, np.asarray(y, float), off),
                    jac=True, method="L-BFGS-B")
     return res.x
 

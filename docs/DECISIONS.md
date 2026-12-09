@@ -515,6 +515,80 @@ Format:
     - **Ideal observer accuracy:** 0.959; the model 0.825.
   - **Compute:** all done; the Modal app was stopped after the last pull (2026-12-07).
 
+## D-038 — Where the order prior and the category evidence enter the lens readout; the size of each order's bias (2026-12-08)
+- Date: 2026-12-08 · Status: **accepted** (student, 2026-12-08: "use Anthropic's Jacobian lens to track both signals across layers and test where label order begins to outweigh category evidence", "refining its predictions of how large that bias will be") · Ticket: T-048 · **Exploratory.**
+- **Why:** the observer of D-037 describes the behavior with two external signals. The label readout (T-046) and patching (D-030) place the order effect at the answer position, in late layers. This entry asks two things:
+  - where each of the observer's two signals becomes readable in what the model is poised to say;
+  - how to fix the observer's compressed size prediction for new orders (6b).
+- **Method check (2026-12-08; official `jlens` code at commit 581d398, Gurnee et al. 2026, Halawi et al. 2024, Belrose et al. 2023):**
+  - **Our readout is the official one:** lm_head(final_norm(J_l h)) on block outputs, with no bias or centering term (`jlens` `transport` / `unembed`). The logit lens is J = I.
+  - **J itself:** it sums the effects on present and future positions and averages over source positions from token 16 on. Every decision position in our prompts is at token 17 or later (the shortest m = 2 prompt), so all are inside the fitting range.
+  - **Limitations:**
+    - the Qwen3.5-2B-Base lens was fitted on 335 prompts;
+    - J includes future positions, so the readout is not the next-token prediction;
+    - the paper finds the J-lens matches the next-token output worse than the logit lens. That is why fidelity to the output is reported per layer.
+  - **Halawi et al.:** they decode label tokens layer by layer with the logit lens and centre per layer and label ("calibrated accuracy"). Here the same role is played by label-word intercepts per layer and m.
+  - **Late layers:** they are close to the output (circularity). The model's output is the end point, and the claims rest on the middle layers.
+  - **The lens is observational.** The causal counterpart is D-030's patching.
+- **Part A design** (`scripts/run_exp1_lens_observer.py`, `analysis/lens_profile.py`):
+  - **Data:** the T-046 readout margins (lens logit of the correct label minus the incorrect one, at the decision position, lens layers 0-22, J-lens and logit lens).
+  - **Predictors (frozen D-037 2B spec, nothing refitted):**
+    - Q = the DBM sequence part of the frozen sequence prior (the transition and label-identity log-odds weighted as in the content-free fit, without its label-set intercepts);
+    - E = the frozen calibrated evidence k·LLR.
+    - Both are signed toward the correct label; corr(Q, E) = 0.002 / −0.003 at m = 2 / 4 (val).
+  - **Model:** per m and column, y = c_label + β_Q Q + β_E E + noise, with one intercept per label word. The columns are every lens layer of both lenses plus the model's output log-odds.
+  - **Reported:**
+    - standardised effects e = β · SD(signal~) / SD(y~), with ~ = deviation from the label word's mean;
+    - D = e_Q − e_E (> 0: the order outweighs the evidence);
+    - r²;
+    - fidelity = corr(y~, output~).
+  - **Uncertainty:** 1,000-draw category bootstrap, exactly the project's (task (a, b) weighted count(a)·count(b)), computed from per-task Gram matrices. The lenses and the output share the draws, so lens differences are paired.
+  - **Summaries:**
+    - onsets, in two forms:
+      - first: the first layer whose interval is above 0, which can be an early blip that later vanishes;
+      - sustained: the first layer from which the interval stays above 0;
+    - crossover, in two forms:
+      - interval-based (claim A4): the first layer from which D's interval stays above 0 through layer 22;
+      - point: the same with D's estimate, plus its per-draw distribution;
+    - half-rise layer: where an effect first reaches half its output value, Halawi's "critical layer".
+  - **Caveats from the code review (2026-12-09):**
+    - **Q is the content-free fit's DBM combination.** At m = 4, the frozen Bayesian observer's own sequence weights point the other way: its label weight is −15.3 against +4.87, fitted in-sample on val's six m = 4 orders. The 70-order test supports the content-free direction (6b, part B). So every m = 4 statement here is about this Q.
+    - **Order sampling:** at m = 2 the six orders are all the arrangements of FFSS. At m = 4 they are 6 of 70, and the category bootstrap holds them fixed, so the m = 4 e_Q intervals leave out order-sampling variance.
+- **Val design run:** `results/20261209-0026_exp1lensobserver_qwen3.5-2b-base_lens-observer-val` (with `--window 11,12`; the code was not yet committed, and the run is repeated from the commit).
+  - **J-lens, m = 2:**
+    - The evidence is readable from lens layer 11: e_E 0.032 [0.015, 0.047]. The prior is readable from layer 12.
+    - The evidence is ahead at layer 11: D −0.026 [−0.048, −0.003].
+    - The prior stays ahead from layer 14 on the interval-based crossover: D 0.058 [0.034, 0.082]. On the point estimate it is ahead from layer 13 (D 0.019 [−0.010, 0.046]); the per-draw median is 13 [12, 14].
+    - Both effects jump at layer 15 (state 16; the half-rise layer of both). That is where patching restores half of the order gap (D-030).
+    - Output: e_Q 0.595 vs e_E 0.116.
+  - **Logit lens, m = 2:** the evidence is not reliably readable before layer 15. In the window it is 0.010 [−0.004, 0.024].
+  - **m = 4:** the evidence is readable from layer 11. The prior never outweighs it (output e_Q −0.037, e_E 0.295).
+  - **Fidelity in the middle layers:** the J-lens is above the logit lens (m = 2, layers 11-13: 0.10-0.15 vs 0.04-0.12).
+- **Frozen test claims** (fixed on val before any test computation; WINDOW = lens layers (11, 12) in the script):
+  - **The window rule:** from the J-lens evidence onset at m = 2 to the last layer where the evidence's point estimate exceeds the prior's.
+  - **Evaluation:** once on test, from a clean commit, J-lens at m = 2 unless stated:
+    - **A1:** the window mean of e_E > 0 (interval above 0). Val: 0.032 [0.017, 0.047].
+    - **A2:** the window mean of D < 0 (interval below 0; the evidence leads the order). Val: −0.018 [−0.040, 0.004]. This was not met on val, so it is a weak prediction.
+    - **A3:** J-lens minus logit lens, window mean of e_E > 0 (interval above 0). Val: +0.022 [0.008, 0.038].
+    - **A4:** the crossover lies in lens layers 13-15. Val: 14.
+  - Intervals are pointwise, with no multiplicity correction.
+  - **Caveat:** the test split's T-046 readout by pattern category (continues/breaks/none) was seen before this design. The regression on Q and E was not computed on test.
+- **Part B design** (`scripts/run_exp1_order_size.py`; post hoc, since the 70-order data were seen in 6b):
+  - **Rule:** each of the 70 m = 4 orders is predicted only from fits on the other 69 (leave one order out).
+  - **Bias in the model's units:** per order, the model's mean log-odds toward the first label word, from a linear map of:
+    - the frozen DBM prior;
+    - or, as a reference, the measured "N/A" prior, which needs extra model runs.
+  - **Accuracy:**
+    - **frozen:** no refit;
+    - **frozen + level:** one intercept;
+    - **prior weight** (primary, fixed in code before the first run): the frozen evidence and label-word terms as an offset, plus a refitted weight on Q and an intercept;
+    - **all m = 4 weights.**
+  - **Metrics:**
+    - per order: Pearson, Spearman, calibration slope (1 = right size), MAE, R², with 95% intervals from resampling orders;
+    - per prompt: out-of-fold log-likelihood gain over the frozen observer, with a category bootstrap.
+  - **Reading the per-order metrics:** an intercept refitted without the held-out order moves against that order's own accuracy (code review: in a simulation with no true change, Spearman fell from 0.40 to 0.30). Every refitted model's per-order metrics are therefore conservative, and `frozen + level` changes only through this effect. The prompt-level gain is the fair comparison between models.
+- **Results:** pending (the test run of part A and the clean run of part B, after the commit).
+
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)
 D-011 neutral-template aggregation (T-021) · D-012 outlier-dimension handling (T-021) -->

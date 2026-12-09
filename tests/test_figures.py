@@ -392,6 +392,30 @@ def runs(tmp_path_factory):
                   "measured_prior": rng.normal(0, 1, 70), "model_logodds": rng.normal(0, 1, 70),
                   "accuracy": rng.uniform(0.6, 0.9, 70)}).to_csv(d / "orders.csv", index=False)
     out["observer_new"] = d
+    d = _run(root, "lensobs")
+    rows = []
+    for m in (2, 4):
+        for lens, layers in (("J-lens", range(23)), ("logit lens", range(23)), ("output", [23])):
+            for layer in layers:
+                row = {"m": m, "lens": lens, "layer": layer, "state": layer + 1, "n": 100}
+                for q in ("e_Q", "e_E", "D", "r2", "fidelity"):
+                    v = float(rng.normal(0.1, 0.05))
+                    row |= {q: v, f"{q}_ci_low": v - 0.02, f"{q}_ci_high": v + 0.02}
+                rows.append(row)
+    pd.DataFrame(rows).to_csv(d / "profile.csv", index=False)
+    (d / "summary.json").write_text(json.dumps({
+        "n_layers": 24, "split": ["val"], "window": [11, 12],
+        "by_m": {"2": {"J-lens": {"crossover_layer": 14}},
+                 "4": {"J-lens": {"crossover_layer": None}}}}))
+    out["lensobs"] = d
+    d = _run(root, "ordersize")
+    pd.DataFrame({"seq": [f"s{i}" for i in range(70)], "model_logodds": rng.normal(0, 1, 70),
+                  "bias_dbm_loo": rng.normal(0, 1, 70), "bias_na_prior_loo": rng.normal(0, 1, 70),
+                  "accuracy": rng.uniform(0.5, 1, 70), "acc_frozen": rng.uniform(0.85, 0.9, 70),
+                  "acc_prior weight": rng.uniform(0.5, 1, 70)}).to_csv(d / "orders.csv",
+                                                                       index=False)
+    (d / "summary.json").write_text(json.dumps({"primary": "prior weight", "n_orders": 70}))
+    out["ordersize"] = d
     return out
 
 
@@ -414,7 +438,8 @@ RUN_KEYS = {"exp1_rho_by_layer": ["exp1"], "exp1_scatter": ["exp1"],
             "prior_checks": ["priorchecks"],
             "observer_summary": ["observer_fit", "observer_test", "observer_fit_b",
                                  "observer_test_fixedctx"],
-            "observer_orders": ["observer_test", "observer_new"]}
+            "observer_orders": ["observer_test", "observer_new"],
+            "lens_observer": ["lensobs"], "order_size": ["ordersize"]}
 
 
 def test_every_figure_function_is_covered():

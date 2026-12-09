@@ -101,3 +101,13 @@ Notes:
 1. **Rule readout (H4, T-041):** score the cued vs uncued attribute words at the query-item and decision positions across layers. Positive control: explicit-question prompts. Negative control: random-label prompts.
 2. **J-space geometry (H5, T-042/T-043):** recompute the Sorscher SNR and shift metrics on J-space components, sparse codes, and attribute-word spans. Compare with full hidden states **at matched dimensionality** (random subspaces with the Eq. 2 null, PCA, probe directions, logit lens).
 3. **Causal test (stretch, T-044):** steering, ablation and lens-coordinate patching to flip the grouping.
+
+## Method check for the layer-wise label readout (2026-12-08, D-038)
+
+The full notes with sources are in `docs/background/lens_methods_check.md`. In short:
+
+- **Our readout is the official one:** lm_head(final_norm(J_l h)) on block outputs, with no bias term (`jlens` at 581d398).
+- **How J is estimated:** it sums the effects on present and future positions and averages over source positions from token 16 on. Our decision positions are at token 17 or later.
+- **The Qwen3.5-2B-Base lens was fitted on 335 prompts** (stopped early), and there is no J++ lens for it.
+- **A J-lens margin is not "the model's current answer".** The paper finds the J-lens matches the next-token output worse than the logit lens. We therefore report the logit lens and per-layer fidelity to the output alongside it.
+- **The closest precedent is Halawi et al. (ICLR 2024).** They decode the label tokens layer by layer with the logit lens, centre per layer and label, and define the "critical layer" as where the gap first reaches half its final value. With unrelated labels (A/B), their early-layer decoding was at chance.

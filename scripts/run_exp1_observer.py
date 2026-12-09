@@ -189,6 +189,16 @@ def features(df: pd.DataFrame, spec: dict) -> dict[str, np.ndarray]:
     return f
 
 
+def sequence_signal(f: dict, spec: dict) -> np.ndarray:
+    """The frozen sequence prior's sequence part signed toward the correct label: the DBM
+    transition and label-identity log-odds weighted as in the content-free fit, without its
+    per-label-set intercepts (D-038)."""
+    sp = spec["sequence_prior"]
+    parts = {0: f["T"], 1: f["L"]}
+    return sum(c * parts[j] for c, j in zip(sp["coef"][: len(sp["use"])], sp["use"],
+                                            strict=True))
+
+
 def _per_m(f, key):
     return [f[key] * f[f"m{m}"] for m in MS]
 

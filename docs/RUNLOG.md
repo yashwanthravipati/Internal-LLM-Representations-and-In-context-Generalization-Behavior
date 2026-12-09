@@ -26,6 +26,18 @@ Job status without the laptop: modal.com → workspace `juicy0785` → apps → 
 - **Commits:** need the user's OK in each new context (the 2026-11-29 authorisation covered the
   D-023 plan). Never push.
 
+## D-038 (2026-12-09): lens tracking of the observer's signals and the size of each order's bias. Local only; no Modal.
+- **Inputs:** existing runs only, nothing new on the GPU:
+  - the T-046 label readouts: val `…20261130-0423_exp1labelreadout_*`, test `…20261130-1937_exp1labelreadout_*`;
+  - the frozen D-037 observer;
+  - the 70-order behavior run.
+- **Part A:** `scripts/run_exp1_lens_observer.py`.
+  - Val design: `results/20261209-0026_exp1lensobserver_qwen3.5-2b-base_lens-observer-val`.
+  - The window is fixed in the script and in DECISIONS D-038.
+  - Test: once, from a clean commit.
+- **Part B:** `scripts/run_exp1_order_size.py`, from a clean commit.
+- **Status:** see T-048.
+
 ## HANDOFF STATE (2026-12-07): all planned analyses done; nothing on Modal
 - **Read first:** `docs/RESULTS_SUMMARY.md` (headline results with status) and `results/INDEX.md` (canonical run per number).
 - **T-101 (template robustness)** was already done on 2026-11-30.

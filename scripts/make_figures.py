@@ -1321,12 +1321,121 @@ def h5_auroc(runs):
     return fig
 
 
+def lens_observer(runs):
+    """D-038 part A (scripts/run_exp1_lens_observer.py): per m, the standardised effects of the
+    observer's sequence prior (e_Q) and category evidence (e_E) on the lens readout margin by
+    depth, J-lens with 95% bands and the logit lens dashed, the model's output as end markers
+    and the J-lens crossover (where the prior's effect stays above the evidence's) as a line;
+    last panel: how closely each lens tracks the model's output. Key: lensobs."""
+    run = runs["lensobs"]
+    prof = pd.read_csv(run / "profile.csv")
+    summ = json.loads((run / "summary.json").read_text())
+    n = summ["n_layers"] + 1
+    ms = sorted(prof.m.unique())
+    sig = {"e_Q": (SERIES[1], "label-order prior"), "e_E": (SERIES[0], "category evidence")}
+    fig, axes = plt.subplots(1, len(ms) + 1, figsize=(4.3 * (len(ms) + 1), 3.5))
+    for ax, m in zip(axes, ms, strict=False):
+        g = prof[prof.m == m]
+        for q, (color, label) in sig.items():
+            j = g[g.lens == "J-lens"].sort_values("state")
+            ax.plot(depth(j.state, n), j[q], color=color, label=f"{label} (J-lens)")
+            ax.fill_between(depth(j.state, n), j[f"{q}_ci_low"], j[f"{q}_ci_high"], color=color,
+                            alpha=0.18, lw=0)
+            lg = g[g.lens == "logit lens"].sort_values("state")
+            ax.plot(depth(lg.state, n), lg[q], color=color, ls="--", lw=0.9,
+                    label=f"{label} (logit lens)")
+            o = g[g.lens == "output"]
+            yerr = np.clip([o[q] - o[f"{q}_ci_low"], o[f"{q}_ci_high"] - o[q]], 0, None)
+            ax.errorbar(depth(o.state, n), o[q], yerr=yerr, fmt="D", color=color, ms=4,
+                        capsize=2)
+        cross = summ["by_m"][str(m)]["J-lens"]["crossover_layer"]
+        if cross is not None:
+            ax.axvline(depth(cross + 1, n), color=INK_MUTED, ls=":", lw=1)
+            ax.annotate("order takes over", (depth(cross + 1, n), ax.get_ylim()[1]),
+                        fontsize=6, color=INK_MUTED, ha="right", va="top", rotation=90)
+        if summ.get("window"):
+            w = summ["window"]
+            ax.axvspan(depth(min(w) + 0.5, n), depth(max(w) + 1.5, n), color=GRID, alpha=0.5,
+                       lw=0)
+        ax.axhline(0, color=INK_MUTED, lw=0.6)
+        ax.set(xlabel="Normalized depth (diamonds: the model's output)",
+               ylabel="Standardised effect on the lens margin",
+               title=f"m = {m} ({'+'.join(summ['split'])})")
+        if m == ms[0]:  # zoom on the middle layers, where the effects are small
+            ins = ax.inset_axes([0.13, 0.42, 0.40, 0.4])
+            jz = g[(g.lens == "J-lens") & g.layer.between(8, 15)].sort_values("state")
+            for q, (color, _) in sig.items():
+                ins.plot(depth(jz.state, n), jz[q], color=color, marker="o", ms=2)
+                ins.fill_between(depth(jz.state, n), jz[f"{q}_ci_low"], jz[f"{q}_ci_high"],
+                                 color=color, alpha=0.18, lw=0)
+            ins.set_ylim(-0.03, 0.1)
+            ins.axhline(0, color=INK_MUTED, lw=0.5)
+            if summ.get("window"):
+                w = summ["window"]
+                ins.axvspan(depth(min(w) + 0.5, n), depth(max(w) + 1.5, n), color=GRID,
+                            alpha=0.5, lw=0)
+            ins.set_title("J-lens, middle layers (zoom)", fontsize=6)
+            ins.tick_params(labelsize=5)
+    axes[min(1, len(ms) - 1)].legend(fontsize=6, loc="upper left")
+    ax = axes[-1]
+    for lens, ls in (("J-lens", "-"), ("logit lens", "--")):
+        for m, color in zip(ms, (SERIES[6], SERIES[3]), strict=False):
+            g = prof[(prof.m == m) & (prof.lens == lens)].sort_values("state")
+            ax.plot(depth(g.state, n), g.fidelity, color=color, ls=ls, label=f"{lens}, m = {m}")
+    ax.set(ylim=(-0.1, 1.02), xlabel="Normalized depth (0 = embeddings)",
+           ylabel="Correlation with the output", title="How closely the lens tracks the answer")
+    ax.axhline(0, color=INK_MUTED, lw=0.6)
+    ax.legend(fontsize=6)
+    fig.tight_layout()
+    return fig
+
+
+def order_size(runs):
+    """D-038 part B (scripts/run_exp1_order_size.py): over the 70 new m = 4 orders, (a) the
+    model's mean log-odds toward the first label against the frozen DBM prior rescaled with leave
+    one order out (and the measured "N/A" prior, the same way); (b) observed accuracy per order
+    against the frozen observer and the observer with the prior weight refitted on the other 69
+    orders. Key: ordersize."""
+    run = runs["ordersize"]
+    t = pd.read_csv(run / "orders.csv")
+    summ = json.loads((run / "summary.json").read_text())
+    fig, axes = plt.subplots(1, 2, figsize=(9.0, 4.0))
+    ax = axes[0]
+    for col, color, label in (("bias_dbm_loo", SERIES[1], "DBM prior (label order only)"),
+                              ("bias_na_prior_loo", SERIES[0], "measured \"N/A\" prior")):
+        r = pd.Series(t[col].to_numpy()).corr(pd.Series(t.model_logodds.to_numpy()))
+        mae = float(np.mean(np.abs(t[col] - t.model_logodds)))
+        ax.scatter(t[col], t.model_logodds, s=16, color=color, alpha=0.75,
+                   label=f"{label}: r {r:.2f}, MAE {mae:.2f}")
+    lim = [min(t.model_logodds.min(), t.bias_dbm_loo.min()) - 0.2,
+           max(t.model_logodds.max(), t.bias_dbm_loo.max()) + 0.2]
+    ax.plot(lim, lim, color=INK_MUTED, lw=0.8, ls=":")
+    ax.set(xlabel="Predicted (held-out order)", ylabel="Model's lean (first-label log-odds)",
+           title="How big is each order's bias?")
+    ax.legend(fontsize=6, loc="upper left")
+    ax = axes[1]
+    primary = summ["primary"]
+    for col, color, label in (("acc_frozen", INK_MUTED, "frozen observer"),
+                              (f"acc_{primary}", ROLE_COLORS["llm"],
+                               f"{primary} refitted (held-out order)")):
+        r = pd.Series(t[col].to_numpy()).corr(pd.Series(t.accuracy.to_numpy()))
+        ax.scatter(t[col], t.accuracy, s=16, color=color, alpha=0.75, label=f"{label}: r {r:.2f}")
+    lim = [min(t.accuracy.min(), t[f"acc_{primary}"].min()) - 0.02, 1.0]
+    ax.plot(lim, lim, color=INK_MUTED, lw=0.8, ls=":")
+    ax.set(xlabel="Predicted accuracy", ylabel="Observed accuracy",
+           title=f"Accuracy per order ({summ['n_orders']} orders, m = 4)")
+    ax.legend(fontsize=6, loc="upper left")
+    fig.tight_layout()
+    return fig
+
+
 FIGURES = {f.__name__: f for f in (
     exp1_rho_by_layer, exp1_scatter, exp1_learning_curves, exp1_prompt_level, exp1_order,
     exp1_incontext, readout_alignment, context_geometry, exp1_label_readout,
     exp1_sequence_theory, exp1_lens_geometry, patching, patching_summary, exp1_gap,
     exp1_layer_story, confirmatory_summary, exp1_prompt_predictor, steering,
-    readout_bottleneck, prior_checks, observer_summary, observer_orders,
+    readout_bottleneck, prior_checks, observer_summary, observer_orders, lens_observer,
+    order_size,
     exp1_human_geometry,
     exp1_logit,
     theory_vs_prototype_synthetic,
