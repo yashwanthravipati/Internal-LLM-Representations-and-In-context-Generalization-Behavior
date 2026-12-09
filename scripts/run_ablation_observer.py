@@ -176,6 +176,17 @@ def mode_val(args) -> None:
     rho = {"Q": ratio(est, draws, "beta_Q", 1, 0), "E": ratio(est, draws, "beta_E", 1, 0)}
     rho_matched = {s: [float(est[f"beta_{s}"][j] / est[f"beta_{s}"][0])
                        for j in range(2, len(cols))] for s in ("Q", "E")}
+    # every set size and every matched set (exploratory): do the two weights fall together?
+    allc = ["margin_unablated"] + sorted(c for c in df if c.startswith("margin_")
+                                         and c != "margin_unablated")
+    est_a, draws_a = profiles(df, allc, args.n_boot)
+    curve = profile_table(est_a, draws_a, allc)
+    curve["rho_Q"] = curve.beta_Q / curve.beta_Q.iloc[0]
+    curve["rho_E"] = curve.beta_E / curve.beta_E.iloc[0]
+    for c in allc[1:]:
+        corr = (df[c] > 0).to_numpy()
+        curve.loc[curve.condition == c.removeprefix("margin_"), "accuracy"] = corr.mean()
+    curve.loc[0, "accuracy"] = (df.margin_unablated > 0).mean()
     removed = removed_signal(df, f"margin_top{k}", args.n_boot_dbm)
     pred = predicted_change(spec, args.predict_prompts, rho["Q"]["estimate"],
                             rho["E"]["estimate"])
@@ -185,6 +196,7 @@ def mode_val(args) -> None:
                        desc=args.desc or "val", extra=vars(args))
     with io.Run(cfg) as run:
         table.to_csv(run.path("profiles.csv"), index=False)
+        curve.to_csv(run.path("profiles_all.csv"), index=False)
         summary = {"exploratory": True, "split": "val", "decision": "D-040", "k": k,
                    "selected_components": ssum["selected_components"], "rho": rho,
                    "rho_matched": rho_matched, "removed_signal": removed,
@@ -195,6 +207,9 @@ def mode_val(args) -> None:
                  f"Selection half of `{args.select}` ({len(df)} m = 2 prompts), top {k}: "
                  f"{', '.join(ssum['selected_components'])}.", "",
                  table.round(4).to_markdown(index=False), "",
+                 "Every condition (exploratory):", "",
+                 curve[["condition", "accuracy", "beta_Q", "beta_E", "rho_Q", "rho_E", "r2"]]
+                 .round(4).to_markdown(index=False), "",
                  f"rho_Q = {rho['Q']['estimate']:.3f} [{rho['Q']['ci_low']:.3f}, "
                  f"{rho['Q']['ci_high']:.3f}]; rho_E = {rho['E']['estimate']:.3f} "
                  f"[{rho['E']['ci_low']:.3f}, {rho['E']['ci_high']:.3f}] (matched sets: Q "

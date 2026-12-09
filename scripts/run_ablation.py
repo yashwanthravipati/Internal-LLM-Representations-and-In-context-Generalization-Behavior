@@ -30,9 +30,9 @@ select (val): category pairs are split at random into a scan half and a selectio
 
 test: the selected set and the pre-drawn controls from a val select run. Reference means per
 label set from the --random-limit control subset of the test prompts (every pattern). All m = 2
-prompts unablated and with the set ablated; the control subset with each control set and, with
---evidence-set (fixed on val, D-040), the strongest evidence carriers as a double-dissociation
-check (they should lower accuracy without touching the order effect). Reported
+prompts unablated and with the set ablated; the control subset with each control set and with
+each exploratory set of --extra-sets (the `extra_sets` mapping of the frozen file, fixed on val,
+D-040; e.g. the strongest evidence carriers as a double-dissociation check). Reported
 as D-031: accuracy by pattern answer and the order effect; changes from unablated; the set
 minus the mean of the matched sets on the same prompts (the headline contrast); 95% CIs from the
 category bootstrap; with --theory, the gap to Eq. 1's error; plus the order push and evidence
@@ -60,6 +60,7 @@ from icl_geometry.analysis.ablation import (
     draw_matched,
     push_and_evidence,
     rank_habit,
+    rank_pure,
 )
 from icl_geometry.analysis.exp1 import spearman
 from icl_geometry.models.ablation import (
@@ -108,8 +109,22 @@ def select(args) -> None:
                         args.n_select, args.seed)
     ks = sorted({int(k) for k in args.ks.split(",")})
     smoke = args.max_components is not None
+    prev = None
+    if args.scan_from:  # reuse a val select run's scan: same prompts, scores and sizes
+        prev = io.REPO_ROOT / args.scan_from
+        io.require_val_source(args.scan_from, args.model, "--scan-from")
+        pe_ = io.RunConfig.from_yaml(prev / "config.yaml").extra
+        same = {k: pe_.get(k) == getattr(args, k) for k in ("prompt_set", "seed", "n_scan")}
+        if not all(same.values()) or pe_.get("max_components") is not None:
+            raise SystemExit(f"--scan-from {args.scan_from} scanned other prompts: {same}")
+        # our own file; prompt ids were saved as an object array before 2026-12-09 22:00
+        if list(np.load(prev / "scan.npz", allow_pickle=True)["prompt_ids"]) != list(
+                scan.prompt_id):
+            raise SystemExit(f"--scan-from {args.scan_from}: the scan prompts differ")
+    desc = "select" + ("-smoke" if smoke else "") + ("" if args.ranking == "push" else
+                                                     f"-{args.ranking}")
     cfg = io.RunConfig(exp="ablation", model=args.model, prompt_set=args.prompt_set,
-                       desc="select" + ("-smoke" if smoke else ""), extra=vars(args) | {
+                       desc=desc, extra=vars(args) | {
                            "n_scan_used": len(scan), "n_select_used": len(sel),
                            "prompt_set_hash": phash, "splits": sorted(set(df.split))})
     with io.Run(cfg) as run:
@@ -126,7 +141,14 @@ def select(args) -> None:
         del vals
         m0 = margins(lm, sc, labels=ls_scan)
         D = np.zeros((len(comps), len(scan)), np.float32)
-        for j, c in enumerate(comps):
+        if prev is not None:
+            npz = np.load(prev / "scan.npz", allow_pickle=True)
+            if list(npz["names"]) != [c.name for c in comps]:
+                raise SystemExit(f"--scan-from {args.scan_from} scanned other components")
+            if not np.allclose(npz["margin_unablated"], m0, atol=1e-3):
+                raise SystemExit(f"--scan-from {args.scan_from}: unablated margins differ")
+            D[:] = npz["delta"]
+        for j, c in enumerate(comps if prev is None else []):
             D[j] = margins(lm, sc, {c: means[c]}, labels=ls_scan) - m0
             if j % 24 == 23 or j == len(comps) - 1:
                 el = time.time() - t0
@@ -143,16 +165,18 @@ def select(args) -> None:
             "accuracy_change": ((m0 + D) > 0).mean(1) - base_corr.mean(),
             "order_effect_change": [rs.order_effect(scan, (m0 + D[j]) > 0) - oe0
                                     for j in range(len(comps))]})
-        ranked = rank_habit(table)
+        ranked = rank_habit(table) if args.ranking == "push" else rank_pure(table)
         table["rank"] = table.name.map({n: i + 1 for i, n in enumerate(ranked)})
         table.to_csv(run.path("components.csv"), index=False)
-        np.savez(run.path("scan.npz"), names=np.array(table.name), prompt_ids=scan.prompt_id
-                 .to_numpy(), delta=D, margin_unablated=m0)
+        np.savez(run.path("scan.npz"), names=np.array(table.name, dtype=str),
+                 prompt_ids=scan.prompt_id.to_numpy().astype(str), delta=D, margin_unablated=m0)
         ks = [k for k in ks if k <= len(ranked)]
         if not ks:
             raise SystemExit("no component weakens the habit")
         top = ranked[: max(ks)]
-        exclude = set(top)
+        # controls never contain a ranked component, nor (for the pure ranking) one of the
+        # strongest habit carriers overall
+        exclude = set(top) | set(rank_habit(table)[: max(ks)])
 
         ss = rs.Scorer(lm, sel, args.batch_size)
         ls_sel = sel.label_set.to_numpy()
@@ -196,6 +220,7 @@ def select(args) -> None:
                     for _ in range(args.n_test_matched)]
         summary = {
             "exploratory": True, "split": "val", "smoke": smoke, "n_components": len(comps),
+            "ranking": args.ranking, "scan_from": args.scan_from,
             "n_habit_carriers": len(ranked), "selected_k": k_sel, "damage_check_passed": passed,
             "max_none_drop": args.max_none_drop, "selected_components": top[:k_sel],
             "test_controls": controls, "ranked": ranked, "sets": sets,
@@ -235,9 +260,14 @@ def test(args) -> None:
     if ssum.get("smoke"):
         raise SystemExit(f"{args.select_from} is a smoke run")
     chosen, controls = ssum["selected_components"], ssum["test_controls"]
-    evidence = args.evidence_set.split(",") if args.evidence_set else []
-    if set(evidence) & set(chosen):
-        raise SystemExit("--evidence-set overlaps the selected habit carriers")
+    extra = {}
+    if args.extra_sets:
+        import yaml
+
+        extra = yaml.safe_load((io.REPO_ROOT / args.extra_sets).read_text())["extra_sets"]
+        bad = [k for k in extra if k in ("unablated", "ablated") or k.startswith("matched_")]
+        if bad:
+            raise SystemExit(f"--extra-sets: reserved names {bad}")
     if len(controls) < 2:
         raise SystemExit(f"{args.select_from} pre-drew {len(controls)} control sets; need 2+")
     df, phash = rs.load_prompts(args.prompt_set)
@@ -251,7 +281,7 @@ def test(args) -> None:
     cfg = io.RunConfig(exp="ablation", model=args.model, prompt_set=args.prompt_set,
                        desc="test", extra=vars(args) | {
                            "selected_components": chosen, "controls": controls,
-                           "evidence_set": evidence,
+                           "extra_sets": extra,
                            "n_prompts": len(df), "prompt_set_hash": phash,
                            "splits": sorted(set(df.split))})
     with io.Run(cfg) as run:
@@ -261,7 +291,7 @@ def test(args) -> None:
         sc = rs.Scorer(lm, df, args.batch_size)
         ridx = rs.stratified(df.reset_index(), ["label_set", "pattern_answer"],
                              args.random_limit, args.seed)["index"].to_numpy()
-        needed = sorted(set(chosen).union(*controls, evidence))
+        needed = sorted(set(chosen).union(*controls, *extra.values()))
         vals = capture_components(lm, [sc.seqs[i] for i in ridx], [sc.dec[i] for i in ridx],
                                   [byname[n] for n in needed], args.batch_size)
         labels = df.label_set.to_numpy()
@@ -283,10 +313,11 @@ def test(args) -> None:
             out[f"margin_matched_{j}"] = m
             mnames.append(f"matched_{j}")
             print(f"matched_{j} {(time.time() - t0) / 60:.1f} min", flush=True)
-        if evidence:
+        for name, names in extra.items():
             m = np.full(len(df), np.nan)
-            m[ridx] = margins(lm, sc, cond(evidence), idx=ridx, labels=labels)
-            out["margin_evidence"] = m
+            m[ridx] = margins(lm, sc, cond(names), idx=ridx, labels=labels)
+            out[f"margin_{name}"] = m
+            print(f"{name} {(time.time() - t0) / 60:.1f} min", flush=True)
         io.write_parquet(out, run.path("prompts.parquet"))
 
         conds = [c.removeprefix("margin_") for c in out if c.startswith("margin_")]
@@ -322,7 +353,7 @@ def test(args) -> None:
             link.to_csv(run.path("theory_link.csv"), index=False)
         summary = {"exploratory": True, "split": sorted(set(df.split)), "select_from":
                    args.select_from, "selected_components": chosen, "controls": controls,
-                   "evidence_set": evidence,
+                   "extra_sets": extra,
                    "n_prompts": len(df), "n_control_prompts": len(ridx),
                    "reference": "label-set means over the control subset (every pattern)",
                    "conditions": crow.to_dict("records"), "changes": chg.to_dict("records"),
@@ -361,11 +392,17 @@ def main() -> None:
                     help="select: control sets pre-drawn for the test")
     ap.add_argument("--max-none-drop", type=float, default=0.02,
                     help="select: damage check on prompts without a simple pattern")
+    ap.add_argument("--ranking", default="push", choices=["push", "pure"],
+                    help="select: habit carriers by order push (push), or only those whose "
+                         "evidence score is >= 0 (pure; D-040 exploratory)")
+    ap.add_argument("--scan-from", default=None,
+                    help="select: reuse this val select run's scan (same prompts and seed)")
     ap.add_argument("--max-components", type=int, default=None,
                     help="select: scan only the first N components (smoke run)")
     ap.add_argument("--select-from", default=None, help="test: a val select run")
-    ap.add_argument("--evidence-set", default=None,
-                    help="test: comma-separated evidence carriers (double dissociation)")
+    ap.add_argument("--extra-sets", default=None,
+                    help="test: YAML file whose `extra_sets` maps names to component lists "
+                         "(exploratory sets, run on the control subset)")
     ap.add_argument("--theory", default=None, help="test: Exp 1 analysis run")
     ap.add_argument("--limit", type=int, default=None, help="test: stratified prompt sample")
     ap.add_argument("--random-limit", type=int, default=6000)

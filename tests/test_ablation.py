@@ -304,16 +304,34 @@ def test_run_ablation_select_then_test(qwen, tmp_path, monkeypatch):
         assert st.set_index("k").accuracy[k] == pytest.approx(acc)
 
     ev = [n for n in comps.sort_values("evidence").name if n not in s["selected_components"]][:2]
+    xs = tmp_path / "extra.yaml"
+    xs.write_text(yaml.safe_dump({"extra_sets": {"evidence": ev, "top2": ranked[:2]}}))
     out = run(["--mode", "test", "--model", "tiny", "--prompt-set", str(paths["test"]),
                "--select-from", str(sel), "--limit", "150", "--random-limit", "60",
-               "--n-boot", "50", "--batch-size", "32", "--evidence-set", ",".join(ev)])
+               "--n-boot", "50", "--batch-size", "32", "--extra-sets", str(xs)])
     c = pd.read_csv(out / "conditions.csv").set_index("condition")
-    assert set(c.index) == {"unablated", "ablated", "matched_0", "matched_1", "evidence"}
+    assert set(c.index) == {"unablated", "ablated", "matched_0", "matched_1", "evidence", "top2"}
     assert c.n["matched_0"] <= 60 < c.n["ablated"] and c.n["evidence"] == c.n["matched_0"]
-    with pytest.raises(SystemExit):  # the evidence set may not overlap the habit set
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(yaml.safe_dump({"extra_sets": {"ablated": ev}}))
+    with pytest.raises(SystemExit):  # reserved condition names are refused
         run(["--mode", "test", "--model", "tiny", "--prompt-set", str(paths["test"]),
-             "--select-from", str(sel), "--limit", "60",
-             "--evidence-set", s["selected_components"][0]])
+             "--select-from", str(sel), "--limit", "60", "--extra-sets", str(bad)])
+    # the pure ranking, reusing the first run's scan
+    pure = run(["--mode", "select", "--model", "tiny", "--prompt-set", str(paths["val"]),
+                "--n-scan", "60", "--n-select", "90", "--ks", "1,2", "--n-matched", "2",
+                "--n-test-matched", "2", "--batch-size", "32", "--ranking", "pure",
+                "--scan-from", str(sel)])
+    sp = json.loads((pure / "summary.json").read_text())
+    np.testing.assert_allclose(np.load(pure / "scan.npz")["delta"], npz["delta"], atol=1e-6)
+    assert np.load(pure / "scan.npz")["prompt_ids"].dtype.kind == "U"
+    want = comps[(comps.order_push < 0) & (comps.evidence >= 0)].sort_values(
+        ["order_push", "name"]).name.tolist()
+    assert sp["ranking"] == "pure" and sp["ranked"] == want
+    with pytest.raises(SystemExit):  # a scan of other prompts can't be reused
+        run(["--mode", "select", "--model", "tiny", "--prompt-set", str(paths["val"]),
+             "--n-scan", "48", "--n-select", "60", "--ks", "1", "--ranking", "pure",
+             "--scan-from", str(sel)])
     b = pd.read_csv(out / "beyond_matched.csv")
     assert (b.ci_low <= b.ci_high).all()
     pr = pd.read_parquet(out / "prompts.parquet")

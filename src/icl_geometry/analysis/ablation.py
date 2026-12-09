@@ -51,6 +51,14 @@ def rank_habit(table: pd.DataFrame) -> list[str]:
     return t.name.tolist()
 
 
+def rank_pure(table: pd.DataFrame) -> list[str]:
+    """Habit carriers whose ablation alone does not lower the evidence score (order_push < 0,
+    evidence >= 0), strongest habit first (D-040, exploratory: after the val scan showed the
+    strongest carriers also carry evidence)."""
+    t = table[(table.order_push < 0) & (table.evidence >= 0)].sort_values(["order_push", "name"])
+    return t.name.tolist()
+
+
 def size_percentiles(table: pd.DataFrame) -> pd.Series:
     """Each component's write-size percentile among components of its kind (0..1)."""
     return table.groupby("kind").write_size.rank(pct=True)
