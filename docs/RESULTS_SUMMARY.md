@@ -133,6 +133,28 @@ Evaluation: `results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030`. F
   - separating sensitivity from bias doesn't improve the theory fit;
   - the sequence model explains the 9B's prior poorly (R² 0.23-0.25).
 
+**Where the order overtakes the evidence, and how big each order's bias is** (D-038; frozen on val, test once; part B post hoc; figures `lens_observer`, `lens_observer_val`, `order_size`).
+- *Part A, lens tracking.*
+  - *Method.* At the answer position, every lens layer's margin for the correct label is regressed on the observer's two signals: the label-order prior and the category evidence. This is done for the J-lens and the logit lens. The method was checked against the official `jlens` code and the literature (`docs/background/lens_methods_check.md`).
+  - *Test, Jacobian lens, m = 2:*
+    - the evidence is readable from lens layer 11 (0.022 [0.009, 0.037] over layers 11-12);
+    - the order overtakes it from layer 13 (pre-stated 13-15);
+    - at layer 15 (state 16) both jump to most of their final size, the same state where patching restores half the order gap (D-030);
+    - at the output, the order weighs about 6 times the evidence.
+  - *Not confirmed:*
+    - that the evidence is *ahead* of the order before the crossover (test: equal);
+    - that the J-lens beats the logit lens at m = 2 (+0.012 [−0.005, 0.029]). It does at m = 4 (+0.019 [0.004, 0.035]).
+  - *m = 4:* the evidence is ahead from layer 11, and the order never outweighs it.
+- *Part B, size of each new order's bias* (70 m = 4 orders, each predicted from a fit on the other 69):
+
+| Prediction | r | MAE | other |
+|---|---|---|---|
+| Model's lean (log-odds), from the label order alone | 0.85 [0.75, 0.91] | 0.27 logits | slope 1.00; the "N/A" prior: r 0.74, MAE 0.35 |
+| Accuracy per order, frozen observer | 0.16 | 0.061 | predicted range 0.85-0.91 |
+| Accuracy per order, prior weight refitted | 0.83 [0.68, 0.91] | 0.039 | slope 1.21 [0.97, 1.42]; predicted 0.61-0.92 vs observed 0.54-0.975; +0.059 nats/prompt [0.041, 0.081] |
+
+- *Why the frozen observer compressed:* its m = 4 prior weights were estimated from six orders and had the recency part's sign wrong. Refitting the level alone does nothing (+0.001); refitting the prior weight fixes it.
+
 ## 5. Null and negative results to report
 - **P5:** the shift score doesn't predict held-out accuracy.
 - **H5 and method A:** J-space geometry doesn't beat full states. J-space is worse.
@@ -140,10 +162,17 @@ Evaluation: `results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030`. F
 - **Inferred rules:** they are not readable in the J-lens (H4); only stated rules are.
 - **Steering:** it reduces order-following without improving accuracy.
 - **Observer:** it ties prototype + order rather than beating it. Signal-detection splitting adds nothing.
+- **Lens tracking (D-038):**
+  - "the evidence leads the order before the crossover" did not replicate on test;
+  - the J-lens advantage over the logit lens holds at m = 4, not at m = 2.
 
 ## 6. Caveats for slides
 - **P1:** report the pre-registered 0.384 as the confirmatory number. Report the corrected values (0.398 at the val-chosen state 13; 0.419 at state 9) as the D-033 correction.
 - **P6:** its gain partly reflects SNR standing in for m (see §1).
 - **Gap shares:** an accounting split, not causal.
 - **Exploratory labels:** everything in §4 is exploratory. The D-037 test evaluations were frozen before test, and 6b was tested on stimuli built after the freeze.
+- **D-038:**
+  - part A's window and claims were fixed on val (commit b3ee339) before the single test run;
+  - part B is post hoc on data seen in 6b, though every order is predicted out of sample;
+  - the lens is observational, and the causal side is D-030's patching.
 - **Run IDs:** Modal runs use UTC, laptop runs local time, so IDs from the two hosts don't sort chronologically.

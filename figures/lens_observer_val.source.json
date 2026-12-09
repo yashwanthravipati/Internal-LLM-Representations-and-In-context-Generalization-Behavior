@@ -1,0 +1,20 @@
+{
+  "figure": {
+    "name": "lens_observer_val",
+    "fn": "lens_observer",
+    "ticket": "T-048",
+    "caption": "D-038 design (val) - where the observer's label-order prior and category evidence enter the lens readout at the answer position, by depth (J-lens with 95% bands, logit lens dashed, the model's output as diamonds); shaded = the window fixed for test.",
+    "runs": {
+      "lensobs": "results/20261209-0040_exp1lensobserver_qwen3.5-2b-base_lens-observer-val"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "lensobs": {
+      "run_dir": "results/20261209-0040_exp1lensobserver_qwen3.5-2b-base_lens-observer-val",
+      "run_id": "20261209-0040_exp1lensobserver_qwen3.5-2b-base_lens-observer-val",
+      "git_commit": "b3ee3395fd6d11da65c76fc7e836972803777626",
+      "status": "ok"
+    }
+  }
+}

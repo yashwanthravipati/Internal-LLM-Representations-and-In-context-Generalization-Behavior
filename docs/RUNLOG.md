@@ -36,7 +36,10 @@ Job status without the laptop: modal.com → workspace `juicy0785` → apps → 
   - The window is fixed in the script and in DECISIONS D-038.
   - Test: once, from a clean commit.
 - **Part B:** `scripts/run_exp1_order_size.py`, from a clean commit.
-- **Status:** see T-048.
+- **Status (2026-12-09):** done. Results are in D-038 and RESULTS_SUMMARY §4.
+  - Freeze: commit b3ee339.
+  - Part A val `results/20261209-0040_…_lens-observer-val`, test `results/20261209-0040_…_lens-observer-test` (once).
+  - Part B `results/20261209-0041_…_order-size-loo`.
 
 ## HANDOFF STATE (2026-12-07): all planned analyses done; nothing on Modal
 - **Read first:** `docs/RESULTS_SUMMARY.md` (headline results with status) and `results/INDEX.md` (canonical run per number).

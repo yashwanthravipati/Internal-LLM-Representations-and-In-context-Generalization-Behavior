@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "lens_observer",
+    "ticket": "T-048",
+    "caption": "D-038 test - the same on the test split, evaluated once with the window fixed on val.",
+    "runs": {
+      "lensobs": "results/20261209-0040_exp1lensobserver_qwen3.5-2b-base_lens-observer-test"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "lensobs": {
+      "run_dir": "results/20261209-0040_exp1lensobserver_qwen3.5-2b-base_lens-observer-test",
+      "run_id": "20261209-0040_exp1lensobserver_qwen3.5-2b-base_lens-observer-test",
+      "git_commit": "b3ee3395fd6d11da65c76fc7e836972803777626",
+      "status": "ok"
+    }
+  }
+}

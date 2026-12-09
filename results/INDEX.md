@@ -73,6 +73,14 @@ Cite these. The sections after this one are the history up to 2026-11-29: kept f
 | Tests | 2B `20261207-0037_exp1observer_qwen3.5-2b-base_observer-test-2b`, fixed context `20261207-0105_exp1observer_qwen3.5-2b-base_observer-test-fixedctx`, 9B `20261207-0931_exp1observer_qwen3.5-9b-base_observer-test-9b` |
 | 70-order falsification | behavior `20261207-0548_exp1_qwen3.5-2b-base_orders70-test-e54426`; scored `20261207-0104_exp1observer_qwen3.5-2b-base_observer-new-orders` |
 
+**Lens tracking and order-bias size (D-038; freeze commit b3ee339)**
+
+| What | Canonical run |
+|---|---|
+| Part A, val design | `20261209-0040_exp1lensobserver_qwen3.5-2b-base_lens-observer-val` (inputs: `20261130-0423_exp1labelreadout_*`) |
+| Part A, test (once) | `20261209-0040_exp1lensobserver_qwen3.5-2b-base_lens-observer-test` (inputs: `20261130-1937_exp1labelreadout_*-4f7757` / `-4d3021`) |
+| Part B, 70 orders, leave one out | `20261209-0041_exp1ordersize_qwen3.5-2b-base_order-size-loo` |
+
 **Not results:**
 - preempted attempts with status failed / no end: `20261207-0548_ctxgeom_…-4df7b2`, `0604_…-05d9fa`, `0643_…-0e2492`, `0744_…-a1bed7`, `0548/0744/0758_readoutalign_…` (33d77e, baf38a, 509b2f);
 - the 2026-12-03 smoke tests (`20261203-*`);

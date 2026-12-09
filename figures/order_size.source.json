@@ -1,0 +1,19 @@
+{
+  "figure": {
+    "name": "order_size",
+    "ticket": "T-048",
+    "caption": "D-038 part B - size of each new order's bias, every order predicted from a fit on the other 69 (post hoc).",
+    "runs": {
+      "ordersize": "results/20261209-0041_exp1ordersize_qwen3.5-2b-base_order-size-loo"
+    },
+    "status": "exploratory"
+  },
+  "sources": {
+    "ordersize": {
+      "run_dir": "results/20261209-0041_exp1ordersize_qwen3.5-2b-base_order-size-loo",
+      "run_id": "20261209-0041_exp1ordersize_qwen3.5-2b-base_order-size-loo",
+      "git_commit": "b3ee3395fd6d11da65c76fc7e836972803777626",
+      "status": "ok"
+    }
+  }
+}

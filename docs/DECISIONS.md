@@ -587,7 +587,36 @@ Format:
     - per order: Pearson, Spearman, calibration slope (1 = right size), MAE, R², with 95% intervals from resampling orders;
     - per prompt: out-of-fold log-likelihood gain over the frozen observer, with a category bootstrap.
   - **Reading the per-order metrics:** an intercept refitted without the held-out order moves against that order's own accuracy (code review: in a simulation with no true change, Spearman fell from 0.40 to 0.30). Every refitted model's per-order metrics are therefore conservative, and `frozen + level` changes only through this effect. The prompt-level gain is the fair comparison between models.
-- **Results:** pending (the test run of part A and the clean run of part B, after the commit).
+- **Results (2026-12-09; freeze commit b3ee339, all runs from that clean tree):**
+  - **Val design, rerun from the commit:** `results/20261209-0040_exp1lensobserver_qwen3.5-2b-base_lens-observer-val`. Identical to the numbers above.
+  - **Part A on test, evaluated once:** `results/20261209-0040_exp1lensobserver_qwen3.5-2b-base_lens-observer-test` (frozen: true). Figure `lens_observer`.
+    - **A1 met:** the window mean e_E is 0.022 [0.009, 0.037]. The category evidence is readable in the J-lens at lens layers 11-12 (0.025 at 11, 0.020 at 12).
+    - **A2 not met:** the window mean D is +0.001 [−0.024, 0.025]. On test the prior is as strong as the evidence there (e_Q 0.023 [0.008, 0.038]), so "the evidence leads the order" is not supported.
+    - **A3 not met at m = 2:** J − logit e_E is +0.012 [−0.005, 0.029]. It holds at m = 4 (+0.019 [0.004, 0.035]; secondary), and the logit lens reads no evidence before layer 15 at either m.
+    - **A4 met:** the crossover is at lens layer 13 (D 0.052 [0.027, 0.077]). The point crossover is 12, and the per-draw median 12 [4, 13].
+  - **Shape on test, J-lens, m = 2:**
+    - the evidence is readable at 11-12, fades at 13-14 (0.009, interval includes 0), and returns at 15;
+    - the prior rises steadily from 12 (0.031 → 0.061 → 0.091);
+    - at lens layer 15 (state 16) both jump to most of their output size, the half-rise layer of both. That is the state where patching the answer position restores half of the order gap (D-030);
+    - output: e_Q 0.610 vs e_E 0.100, so the order dominates about 6:1.
+  - **m = 4:** the evidence is readable from layer 11 and ahead of the prior at 11-13 (D −0.034 to −0.032, intervals below 0). The prior never outweighs it (output e_Q −0.022, e_E 0.299).
+  - **Fidelity to the output:** in the middle layers the J-lens is above the logit lens (layer 12: 0.17 vs 0.09).
+  - **Summary:** the label order overtakes the category evidence in the readout from about lens layer 13 of 22 (≈ 58% depth), and both signals reach the readout in force only at state 16. That fits the patching result: the order is written into the answer position in the same late band. Whether the evidence comes first is not established.
+  - **Part B:** `results/20261209-0041_exp1ordersize_qwen3.5-2b-base_order-size-loo` (frozen: true; post hoc). Figure `order_size`.
+    - **Bias, in the model's own log-odds per order:**
+      - from the frozen DBM prior rescaled leave-one-order-out: r 0.85 [0.75, 0.91], MAE 0.27 logits [0.22, 0.33], R² 0.73, calibration slope 1.00 [0.79, 1.15];
+      - from the measured "N/A" prior: r 0.74, MAE 0.35, R² 0.54.
+      - So the label order alone predicts each order's bias better than the content-free measurement, which needs extra model runs.
+    - **Accuracy per order:**
+      - with the prior weight refitted: r 0.83 [0.68, 0.91] vs the frozen observer's 0.16; calibration slope 1.21 [0.97, 1.42]; MAE 0.039 vs 0.061; predicted range 0.61-0.92 vs observed 0.54-0.975;
+      - per prompt: +0.059 nats [0.041, 0.081] over the frozen observer;
+      - refitting only the level: +0.001 [−0.006, 0.010];
+      - refitting all m = 4 weights: +0.061, no better than the prior weight alone.
+    - **Why the frozen observer compressed:**
+      - Its m = 4 sequence weights, fitted on val's six m = 4 orders, put −15.3 on the label-identity (recency) part, where the content-free fit puts +4.87.
+      - Refitted on 70 orders, the prior gets weight 3.67 in the same direction as the content-free fit.
+      - The evidence weight barely moves (0.200 → 0.196).
+      - The fault was the prior's size at m = 4, estimated from too few orders.
 
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)
