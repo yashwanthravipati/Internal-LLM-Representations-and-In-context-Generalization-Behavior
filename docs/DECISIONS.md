@@ -698,6 +698,10 @@ Format:
   - So a clean removal of the habit should gain about +0.04 to +0.10.
   - D-031's direction removal took out ~17% of the order effect. That predicts at most about +0.01, which is inside its observed +0.002 [−0.007, 0.012]: that null was underpowered, not a refutation.
   - If the habit and the evidence share components (e.g. heads that copy demo labels), knocking out habit carriers also removes evidence and accuracy will not rise. That outcome is informative too: it would explain D-031 mechanistically.
+  - **Refined bound for m = 2** (added 2026-12-09, before the select run finished; the earlier range mixed m = 2 and m = 4):
+    - On val, removing each label order's mean lean (leave-one-out, per label set) from the margins raises m = 2 accuracy 0.608 → 0.668 (+0.060). Continues and breaks prompts both end near 0.675. At m = 4 the same removal gives +0.041.
+    - The frozen observer predicts less for a complete removal of its prior at m = 2: +0.022 on the test prompts. Its evidence term, geometry from the neutral representations, is a weaker proxy than what the model's states hold (D-035).
+    - So B2 tests whether the observer's evidence captures what the model uses once the habit is gone.
 - **Components** (`models/ablation.py`): every attention head and MLP of Qwen3.5-2B-Base, 360 in all:
   - 6 full-attention layers (blocks 3, 7, 11, 15, 19, 23) × 8 heads;
   - 18 Gated DeltaNet (linear-attention) layers × 16 heads;
@@ -727,6 +731,14 @@ Format:
 - **Secondary** (descriptive): the gap to Eq. 1's error, and the Spearman ρ of task soft error with Eq. 1 error, unablated vs ablated, with a category-bootstrap CI of the ρ change. Does removing the habit let the geometry predict the model better?
 - **Exploratory** (can the ablation improve the observer?): the removed signal (unablated − ablated margin, toward the first label word) against the observer's sequence prior: their correlation, and DBM persistences fitted to it (as D-039 part C) vs the content-free fit.
 - **Cost:** about 1 h of A10G (select ~30-45 min, test ~20-30 min), ~$1-2 of the free credit. A smoke run on a few components checks the real-model plumbing first.
+- **Literature check** (2026-12-09, before any val result was seen; `docs/background/history_bias_ablation.md`):
+  - **Akrami et al. 2018** (full bioRxiv preprint read; the published Nature text is paywalled). Silencing PPC in the delay cut the previous-trial weight from −4.74 to −1.36. Performance did **not** rise across the board: it rose where the bias hurt and fell where it helped, and no overall % correct change is reported. Hwang et al. 2017 is similar.
+  - **So the faithful analogue is A1** (the habit's weight drops) **with A3** (breaks up), alongside continues down. A2, an overall accuracy gain, is a stronger claim than Akrami's.
+  - **Prior LLM work.** Ablating bias-carrying heads or neurons has raised ICL accuracy before: UniBias (Zhou et al. 2024, about +3 points, no random control), Halawi et al. 2023, Ali et al. 2024.
+  - **The closest protocol** is Gao & Gao (arXiv 2611.05344, 3 Nov 2026, not peer-reviewed): mean ablation, size-matched random heads, confirmation on a fresh draw, on Qwen3-4B and others. Removing anti-recency heads there *created* a last-label bias.
+  - **What this adds:** a repeat/alternate transition prior, a held-out test against a pre-registered observer prediction (its prior and evidence weights, the analogue of Akrami's history weights), the decoder ceiling, the continues/breaks split, and the hybrid linear-attention architecture.
+  - **Added control (exploratory, fixed now): a double dissociation.** The **evidence set** is the k* components with the most negative evidence score in the val scan, among those that are not habit carriers (order push ≥ 0). It is ablated on the test control subset (`--evidence-set`, written to the frozen file). Expected: it lowers accuracy (most on no-pattern prompts) without lowering the order effect, the mirror image of the habit set. Reported descriptively, not as a criterion.
+  - **Limits noted.** Controls are 3 (val) and 5 (test) matched sets, not a 200-set null, so each set's own effect is reported to show where the habit set falls. Matching is on component kind and write size, not on layer.
 
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)

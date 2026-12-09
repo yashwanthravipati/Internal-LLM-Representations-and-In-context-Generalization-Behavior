@@ -30,7 +30,9 @@ select (val): category pairs are split at random into a scan half and a selectio
 
 test: the selected set and the pre-drawn controls from a val select run. Reference means per
 label set from the --random-limit control subset of the test prompts (every pattern). All m = 2
-prompts unablated and with the set ablated; the control subset with each control set. Reported
+prompts unablated and with the set ablated; the control subset with each control set and, with
+--evidence-set (fixed on val, D-040), the strongest evidence carriers as a double-dissociation
+check (they should lower accuracy without touching the order effect). Reported
 as D-031: accuracy by pattern answer and the order effect; changes from unablated; the set
 minus the mean of the matched sets on the same prompts (the headline contrast); 95% CIs from the
 category bootstrap; with --theory, the gap to Eq. 1's error; plus the order push and evidence
@@ -233,6 +235,9 @@ def test(args) -> None:
     if ssum.get("smoke"):
         raise SystemExit(f"{args.select_from} is a smoke run")
     chosen, controls = ssum["selected_components"], ssum["test_controls"]
+    evidence = args.evidence_set.split(",") if args.evidence_set else []
+    if set(evidence) & set(chosen):
+        raise SystemExit("--evidence-set overlaps the selected habit carriers")
     if len(controls) < 2:
         raise SystemExit(f"{args.select_from} pre-drew {len(controls)} control sets; need 2+")
     df, phash = rs.load_prompts(args.prompt_set)
@@ -246,6 +251,7 @@ def test(args) -> None:
     cfg = io.RunConfig(exp="ablation", model=args.model, prompt_set=args.prompt_set,
                        desc="test", extra=vars(args) | {
                            "selected_components": chosen, "controls": controls,
+                           "evidence_set": evidence,
                            "n_prompts": len(df), "prompt_set_hash": phash,
                            "splits": sorted(set(df.split))})
     with io.Run(cfg) as run:
@@ -255,7 +261,7 @@ def test(args) -> None:
         sc = rs.Scorer(lm, df, args.batch_size)
         ridx = rs.stratified(df.reset_index(), ["label_set", "pattern_answer"],
                              args.random_limit, args.seed)["index"].to_numpy()
-        needed = sorted(set(chosen).union(*controls))
+        needed = sorted(set(chosen).union(*controls, evidence))
         vals = capture_components(lm, [sc.seqs[i] for i in ridx], [sc.dec[i] for i in ridx],
                                   [byname[n] for n in needed], args.batch_size)
         labels = df.label_set.to_numpy()
@@ -277,6 +283,10 @@ def test(args) -> None:
             out[f"margin_matched_{j}"] = m
             mnames.append(f"matched_{j}")
             print(f"matched_{j} {(time.time() - t0) / 60:.1f} min", flush=True)
+        if evidence:
+            m = np.full(len(df), np.nan)
+            m[ridx] = margins(lm, sc, cond(evidence), idx=ridx, labels=labels)
+            out["margin_evidence"] = m
         io.write_parquet(out, run.path("prompts.parquet"))
 
         conds = [c.removeprefix("margin_") for c in out if c.startswith("margin_")]
@@ -312,6 +322,7 @@ def test(args) -> None:
             link.to_csv(run.path("theory_link.csv"), index=False)
         summary = {"exploratory": True, "split": sorted(set(df.split)), "select_from":
                    args.select_from, "selected_components": chosen, "controls": controls,
+                   "evidence_set": evidence,
                    "n_prompts": len(df), "n_control_prompts": len(ridx),
                    "reference": "label-set means over the control subset (every pattern)",
                    "conditions": crow.to_dict("records"), "changes": chg.to_dict("records"),
@@ -353,6 +364,8 @@ def main() -> None:
     ap.add_argument("--max-components", type=int, default=None,
                     help="select: scan only the first N components (smoke run)")
     ap.add_argument("--select-from", default=None, help="test: a val select run")
+    ap.add_argument("--evidence-set", default=None,
+                    help="test: comma-separated evidence carriers (double dissociation)")
     ap.add_argument("--theory", default=None, help="test: Exp 1 analysis run")
     ap.add_argument("--limit", type=int, default=None, help="test: stratified prompt sample")
     ap.add_argument("--random-limit", type=int, default=6000)

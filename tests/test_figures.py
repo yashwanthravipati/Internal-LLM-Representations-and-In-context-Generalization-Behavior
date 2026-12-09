@@ -448,6 +448,35 @@ def runs(tmp_path_factory):
     pd.DataFrame({"parameter": ["alpha_t"], "value": [0.77], "label": ["humans"]}).to_csv(
         d / "human_values.csv", index=False)
     out["dbm"] = d
+    names = ([f"L{i}.linear{h}" for i in range(4) for h in range(3)]
+             + [f"L{i}.mlp" for i in range(4)])
+    d = _run(root, "ablation_select", {"mode": "select"})
+    pd.DataFrame({"name": names, "kind": ["linear"] * 12 + ["mlp"] * 4,
+                  "order_push": rng.normal(0, 0.1, 16), "evidence": rng.normal(0, 0.1, 16),
+                  "write_size": rng.uniform(0.1, 1, 16)}).to_csv(d / "components.csv",
+                                                               index=False)
+    pd.DataFrame({"k": [1, 2, 4], "order_effect": [0.5, 0.4, 0.3],
+                  "order_effect_matched": [0.55, 0.55, 0.54], "accuracy": [0.61, 0.63, 0.64],
+                  "accuracy_matched": [0.61, 0.61, 0.6]}).to_csv(d / "selection.csv",
+                                                                 index=False)
+    (d / "summary.json").write_text(json.dumps({"n_components": 16, "selected_k": 2}))
+    out["ablation_select"] = d
+    d = _run(root, "ablation_test", {"mode": "test", "selected_components": names[:2],
+                                     "evidence_set": names[-2:]})
+    n = 300
+    pr = pd.DataFrame({"pattern_answer": rng.choice(["continues", "breaks", "none"], n),
+                       "margin_unablated": rng.normal(0.3, 1, n),
+                       "margin_ablated": rng.normal(0.4, 1, n)})
+    for c in ("margin_matched_0", "margin_matched_1", "margin_evidence"):
+        pr[c] = np.where(np.arange(n) < 120, rng.normal(0.3, 1, n), np.nan)
+    pr.to_parquet(d / "prompts.parquet")
+    out["ablation_test"] = d
+    d = _run(root, "ablation_obs")
+    pd.DataFrame({"condition": ["unablated", "abl"], "beta_Q": [1.0, 0.4],
+                  "beta_Q_ci_low": [0.9, 0.3], "beta_Q_ci_high": [1.1, 0.5],
+                  "beta_E": [0.2, 0.19], "beta_E_ci_low": [0.15, 0.14],
+                  "beta_E_ci_high": [0.25, 0.24]}).to_csv(d / "profiles.csv", index=False)
+    out["ablation_obs"] = d
     return out
 
 
@@ -473,7 +502,8 @@ RUN_KEYS = {"exp1_rho_by_layer": ["exp1"], "exp1_scatter": ["exp1"],
             "observer_orders": ["observer_test", "observer_new"],
             "lens_observer": ["lensobs"], "order_size": ["ordersize"],
             "order_choice": ["orderchoice"], "observer_v2": ["observerv2"],
-            "dbm_params": ["dbm"]}
+            "dbm_params": ["dbm"],
+            "ablation": ["ablation_select", "ablation_test", "ablation_obs"]}
 
 
 def test_every_figure_function_is_covered():
@@ -495,6 +525,13 @@ def test_figure_renders(name, runs, tmp_path):
 def test_patching_figure_for_the_exp1_design(runs, tmp_path):
     fig = mf.patching({"patching": runs["patching_exp1"]})
     assert fig.axes
+
+
+def test_ablation_figure_without_the_observer_run(runs, tmp_path):
+    entry = {"name": "ablation", "runs": {k: str(runs[k]) for k in ("ablation_select",
+                                                                   "ablation_test")},
+             "status": "final"}
+    assert mf.make_one(entry, fig_dir=tmp_path).exists()
 
 
 def test_observer_figures_without_the_optional_runs(runs, tmp_path):

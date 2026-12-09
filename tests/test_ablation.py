@@ -303,12 +303,17 @@ def test_run_ablation_select_then_test(qwen, tmp_path, monkeypatch):
         acc = (p[f"margin_top{k}"] > 0).mean()
         assert st.set_index("k").accuracy[k] == pytest.approx(acc)
 
+    ev = [n for n in comps.sort_values("evidence").name if n not in s["selected_components"]][:2]
     out = run(["--mode", "test", "--model", "tiny", "--prompt-set", str(paths["test"]),
                "--select-from", str(sel), "--limit", "150", "--random-limit", "60",
-               "--n-boot", "50", "--batch-size", "32"])
+               "--n-boot", "50", "--batch-size", "32", "--evidence-set", ",".join(ev)])
     c = pd.read_csv(out / "conditions.csv").set_index("condition")
-    assert set(c.index) == {"unablated", "ablated", "matched_0", "matched_1"}
-    assert c.n["matched_0"] <= 60 < c.n["ablated"]
+    assert set(c.index) == {"unablated", "ablated", "matched_0", "matched_1", "evidence"}
+    assert c.n["matched_0"] <= 60 < c.n["ablated"] and c.n["evidence"] == c.n["matched_0"]
+    with pytest.raises(SystemExit):  # the evidence set may not overlap the habit set
+        run(["--mode", "test", "--model", "tiny", "--prompt-set", str(paths["test"]),
+             "--select-from", str(sel), "--limit", "60",
+             "--evidence-set", s["selected_components"][0]])
     b = pd.read_csv(out / "beyond_matched.csv")
     assert (b.ci_low <= b.ci_high).all()
     pr = pd.read_parquet(out / "prompts.parquet")
@@ -324,3 +329,77 @@ def test_run_ablation_select_then_test(qwen, tmp_path, monkeypatch):
     with pytest.raises(SystemExit):  # a smoke select run can't feed a test
         run(["--mode", "test", "--model", "tiny", "--prompt-set", str(paths["test"]),
              "--select-from", str(smoke), "--limit", "60"])
+
+
+# ---------------------------------------------------------------------------
+# scripts/run_ablation_observer.py helpers (synthetic data, no model)
+# ---------------------------------------------------------------------------
+
+
+def _observer_module():
+    import importlib.util
+    import sys
+
+    from icl_geometry import io
+
+    sys.path.insert(0, str(io.REPO_ROOT / "scripts"))
+    spec = importlib.util.spec_from_file_location(
+        "run_ablation_observer", io.REPO_ROOT / "scripts" / "run_ablation_observer.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _synthetic(n=4000, seed=0):
+    import pandas as pd
+
+    rng = np.random.default_rng(seed)
+    cats = [f"c{i}" for i in range(8)]
+    a = rng.choice(cats, n)
+    b = np.array([rng.choice([c for c in cats if c != x]) for x in a])
+    lab = rng.choice([" foo", " bar"], n)
+    Q, E = rng.normal(0, 1, n), rng.normal(0, 1, n)
+    off = np.where(lab == " foo", 0.5, -0.5)
+    noise = rng.normal(0, 0.3, n)
+    return pd.DataFrame({"a": a, "b": b, "correct_label": lab, "Q": Q, "E": E,
+                         "margin_unablated": off + 2.0 * Q + 1.0 * E + noise,
+                         "margin_abl": off + 0.5 * Q + 1.0 * E + noise})
+
+
+def test_observer_ratios_recover_known_scalings():
+    mod = _observer_module()
+    df = _synthetic()
+    est, draws = mod.profiles(df, ["margin_unablated", "margin_abl"], 200)
+    rq = mod.ratio(est, draws, "beta_Q", 1, 0)
+    re = mod.ratio(est, draws, "beta_E", 1, 0)
+    assert rq["estimate"] == pytest.approx(0.25, abs=0.02)
+    assert re["estimate"] == pytest.approx(1.0, abs=0.03)
+    assert rq["ci_low"] <= rq["estimate"] <= rq["ci_high"] < 1
+    t = mod.profile_table(est, draws, ["margin_unablated", "margin_abl"])
+    assert list(t.condition) == ["unablated", "abl"]
+    assert t.beta_Q.iloc[0] == pytest.approx(2.0, abs=0.05)
+
+
+def test_theory_rho_change(tmp_path, monkeypatch):
+    import json
+
+    from icl_geometry import io
+
+    mod = _observer_module()
+    df = _synthetic(3000).assign(split="test")
+    tasks = df.groupby(["a", "b"]).size().reset_index()[["a", "b"]]
+    rng = np.random.default_rng(1)
+    tasks["theory_error"] = rng.uniform(0, 0.5, len(tasks))
+    # the ablated margins track the theory more closely than the unablated ones
+    th = df.merge(tasks, on=["a", "b"]).theory_error.to_numpy()
+    df["margin_abl"] = 3 - 8 * th + rng.normal(0, 0.1, len(df))
+    df["margin_unablated"] = df.margin_abl + rng.normal(0, 3, len(df))
+    d = tmp_path / "theory"
+    d.mkdir()
+    tasks.assign(layer=5, split="test", m=2).to_parquet(d / "tasks.parquet")
+    (d / "summary.json").write_text(json.dumps({"selected_layer": 5}))
+    monkeypatch.setattr(io, "REPO_ROOT", tmp_path)
+    out = mod.theory_rho_change(df, "theory", 200)
+    assert out["n_tasks"] == len(tasks) and out["layer"] == 5
+    assert out["rho_ablated"] > out["rho_unablated"] and out["ci_low"] <= out["difference"]
+    assert out["difference"] <= out["ci_high"]

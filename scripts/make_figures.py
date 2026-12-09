@@ -1540,13 +1540,102 @@ def observer_v2(runs):
     return fig
 
 
+def ablation(runs):
+    """D-040 (scripts/run_ablation.py, run_ablation_observer.py): (a) val scan, each component's
+    order push against its evidence score (change in the correct-label margin when it alone is
+    mean-ablated at the answer token), the selected habit set and the evidence set marked; (b)
+    val, the order effect and accuracy after ablating the top k, against matched random sets;
+    (c) test, accuracy by pattern answer on the control subset per condition; (d) test, the
+    observer's prior and evidence weights in the model's margin, unablated vs ablated (95% CIs).
+    Keys: ablation_select, ablation_test, ablation_obs (optional)."""
+    srun, trun = runs["ablation_select"], runs["ablation_test"]
+    comps = pd.read_csv(srun / "components.csv")
+    ssum = json.loads((srun / "summary.json").read_text())
+    sel = pd.read_csv(srun / "selection.csv")
+    tcfg = yaml.safe_load((trun / "config.yaml").read_text())["extra"]
+    habit, evid = set(tcfg["selected_components"]), set(tcfg.get("evidence_set") or [])
+    pr = pd.read_parquet(trun / "prompts.parquet")
+    obs = runs.get("ablation_obs")
+    fig, axes = plt.subplots(1, 4 if obs else 3, figsize=(16 if obs else 12.5, 3.6))
+
+    ax = axes[0]
+    kinds = {"linear": ("linear-attention head", SERIES[0]), "attn": ("attention head", SERIES[1]),
+             "mlp": ("MLP", SERIES[2])}
+    for kind, (label, color) in kinds.items():
+        g = comps[comps.kind == kind]
+        ax.scatter(g.order_push, g.evidence, s=9, color=color, alpha=0.6, lw=0, label=label)
+    for names, mk, label in ((habit, "o", "habit set (ablated)"), (evid, "s", "evidence set")):
+        g = comps[comps.name.isin(names)]
+        if len(g):
+            ax.scatter(g.order_push, g.evidence, s=40, facecolors="none", edgecolors=INK_SECONDARY,
+                       marker=mk, lw=1, label=label)
+    ax.axhline(0, color=INK_MUTED, lw=0.6)
+    ax.axvline(0, color=INK_MUTED, lw=0.6)
+    ax.set(xlabel="Order push (logits; < 0: carries the habit)",
+           ylabel="Evidence (logits; < 0: carries evidence)",
+           title=f"Each component alone (val, {ssum['n_components']})")
+    ax.legend(fontsize=6, loc="best")
+
+    ax = axes[1]
+    ax.plot(sel.k, sel.order_effect, "o-", color=ROLE_COLORS["llm"], label="order effect, top k")
+    ax.plot(sel.k, sel.order_effect_matched, "s--", color=INK_MUTED, label="order effect, matched")
+    ax.plot(sel.k, sel.accuracy, "o-", color=ROLE_COLORS["theory"], label="accuracy, top k")
+    ax.plot(sel.k, sel.accuracy_matched, "s:", color=INK_MUTED, label="accuracy, matched")
+    ax.axvline(ssum["selected_k"], color=GRID, lw=6, zorder=0)
+    ax.set_xscale("log", base=2)
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.set(xlabel="Components ablated together (k)", ylabel="Order effect / accuracy",
+           title=f"Choosing k (val): {ssum['selected_k']}")
+    ax.legend(fontsize=6, loc="best")
+
+    ax = axes[2]
+    sub = pr[pr.margin_matched_0.notna()]
+    mcols = [c for c in pr if c.startswith("margin_matched_")]
+    groups = {"unablated": ["margin_unablated"], "habit set ablated": ["margin_ablated"],
+              "matched random sets (mean)": mcols}
+    if "margin_evidence" in pr:
+        groups["evidence set ablated"] = ["margin_evidence"]
+    colors = [ROLE_COLORS["theory"], ROLE_COLORS["llm"], INK_MUTED, ROLE_COLORS["prototype"]]
+    pas = ["continues", "breaks", "none", "all"]
+    w = 0.8 / len(groups)
+    for i, (name, cols) in enumerate(groups.items()):
+        vals = []
+        for pa in pas:
+            g = sub if pa == "all" else sub[sub.pattern_answer == pa]
+            vals.append(np.mean([(g[c] > 0).mean() for c in cols]))
+        ax.bar(np.arange(len(pas)) + (i - (len(groups) - 1) / 2) * w, vals, w, color=colors[i],
+               label=name)
+    ax.axhline(0.5, color=INK_MUTED, lw=0.6, ls=":")
+    ax.set_xticks(range(len(pas)), ["answer\ncontinues", "answer\nbreaks", "no simple\npattern",
+                                    "all"], fontsize=8)
+    ax.set(ylim=(0, 1), ylabel="Accuracy (m = 2)",
+           title=f"Test, {len(sub):,} prompts")
+    ax.legend(fontsize=6, loc="upper right")
+
+    if obs:
+        ax = axes[3]
+        t = pd.read_csv(obs / "profiles.csv")
+        for j, q in enumerate(("beta_Q", "beta_E")):
+            for i, r in t.reset_index(drop=True).iterrows():
+                x = j + (i - 0.5) * 0.35
+                ax.bar(x, r[q], 0.35, color=[ROLE_COLORS["theory"], ROLE_COLORS["llm"]][i % 2],
+                       label=("unablated" if i == 0 else "habit set ablated") if j == 0 else None)
+                ax.errorbar(x, r[q], yerr=[[r[q] - r[f"{q}_ci_low"]], [r[f"{q}_ci_high"] - r[q]]],
+                            color=INK_SECONDARY, capsize=2, lw=0.8)
+        ax.set_xticks([0, 1], ["prior (Q)", "evidence (E)"])
+        ax.set(ylabel="Weight in the model's margin", title="The observer's two signals (test)")
+        ax.legend(fontsize=6, loc="best")
+    fig.tight_layout()
+    return fig
+
+
 FIGURES = {f.__name__: f for f in (
     exp1_rho_by_layer, exp1_scatter, exp1_learning_curves, exp1_prompt_level, exp1_order,
     exp1_incontext, readout_alignment, context_geometry, exp1_label_readout,
     exp1_sequence_theory, exp1_lens_geometry, patching, patching_summary, exp1_gap,
     exp1_layer_story, confirmatory_summary, exp1_prompt_predictor, steering,
     readout_bottleneck, prior_checks, observer_summary, observer_orders, lens_observer,
-    order_size, order_choice, dbm_params, observer_v2,
+    order_size, order_choice, dbm_params, observer_v2, ablation,
     exp1_human_geometry,
     exp1_logit,
     theory_vs_prototype_synthetic,
