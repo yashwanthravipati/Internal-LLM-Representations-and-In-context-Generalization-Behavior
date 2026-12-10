@@ -104,6 +104,13 @@ Cite these. The sections after this one are the history up to 2026-11-29: kept f
 
 The smoke run `20261209-1925_ablation_qwen3.5-2b-base_select-smoke-041390` (24 components) is a plumbing check, not a result.
 
+**Observer v3, a stimulus-specific prior (D-041; freeze commit ff216a8)**
+
+| What | Canonical run |
+|---|---|
+| Test (once), three held-out foo/bar sets | `20261209-1937_exp1observerv3_qwen3.5-2b-base_observer-v3-test` |
+| Inputs | val fit: `20261130-0339_…_main-val` + `20261130-0338_nodemo_…_nodemo-val`; test leans: `20261207-0547_nodemo_…_nodemo-test-7a54fb` |
+
 **Not results:**
 - preempted attempts with status failed / no end: `20261207-0548_ctxgeom_…-4df7b2`, `0604_…-05d9fa`, `0643_…-0e2492`, `0744_…-a1bed7`, `0548/0744/0758_readoutalign_…` (33d77e, baf38a, 509b2f);
 - the 2026-12-03 smoke tests (`20261203-*`);

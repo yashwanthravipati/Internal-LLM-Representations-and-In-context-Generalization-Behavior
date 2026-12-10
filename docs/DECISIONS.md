@@ -821,6 +821,21 @@ Format:
   - the second (`20261209-0638_…_orders70b-test-3cd0e2`).
 - **Criterion per run:** v3's mean per-prompt log-likelihood minus v1-refit's, with a 95% category-bootstrap CI above 0. Secondary: the gain per m; AUROC for which prompts the model gets wrong.
 - **Limits.** foo/bar only: zip/zap would need a no-demo run with that label set, a few cents of GPU, which was not run without the student's go. The lean is measured on the model, but in another prompt, so the observer still uses no output from the prompt it predicts.
+- **Freeze:** `configs/observer_v3_frozen.yaml`, committed ff216a8.
+  - Val lean weights: query 0.21 (m = 2) and 0.33 (m = 4); demos 0.04 and 0.03.
+  - Val out-of-fold gain +0.0082 [+0.0018, +0.0147].
+- **Test result (2026-12-09, once, from clean ff216a8; `results/20261209-1937_exp1observerv3_qwen3.5-2b-base_observer-v3-test`): not confirmed on any set.**
+  - Main test split, foo/bar (44,640 prompts): +0.0028 [−0.0026, +0.0078].
+  - First 70-order set (16,800): +0.0001 [−0.0147, +0.0165].
+  - Second 70-order set (16,800): −0.0027 [−0.0184, +0.0131].
+  - The AUROC for the model's errors is unchanged (main test 0.864 → 0.865).
+- **Post hoc diagnostic** (not part of the criterion). The lean still relates to the model's answers on test items:
+  - the correlation with the margin is 0.28 (val 0.30), and 0.38 at the item level (val 0.43);
+  - test-refitted lean weights are positive but smaller (0.15, 0.20 vs 0.21, 0.33).
+  - **So the stimulus prior is real but weak.** Its incremental predictive value over the observer is too small, and too unevenly spread over categories, to clear the category bootstrap.
+- **Reading:**
+  - Every candidate that uses only quantities from outside the model's prompt (the label sequence, neutral geometry, item leans) is now exhausted at the observer's current level. The evidence term's *form* (an equal-weight prototype) is right.
+  - What the observer misses is evidence that lives in the model's in-context processing. Examples are the suppressor heads of D-040 and the in-context sharpening of categories (D-035), which representations measured without the prompt cannot see.
 
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)

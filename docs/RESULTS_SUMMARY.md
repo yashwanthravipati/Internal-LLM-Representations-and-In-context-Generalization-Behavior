@@ -213,6 +213,17 @@ Evaluation: `results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030`. F
   - It predicted the pre-registered intervention's accuracy change almost exactly.
   - Its evidence term is the weak link. When the prior is removed the model gains more than the observer predicts, and specific heads damp the evidence the model has. A better evidence term, or a readout-gain term for the suppressors, is where to improve it.
 
+**Trying to improve the observer from outside the model** (D-041; candidates on val; observer v3 frozen (ff216a8) and tested once).
+- **On val, none of these help:** leaky (recency-weighted) evidence, exemplar evidence, evidence × prior, a second prior timescale, extra layers, the Eq. 1 SNR.
+  - The model weighs all demos equally (the best leak is none).
+  - The prototype beats the exemplar rule, as Sorscher's learner assumes.
+- **One term helped on val:** each item's own lean toward a label word, from a separate no-demo prompt (a stimulus-specific prior): +0.0082 nats/prompt [+0.0018, +0.0147].
+- **It was not confirmed on held-out prompts** (foo/bar only):
+  - main test +0.0028 [−0.0026, +0.0078];
+  - the two 70-order sets +0.0001 and −0.0027.
+  - The lean still correlates 0.28 with the model's margin on test, so it is real but adds too little beyond the observer.
+- **Conclusion:** with outside quantities the observer is at its limit. What it misses is in the model's in-context processing (D-040's suppressor heads, D-035's in-context sharpening).
+
 ## 5. Null and negative results to report
 - **P5:** the shift score doesn't predict held-out accuracy.
 - **H5 and method A:** J-space geometry doesn't beat full states. J-space is worse.
@@ -224,6 +235,7 @@ Evaluation: `results/20261207-0212_patchingconfirmatory_qwen3.5-2b-base_d030`. F
   - "the evidence leads the order before the crossover" did not replicate on test;
   - the J-lens advantage over the logit lens holds at m = 4, not at m = 2.
 
+- **Observer v3 (D-041):** the item-lean term was not confirmed on any of three held-out sets.
 - **Ablation (D-040):**
   - the pre-registered L23.mlp knockout lowers accuracy (A2 and B1 not met), because the strongest habit carriers are shared-gain components that carry evidence too;
   - the observer under-predicts the pure set's gain (B2 not met);
