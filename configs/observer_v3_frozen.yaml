@@ -1,0 +1,50 @@
+# D-041: observer v3 (the D-037 observer plus each item's no-demo label lean), fitted on val (run_exp1_observer_v3.py --mode freeze).
+# Commit before --mode test.
+frozen: true
+decision: D-041
+model: Qwen/Qwen3.5-2B-Base
+label_set: foo_bar
+base_spec: configs/observer_frozen.yaml (D-037, 2B)
+fit_behavior: results/20261130-0339_exp1_qwen3.5-2b-base_main-val
+fit_nodemo: results/20261130-0338_nodemo_qwen3.5-2b-base_nodemo-val
+params:
+  v1-refit:
+  - 1.8118098048106837
+  - 0.18554199977594324
+  - 2.6835523589805916
+  - -7.906513479746154
+  - 0.056765805144248796
+  - 0.18286462770375217
+  - -0.6773292126202701
+  - 0.0
+  - 0.36620498101965093
+  - 1.2924438035353887
+  v3:
+  - 1.8353232956284187
+  - 0.17475270331175863
+  - 2.832662625811152
+  - -8.194912720571491
+  - 0.058499523943939084
+  - 0.211840247063248
+  - -0.27307385578250454
+  - 0.0
+  - 0.36640251753147257
+  - 1.269346810990746
+  - 0.205434951012545
+  - 0.3289354214424383
+  - 0.044127017085036066
+  - 0.02759149293900553
+lean_weights:
+  w_query_lean_m2: 0.205434951012545
+  w_query_lean_m4: 0.3289354214424383
+  w_demo_lean_m2: 0.044127017085036066
+  w_demo_lean_m4: 0.02759149293900553
+val_oof_gain:
+  gain: 0.00816245388960308
+  ci_low: 0.0017704836409365991
+  ci_high: 0.01465400773330286
+  n_prompts: 41808
+n_val_prompts: 41808
+n_items_with_lean: 374
+criterion: 'per held-out behavior run: mean per-prompt log-likelihood of v3 minus
+  v1-refit, 95% category-bootstrap CI above 0'
