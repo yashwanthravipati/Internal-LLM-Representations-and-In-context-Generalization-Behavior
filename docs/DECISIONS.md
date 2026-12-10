@@ -799,6 +799,29 @@ Format:
     - A few attention heads damp the evidence the model has. This is a mechanism for the readout bottleneck (D-035) and for the observer's low evidence efficiency.
     - For the observer, its prior term has a separable causal counterpart (B1). It predicts an intervention when the measured weight changes are given (B2 for L23.mlp). Its evidence term under-represents what the model can use (B2 for the pure set, and the suppressors).
 
+## D-041 — Observer v3: a stimulus-specific prior (2026-12-09)
+- Date: 2026-12-09 · Status: **the student asked to improve the observer (2026-12-09); candidates compared on val, v3 frozen before its test** · Ticket: T-104 · EXPLORATORY
+- **Why.** D-040 found the observer's prior term causally sound (ρ_E 0.96 when the pure habit carriers are knocked out), but its evidence term under-predicts. On test the model gains +0.039 when the habit is removed, while the observer predicted +0.016. The observer's two signals explain under 40% of the variance in the model's margin.
+- **Candidates on val** (`exp1_main_val`, the D-037 Bayesian design refit with each candidate; mean per-prompt log-likelihood out of fold over category pairs, 5 folds; gain over the same design without the candidate):
+  - **Leaky evidence** (each demo's prototype weight λ^(distance from the query), λ 0.25-1.5): best at λ = 1, i.e. no leak (−0.0077 at λ = 0.25, −0.0026 at λ = 1.5). **The model weighs every demo equally**; there is no recency or primacy in its evidence.
+  - **Exemplar evidence** (summed similarity, β 0.5-8): −0.003 to −0.004. **The prototype fits better**, as Sorscher's learner assumes (D-037).
+  - **Evidence × |prior|** (less evidence use when the prior is strong): −0.00003.
+  - **A second DBM timescale for the prior** (D-040's finite-memory hint): +0.0006, the same for every timescale tried, so it carries no timescale structure.
+  - **Extra layers of neutral evidence** (5, 9, 11, 13): +0.0005 together. **The Eq. 1 SNR:** 0.
+  - **The items' own label leans** (from the val no-demo run, which has foo/bar only, so the comparison is on the 41,808 foo/bar prompts):
+    - the query item's log-odds of " foo" over " bar" with no demos, signed toward the correct label: **+0.0073** (it correlates 0.30 with the model's margin);
+    - plus the demo items' summed lean: **+0.0082**;
+    - other variants (centred, the demos' leans signed by their labels, × |E|, × |prior|): +0.0068 to +0.0078.
+- **Observer v3** (`scripts/run_exp1_observer_v3.py`): the D-037 Bayesian design plus w_q,m · s · lean(query) and w_d,m · s · Σ_demos lean(item) for each m. Fitted on the val foo/bar prompts.
+  - **Its baseline, v1-refit,** is the same design without the lean terms, fitted on the same prompts. The two lean terms are the difference.
+  - **The lean is a stimulus-specific prior** measured in a separate no-demo prompt, like a stimulus's baseline response bias measured before training. It is not the content-free prior of the same prompt (D-035), which was a measurement of the behaviour itself.
+- **Test, once** (`--mode test`, refuses unless the frozen file is committed; test items' leans from the test no-demo run `20261207-0547_nodemo_qwen3.5-2b-base_nodemo-test-7a54fb`, foo/bar only). Three held-out behavior runs, foo/bar prompts:
+  - the main test split (`20261130-1652_…_main-test-8faa7d`);
+  - the first 70-order set (`20261207-0548_…_orders70-test-e54426`);
+  - the second (`20261209-0638_…_orders70b-test-3cd0e2`).
+- **Criterion per run:** v3's mean per-prompt log-likelihood minus v1-refit's, with a 95% category-bootstrap CI above 0. Secondary: the gain per m; AUROC for which prompts the model gets wrong.
+- **Limits.** foo/bar only: zip/zap would need a no-demo run with that label set, a few cents of GPU, which was not run without the student's go. The lean is measured on the model, but in another prompt, so the observer still uses no output from the prompt it predicts.
+
 <!-- Reserved numbers for decisions the tickets will make:
 D-007 domains (T-010) · D-008 tokenization policy (T-012) · D-010 final template/labels/m grid (T-016)
 D-011 neutral-template aggregation (T-021) · D-012 outlier-dimension handling (T-021) -->
