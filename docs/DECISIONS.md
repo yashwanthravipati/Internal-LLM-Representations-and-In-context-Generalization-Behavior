@@ -802,7 +802,7 @@ Format:
 ## D-041 — Observer v3: a stimulus-specific prior (2026-12-09)
 - Date: 2026-12-09 · Status: **the student asked to improve the observer (2026-12-09); candidates compared on val, v3 frozen before its test** · Ticket: T-104 · EXPLORATORY
 - **Why.** D-040 found the observer's prior term causally sound (ρ_E 0.96 when the pure habit carriers are knocked out), but its evidence term under-predicts. On test the model gains +0.039 when the habit is removed, while the observer predicted +0.016. The observer's two signals explain under 40% of the variance in the model's margin.
-- **Candidates on val** (`exp1_main_val`, the D-037 Bayesian design refit with each candidate; mean per-prompt log-likelihood out of fold over category pairs, 5 folds; gain over the same design without the candidate):
+- **Candidates on val** (`results/20261209-1940_exp1observerv3_qwen3.5-2b-base_observer-v3-explore`, `--mode explore`; `exp1_main_val`, the D-037 Bayesian design refit with each candidate; mean per-prompt log-likelihood out of fold over category pairs, 5 folds; gain over the same design without the candidate):
   - **Leaky evidence** (each demo's prototype weight λ^(distance from the query), λ 0.25-1.5): best at λ = 1, i.e. no leak (−0.0077 at λ = 0.25, −0.0026 at λ = 1.5). **The model weighs every demo equally**; there is no recency or primacy in its evidence.
   - **Exemplar evidence** (summed similarity, β 0.5-8): −0.003 to −0.004. **The prototype fits better**, as Sorscher's learner assumes (D-037).
   - **Evidence × |prior|** (less evidence use when the prior is strong): −0.00003.

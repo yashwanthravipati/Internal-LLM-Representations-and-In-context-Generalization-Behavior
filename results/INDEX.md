@@ -108,6 +108,7 @@ The smoke run `20261209-1925_ablation_qwen3.5-2b-base_select-smoke-041390` (24 c
 
 | What | Canonical run |
 |---|---|
+| Val comparison of candidate terms | `20261209-1940_exp1observerv3_qwen3.5-2b-base_observer-v3-explore` |
 | Test (once), three held-out foo/bar sets | `20261209-1937_exp1observerv3_qwen3.5-2b-base_observer-v3-test` |
 | Inputs | val fit: `20261130-0339_…_main-val` + `20261130-0338_nodemo_…_nodemo-val`; test leans: `20261207-0547_nodemo_…_nodemo-test-7a54fb` |
 
