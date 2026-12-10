@@ -61,3 +61,24 @@ def test_gain_ci_covers_the_mean(v3):
     g = v3.gain_ci(df, rng.normal(0.01, 0.05, 3000), 300)
     assert g["ci_low"] < g["gain"] < g["ci_high"] and g["n_prompts"] == 3000
     assert g["ci_low"] > 0  # a clear positive gain is detected
+
+
+def test_leaky_prototype_and_exemplar(v3):
+    rng = np.random.default_rng(3)
+    R = rng.normal(0, 1, (10, 5))
+    pos = {f"i{k}": k for k in range(10)}
+    demos = [[{"item": "i0", "category": "A"}, {"item": "i1", "category": "B"},
+              {"item": "i2", "category": "A"}, {"item": "i3", "category": "B"}]]
+    df = pd.DataFrame({"m": [2], "demos": demos, "a": ["A"], "query_item": ["i4"]})
+    geo = v3.demo_geometry(df, R, pos)
+    x, ma, mb = R[4], R[[0, 2]].mean(0), R[[1, 3]].mean(0)
+    want = (ma - mb) @ x - (ma @ ma - mb @ mb) / 2  # the Euclidean prototype margin
+    assert v3.leaky_prototype(1, geo, 1.0)[0] == pytest.approx(want)
+    # with a strong leak only the last demo of each class counts (i2 for A, i3 for B)
+    lw = v3.leaky_prototype(1, geo, 1e-6)[0]
+    assert lw == pytest.approx((R[2] - R[3]) @ x - (R[2] @ R[2] - R[3] @ R[3]) / 2, rel=1e-3)
+    # exemplar: a query on top of a class-A demo is pulled to A
+    R2 = R.copy()
+    R2[4] = R2[0]
+    e = v3.exemplar(1, v3.demo_geometry(df, R2, pos), 4.0, 1.0)[0]
+    assert e > 0
