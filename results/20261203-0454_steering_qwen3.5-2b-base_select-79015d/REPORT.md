@@ -1,0 +1,11 @@
+# Order-direction ablation: state selection on val (Qwen/Qwen3.5-2B-Base)
+
+**D-031, val (exploratory).** Directions estimated on half the category pairs (400 alternating/blocked prompts), evaluated on the other half (300 prompts, every pattern). Unablated: accuracy 0.590, order effect +0.590.
+
+|   state |   direction_norm |   cell_cosine |   category_cosine |   label_set_cosine |   projection_var |   matched_var |   isotropic_var |   order_effect |   order_effect_matched |   accuracy |   accuracy_matched |   breaks_accuracy |   none_accuracy |   none_accuracy_matched |   reduction |   reduction_beyond_matched |   none_drop_beyond_matched | passes_damage_check   |
+|--------:|-----------------:|--------------:|------------------:|-------------------:|-----------------:|--------------:|----------------:|---------------:|-----------------------:|-----------:|-------------------:|------------------:|----------------:|------------------------:|------------:|---------------------------:|---------------------------:|:----------------------|
+|      16 |           0.9844 |        0.625  |            0.3521 |             0.0619 |           1.0558 |        1.0558 |          0.0143 |           0.52 |                  0.555 |     0.59   |             0.5817 |              0.34 |            0.57 |                    0.58 |        0.07 |                      0.035 |                       0.01 | True                  |
+|      17 |           1.0799 |        0.6175 |            0.2971 |             0.0928 |           1.1055 |        1.1055 |          0.0253 |           0.52 |                  0.595 |     0.5867 |             0.585  |              0.34 |            0.56 |                    0.57 |        0.07 |                      0.075 |                       0.01 | True                  |
+
+Selected state (largest order-effect reduction beyond 2 variance-matched random directions, among states whose ablation lowers accuracy on prompts without a simple pattern by at most 0.02 beyond them): **17**. `category_cosine`: cosine of the raw order direction with the correct-label direction (the ablated direction is orthogonal to the latter); `label_set_cosine`: cosine of the directions estimated per label set; `isotropic_var`: projection variance of isotropic random directions, for scale.
+
